@@ -44,10 +44,13 @@ export function ReceiptQueueDialog({
   rows,
   open,
   onOpenChange,
+  onSent,
 }: {
   rows: PayoutRow[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Called as WhatsApp opens for a row, to record the receipt as sent. */
+  onSent: (row: PayoutRow) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [opened, setOpened] = useState(0);
@@ -103,6 +106,7 @@ export function ReceiptQueueDialog({
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => {
+                      onSent(row);
                       setOpened((n) => n + 1);
                       setIndex((i) => i + 1);
                     }}

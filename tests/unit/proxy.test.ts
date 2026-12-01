@@ -114,6 +114,18 @@ describe("updateSession", () => {
       expect(res.headers.get("location")).toBeNull();
     });
 
+    it("the receipt image is public too", async () => {
+      mockClaims.mockResolvedValue({ data: { claims: null } });
+      const res = await updateSession(makeRequest(`${path}/image`));
+      expect(res.status).toBe(200);
+    });
+
+    it("recording a receipt as sent is not public", async () => {
+      mockClaims.mockResolvedValue({ data: { claims: null } });
+      const res = await updateSession(makeRequest("/api/receipts/sent", { method: "POST" }));
+      expect(res.status).not.toBe(200);
+    });
+
     it("idle-expired visitor is still signed out elsewhere", async () => {
       mockClaims.mockResolvedValue({ data: { claims: { sub: "user-1" } } });
       const res = await updateSession(makeRequest("/dashboard", { cookies: { [LAST_ACTIVE_COOKIE]: expired() } }));

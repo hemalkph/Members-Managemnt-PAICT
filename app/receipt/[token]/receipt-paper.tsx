@@ -5,19 +5,8 @@ import { motion, useReducedMotion } from "motion/react";
 import CountUp from "@/components/reactbits/count-up";
 import GlareHover from "@/components/reactbits/glare-hover";
 import { cn } from "@/lib/utils";
-
-export type ReceiptLines = {
-  firstName: string;
-  monthLabel: string;
-  payslipNo: string;
-  salary: string | null;
-  work: string | null;
-  items: number;
-  total: number;
-  paidOn: string;
-  reference: string | null;
-  bars: { x: number; w: number }[];
-};
+import type { ReceiptLines } from "./receipt-lines";
+import { SaveReceiptButton } from "./save-receipt-button";
 
 // Torn bottom edge.
 const TORN = {
@@ -33,9 +22,11 @@ const PRINT_SECONDS = 1.1;
 
 /** A till-roll receipt that prints out of a slot, then gets stamped. "error" = the database didn't answer. */
 export function ReceiptPaper({
+  token,
   receipt,
   organisation,
 }: {
+  token: string;
   receipt: ReceiptLines | "void" | "error";
   organisation: string;
 }) {
@@ -70,6 +61,17 @@ export function ReceiptPaper({
           </GlareHover>
         </motion.div>
       </div>
+      {typeof receipt === "object" && (
+        // Under the paper, not on it, so the slip still looks like a slip.
+        <motion.div
+          className="mt-6 flex justify-center"
+          initial={still ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: still ? 0 : PRINT_SECONDS + 0.9, duration: 0.4 }}
+        >
+          <SaveReceiptButton token={token} payslipNo={receipt.payslipNo} />
+        </motion.div>
+      )}
     </div>
   );
 }
