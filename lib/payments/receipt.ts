@@ -1,6 +1,5 @@
 import { formatDateNumeric, formatLKR } from "@/lib/core/format";
 import { monthLabel } from "@/lib/core/month";
-import { uuid } from "@/lib/core/validation";
 
 /** What a salary receipt message needs. Shared by the Payments page (browser) and tests. */
 export type ReceiptInput = {
@@ -20,9 +19,12 @@ export function receiptUrl(siteUrl: string, token: string): string {
   return `${siteUrl}/receipt/${token}`;
 }
 
+// A plain pattern, not zod: this file ships to the Payments page in the browser.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** True when the value can be a receipt code (a UUID), so bad links never reach the database. */
 export function isReceiptToken(value: string): boolean {
-  return uuid.safeParse(value).success;
+  return UUID.test(value);
 }
 
 /** The WhatsApp receipt a main admin sends a member after paying them. */
@@ -55,4 +57,30 @@ export function receiptQueue<T extends Sendable>(rows: T[]): T[] {
 /** A paid row can get a WhatsApp receipt. */
 export function canSendReceipt(row: Sendable & { status: string }): boolean {
   return row.status === "paid" && receiptQueue([row]).length === 1;
+}
+
+/** A payslip as the database saved it, straight after "Mark as paid". */
+export type SavedPayment = { id: string; status: string; paid_on: string | null; payment_reference: string | null };
+
+/**
+ * Who gets a receipt after "Mark as paid", with the date and reference the database holds.
+ * Another admin may have paid some of them a moment earlier with their own details.
+ */
+export function paidReceiptQueue<T extends Sendable & { id: string; status: string; paidOn: string | null; reference: string | null }>(
+  rows: T[],
+  saved: SavedPayment[],
+): T[] {
+  const byId = new Map(saved.map((s) => [s.id, s]));
+  return receiptQueue(
+    rows.flatMap((r) => {
+      const s = byId.get(r.id);
+      return s?.status === "paid" ? [{ ...r, status: "paid", paidOn: s.paid_on, reference: s.payment_reference }] : [];
+    }),
+  );
+}
+
+/** The receipt page's state from the lookup: the row, "void" when there is none, "error" when the database failed. */
+export function receiptState<T>(result: { data: T; error: unknown }): NonNullable<T> | "void" | "error" {
+  if (result.error) return "error";
+  return result.data ?? "void";
 }

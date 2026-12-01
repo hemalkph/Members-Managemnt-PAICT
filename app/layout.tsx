@@ -43,7 +43,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full`}>
-      <body className="min-h-full font-sans">
+      {/* Browser extensions (e.g. Grammarly) add attributes to <body>; ignore only those, one level deep. */}
+      <body className="min-h-full font-sans" suppressHydrationWarning>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <SmoothScroll />
           <ServiceWorkerRegister />

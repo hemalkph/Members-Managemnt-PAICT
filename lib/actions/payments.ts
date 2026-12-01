@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
 import { getActionContext, NOT_ALLOWED } from "@/lib/auth";
 import { monthKeyToDate, monthLabel } from "@/lib/core/month";
+import type { SavedPayment } from "@/lib/payments/receipt";
 import {
   closeMonthSchema,
   firstError,
@@ -61,7 +62,9 @@ export async function reopenMonthAction(input: { month: string }): Promise<Actio
 }
 
 /** Mark payouts as paid (date + optional bank reference) or back to not paid. */
-export async function markPaidAction(input: MarkPaidInput): Promise<ActionResult<{ count: number }>> {
+export async function markPaidAction(
+  input: MarkPaidInput,
+): Promise<ActionResult<{ count: number; saved: SavedPayment[] }>> {
   const ctx = await getActionContext({ mainAdmin: true });
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
 
@@ -79,12 +82,22 @@ export async function markPaidAction(input: MarkPaidInput): Promise<ActionResult
 
   revalidatePayments();
   const count = data ?? 0;
+  // What the database holds now, so receipts carry the real date and reference
+  // (another admin may have paid some of these a moment earlier).
+  let saved: SavedPayment[] = [];
+  if (v.paid) {
+    const { data: rows } = await ctx.supabase
+      .from("payouts")
+      .select("id, status, paid_on, payment_reference")
+      .in("id", v.ids);
+    saved = rows ?? [];
+  }
   if (count === 0) {
-    return { ok: true, message: v.paid ? "Already marked as paid" : "Already marked as not paid", data: { count } };
+    return { ok: true, message: v.paid ? "Already marked as paid" : "Already marked as not paid", data: { count, saved } };
   }
   return {
     ok: true,
     message: `${count} member${count === 1 ? "" : "s"} marked as ${v.paid ? "paid" : "not paid"}`,
-    data: { count },
+    data: { count, saved },
   };
 }

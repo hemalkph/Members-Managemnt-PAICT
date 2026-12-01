@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { formatDateNumeric } from "@/lib/core/format";
-import { canSendReceipt, isReceiptToken, receiptQueue, receiptUrl, receiptWhatsAppText, type ReceiptInput } from "@/lib/payments/receipt";
+import { canSendReceipt, isReceiptToken, paidReceiptQueue, receiptState, receiptQueue, receiptUrl, receiptWhatsAppText, type ReceiptInput } from "@/lib/payments/receipt";
 
 const TOKEN = "3f2b8c1e-9a4d-4c6b-8e2f-1a2b3c4d5e6f";
 const SITE = "https://team.example";
@@ -102,4 +102,42 @@ describe("receiptQueue", () => {
     ];
     expect(receiptQueue(rows).map((r) => r.id)).toEqual(["a", "c"]);
   });
+});
+
+describe("paidReceiptQueue", () => {
+  const row = (id: string, total = 100) => ({
+    id,
+    total,
+    receiptToken: TOKEN,
+    status: "unpaid" as const,
+    paidOn: null as string | null,
+    reference: null as string | null,
+  });
+
+  test("uses the date and reference the database saved, not the form's", () => {
+    // Another admin paid "b" a moment earlier with their own date and reference.
+    const saved = [
+      { id: "a", status: "paid", paid_on: "2026-11-25", payment_reference: "BOC 1" },
+      { id: "b", status: "paid", paid_on: "2026-11-20", payment_reference: "Cash" },
+    ];
+    expect(paidReceiptQueue([row("a"), row("b")], saved)).toEqual([
+      { ...row("a"), status: "paid", paidOn: "2026-11-25", reference: "BOC 1" },
+      { ...row("b"), status: "paid", paidOn: "2026-11-20", reference: "Cash" },
+    ]);
+  });
+
+  test("leaves out rows that are not paid now, rows the database didn't return, and zero totals", () => {
+    const saved = [
+      { id: "a", status: "unpaid", paid_on: null, payment_reference: null },
+      { id: "c", status: "paid", paid_on: "2026-11-25", payment_reference: null },
+    ];
+    expect(paidReceiptQueue([row("a"), row("b"), row("c", 0)], saved)).toEqual([]);
+  });
+});
+
+describe("receiptState", () => {
+  test("a row is a valid receipt", () => expect(receiptState({ data: { a: 1 }, error: null })).toEqual({ a: 1 }));
+  test("no row means the receipt is void", () => expect(receiptState({ data: null, error: null })).toBe("void"));
+  test("a database error is not shown as void", () =>
+    expect(receiptState({ data: null, error: { message: "timeout" } })).toBe("error"));
 });
