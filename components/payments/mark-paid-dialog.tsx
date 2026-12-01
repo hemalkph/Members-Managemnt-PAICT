@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { markPaidAction } from "@/lib/actions/payments";
 import { formatLKR } from "@/lib/core/format";
+import type { SavedPayment } from "@/lib/payments/receipt";
 import type { PayoutRow } from "./payouts-table";
 
 export function MarkPaidDialog({
@@ -31,7 +32,7 @@ export function MarkPaidDialog({
   today: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDone: (paid: { paidOn: string; reference: string | null }) => void;
+  onDone: (saved: SavedPayment[]) => void;
 }) {
   const router = useRouter();
   const [paidOn, setPaidOn] = useState(today);
@@ -67,9 +68,8 @@ export function MarkPaidDialog({
       } else {
         toast.success(result.message);
       }
-      const paid = { paidOn, reference: reference.trim() || null };
       setReference("");
-      onDone(paid);
+      onDone(result.data?.saved ?? []);
       router.refresh();
     });
   };

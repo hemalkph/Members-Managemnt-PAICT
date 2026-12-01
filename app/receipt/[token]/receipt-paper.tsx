@@ -31,8 +31,14 @@ const PAPER = {
 
 const PRINT_SECONDS = 1.1;
 
-/** A till-roll receipt that prints out of a slot, then gets stamped. `receipt` null = void. */
-export function ReceiptPaper({ receipt, organisation }: { receipt: ReceiptLines | null; organisation: string }) {
+/** A till-roll receipt that prints out of a slot, then gets stamped. "error" = the database didn't answer. */
+export function ReceiptPaper({
+  receipt,
+  organisation,
+}: {
+  receipt: ReceiptLines | "void" | "error";
+  organisation: string;
+}) {
   const still = useReducedMotion();
 
   return (
@@ -53,7 +59,13 @@ export function ReceiptPaper({ receipt, organisation }: { receipt: ReceiptLines 
               style={{ ...PAPER, ...TORN }}
             >
               <Head organisation={organisation} />
-              {receipt ? <Paid r={receipt} still={Boolean(still)} /> : <Void still={Boolean(still)} />}
+              {receipt === "void" ? (
+                <Void still={Boolean(still)} />
+              ) : receipt === "error" ? (
+                <Failed />
+              ) : (
+                <Paid r={receipt} still={Boolean(still)} />
+              )}
             </article>
           </GlareHover>
         </motion.div>
@@ -166,6 +178,20 @@ function Void({ still }: { still: boolean }) {
         <p className="font-bold">This receipt is no longer valid</p>
         <p className="mt-1 text-xs text-slate-500 normal-case">Ask the PA ICT team to send it again.</p>
         <Stamp text="Void" tone="void" still={still} className="absolute top-1 right-2" />
+      </div>
+      <Rule />
+    </>
+  );
+}
+
+// Not void: the receipt may be fine, the page just couldn't reach the database.
+function Failed() {
+  return (
+    <>
+      <Rule />
+      <div role="alert" className="py-8 text-center">
+        <p className="font-bold">Couldn&apos;t load your receipt</p>
+        <p className="mt-1 text-xs text-slate-500 normal-case">Check your connection and refresh the page in a moment.</p>
       </div>
       <Rule />
     </>

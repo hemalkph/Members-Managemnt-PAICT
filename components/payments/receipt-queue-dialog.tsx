@@ -12,10 +12,8 @@ import { receiptWhatsAppText } from "@/lib/payments/receipt";
 import { whatsAppLink } from "@/lib/tasks/whatsapp";
 import type { PayoutRow } from "./payouts-table";
 
-export type PaidInfo = { paidOn: string; reference: string | null };
-
-/** The receipt message for a row. `paid` overrides the row's own date and reference (just submitted). */
-export function receiptText(row: PayoutRow, paid: PaidInfo | null): string {
+/** The receipt message for a row. */
+export function receiptText(row: PayoutRow): string {
   return receiptWhatsAppText(
     {
       memberName: row.name,
@@ -25,8 +23,8 @@ export function receiptText(row: PayoutRow, paid: PaidInfo | null): string {
       work: row.work,
       items: row.items,
       total: row.total,
-      paidOn: paid?.paidOn ?? row.paidOn ?? "",
-      reference: paid ? paid.reference : row.reference,
+      paidOn: row.paidOn ?? "",
+      reference: row.reference,
       token: row.receiptToken,
     },
     getSiteUrl(),
@@ -34,39 +32,32 @@ export function receiptText(row: PayoutRow, paid: PaidInfo | null): string {
 }
 
 /** WhatsApp link with the receipt filled in, or null when the member has no number. */
-export function receiptHref(row: PayoutRow, paid: PaidInfo | null): string | null {
-  return row.waPhone ? whatsAppLink(row.waPhone, receiptText(row, paid)) : null;
+export function receiptHref(row: PayoutRow): string | null {
+  return row.waPhone ? whatsAppLink(row.waPhone, receiptText(row)) : null;
 }
 
-/** After "Mark as paid": one member at a time, open WhatsApp with their receipt, or skip. */
+/**
+ * After "Mark as paid": one member at a time, open WhatsApp with their receipt, or skip.
+ * Rows carry the saved date and reference. Give each new queue a new `key` to start it fresh.
+ */
 export function ReceiptQueueDialog({
   rows,
-  paid,
   open,
   onOpenChange,
 }: {
   rows: PayoutRow[];
-  paid: PaidInfo | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [opened, setOpened] = useState(0);
 
-  const close = (next: boolean) => {
-    if (!next) {
-      setIndex(0);
-      setOpened(0);
-    }
-    onOpenChange(next);
-  };
-
   const row = rows[index];
   const done = index >= rows.length;
-  const href = row ? receiptHref(row, paid) : null;
+  const href = row ? receiptHref(row) : null;
 
   return (
-    <Dialog open={open} onOpenChange={close}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{done ? "Receipts done" : "Send receipts on WhatsApp"}</DialogTitle>
@@ -88,7 +79,7 @@ export function ReceiptQueueDialog({
               <span className="font-semibold tabular-nums">{formatLKR(row.total)}</span>
             </div>
             {href ? (
-              <WhatsAppPreview text={receiptText(row, paid)} className="max-h-72 overflow-y-auto" />
+              <WhatsAppPreview text={receiptText(row)} className="max-h-72 overflow-y-auto" />
             ) : (
               <Badge variant="warning" className="w-fit">
                 <PhoneOffIcon /> No number
@@ -99,7 +90,7 @@ export function ReceiptQueueDialog({
 
         <DialogFooter>
           {done ? (
-            <Button onClick={() => close(false)}>Close</Button>
+            <Button onClick={() => onOpenChange(false)}>Close</Button>
           ) : (
             <>
               <Button variant="outline" onClick={() => setIndex((i) => i + 1)}>

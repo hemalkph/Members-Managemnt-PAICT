@@ -29,10 +29,10 @@ import {
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { markPaidAction } from "@/lib/actions/payments";
-import { canSendReceipt, receiptQueue } from "@/lib/payments/receipt";
+import { canSendReceipt, paidReceiptQueue } from "@/lib/payments/receipt";
 import { formatDate, formatLKR, maskAccountNumber } from "@/lib/core/format";
 import { MarkPaidDialog } from "./mark-paid-dialog";
-import { ReceiptQueueDialog, receiptHref, type PaidInfo } from "./receipt-queue-dialog";
+import { ReceiptQueueDialog, receiptHref } from "./receipt-queue-dialog";
 
 export type PayoutRow = {
   id: string;
@@ -62,7 +62,8 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialogIds, setDialogIds] = useState<string[] | null>(null);
   const [pending, startTransition] = useTransition();
-  const [queue, setQueue] = useState<{ rows: PayoutRow[]; paid: PaidInfo } | null>(null);
+  // Rows stay while the queue dialog closes, so it doesn't flash "0 opened"; `run` starts each queue fresh.
+  const [queue, setQueue] = useState<{ rows: PayoutRow[]; run: number; open: boolean }>({ rows: [], run: 0, open: false });
 
   const unpaid = rows.filter((r) => r.status === "unpaid");
   const selectedUnpaid = unpaid.filter((r) => selected.has(r.id));
@@ -219,7 +220,7 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
                       </DropdownMenuItem>
                       {canSendReceipt(r) && (
                         <DropdownMenuItem asChild disabled={!r.waPhone}>
-                          <a href={receiptHref(r, null) ?? undefined} target="_blank" rel="noreferrer">
+                          <a href={receiptHref(r) ?? undefined} target="_blank" rel="noreferrer">
                             <MessageCircleIcon /> {r.waPhone ? "Send receipt on WhatsApp" : "No WhatsApp number"}
                           </a>
                         </DropdownMenuItem>
@@ -260,18 +261,18 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
         today={today}
         open={dialogIds !== null}
         onOpenChange={(open) => !open && setDialogIds(null)}
-        onDone={(paid) => {
-          const toSend = receiptQueue(dialogRows);
+        onDone={(saved) => {
+          const toSend = paidReceiptQueue(dialogRows, saved);
           setSelected(new Set());
           setDialogIds(null);
-          if (toSend.length > 0) setQueue({ rows: toSend, paid });
+          if (toSend.length > 0) setQueue((q) => ({ rows: toSend, run: q.run + 1, open: true }));
         }}
       />
       <ReceiptQueueDialog
-        rows={queue?.rows ?? []}
-        paid={queue?.paid ?? null}
-        open={queue !== null}
-        onOpenChange={(open) => !open && setQueue(null)}
+        key={queue.run}
+        rows={queue.rows}
+        open={queue.open}
+        onOpenChange={(open) => setQueue((q) => ({ ...q, open }))}
       />
     </div>
   );
@@ -302,7 +303,7 @@ function PaidBadge({ row }: { row: PayoutRow }) {
 /** One-tap WhatsApp receipt for a paid row. */
 function ReceiptButton({ row }: { row: PayoutRow }) {
   if (!canSendReceipt(row)) return null;
-  const href = receiptHref(row, null);
+  const href = receiptHref(row);
   const first = row.name.trim().split(/\s+/)[0];
   return (
     <Tooltip>
@@ -320,11 +321,17 @@ function ReceiptButton({ row }: { row: PayoutRow }) {
             </a>
           </Button>
         ) : (
-          <span tabIndex={0} aria-label="No WhatsApp number">
-            <Button size="icon-sm" variant="ghost" className="rounded-full" disabled aria-hidden tabIndex={-1}>
-              <MessageCircleIcon className="size-4" />
-            </Button>
-          </span>
+          // aria-disabled, not disabled: it stays focusable so keyboard and screen reader users hear why.
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="cursor-not-allowed rounded-full opacity-50"
+            aria-disabled="true"
+            aria-label={`No WhatsApp number for ${first}`}
+            onClick={(e) => e.preventDefault()}
+          >
+            <MessageCircleIcon className="size-4" />
+          </Button>
         )}
       </TooltipTrigger>
       <TooltipContent>{href ? `Send ${first} a receipt on WhatsApp` : "No WhatsApp number"}</TooltipContent>
