@@ -324,6 +324,7 @@ export type Database = {
           paid_by: string | null;
           payment_reference: string | null;
           receipt_token: string;
+          receipt_sent_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -2251,6 +2252,8 @@ export type Database = {
           payment_reference: string | null;
         }[];
       };
+      // Receipt sent record (main admins only).
+      mark_receipt_sent: { Args: { p_id: string }; Returns: string };
       // Money page (main admins only).
       class_fee_set: { Args: { p_class: string; p_from_month: string; p_fee: number }; Returns: undefined };
       class_fee_list: {

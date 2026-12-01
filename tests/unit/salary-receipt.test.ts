@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { formatDateNumeric } from "@/lib/core/format";
-import { canSendReceipt, isReceiptToken, paidReceiptQueue, receiptState, receiptQueue, receiptUrl, receiptWhatsAppText, type ReceiptInput } from "@/lib/payments/receipt";
+import { canSendReceipt, isReceiptToken, paidReceiptQueue, receiptState, unsentReceiptQueue, receiptQueue, receiptUrl, receiptWhatsAppText, type ReceiptInput } from "@/lib/payments/receipt";
 
 const TOKEN = "3f2b8c1e-9a4d-4c6b-8e2f-1a2b3c4d5e6f";
 const SITE = "https://team.example";
@@ -140,4 +140,30 @@ describe("receiptState", () => {
   test("no row means the receipt is void", () => expect(receiptState({ data: null, error: null })).toBe("void"));
   test("a database error is not shown as void", () =>
     expect(receiptState({ data: null, error: { message: "timeout" } })).toBe("error"));
+});
+
+describe("unsentReceiptQueue", () => {
+  const row = (id: string, over: Partial<{ total: number; receiptToken: string; status: string; receiptSentAt: string | null }> = {}) => ({
+    id,
+    total: 100,
+    receiptToken: TOKEN,
+    status: "paid",
+    receiptSentAt: null as string | null,
+    ...over,
+  });
+
+  test("keeps paid, unsent rows with money and a code, in order", () => {
+    expect(unsentReceiptQueue([row("b"), row("a")]).map((r) => r.id)).toEqual(["b", "a"]);
+  });
+
+  test("drops unpaid, sent, zero and code-less rows", () => {
+    expect(
+      unsentReceiptQueue([
+        row("unpaid", { status: "unpaid" }),
+        row("sent", { receiptSentAt: "2026-12-01T10:00:00+00:00" }),
+        row("zero", { total: 0 }),
+        row("nocode", { receiptToken: "" }),
+      ]),
+    ).toEqual([]);
+  });
 });

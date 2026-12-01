@@ -10,6 +10,7 @@ import {
   DownloadIcon,
   FileTextIcon,
   Loader2Icon,
+  MessageCircleCheckIcon,
   MessageCircleIcon,
   MoreHorizontalIcon,
   Undo2Icon,
@@ -29,9 +30,11 @@ import {
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { markPaidAction } from "@/lib/actions/payments";
-import { canSendReceipt, paidReceiptQueue } from "@/lib/payments/receipt";
+import { canSendReceipt, paidReceiptQueue, unsentReceiptQueue } from "@/lib/payments/receipt";
 import { formatDate, formatLKR, maskAccountNumber } from "@/lib/core/format";
+import { cn } from "@/lib/utils";
 import { MarkPaidDialog } from "./mark-paid-dialog";
+import { recordReceiptSent } from "./record-receipt-sent";
 import { ReceiptQueueDialog, receiptHref } from "./receipt-queue-dialog";
 
 export type PayoutRow = {
@@ -55,6 +58,8 @@ export type PayoutRow = {
   receiptToken: string;
   /** Normalised WhatsApp number, or null when the member has none. */
   waPhone: string | null;
+  /** When an admin last opened WhatsApp with this receipt; null = not sent yet. */
+  receiptSentAt: string | null;
 };
 
 export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string }) {
@@ -70,6 +75,14 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
   const allChecked = unpaid.length > 0 && selectedUnpaid.length === unpaid.length;
   const someChecked = selectedUnpaid.length > 0 && !allChecked;
   const dialogRows = rows.filter((r) => dialogIds?.includes(r.id));
+  const unsent = unsentReceiptQueue(rows);
+  const openQueue = (queueRows: PayoutRow[]) => setQueue((q) => ({ rows: queueRows, run: q.run + 1, open: true }));
+
+  // Runs alongside the WhatsApp link opening; never blocks it.
+  const sent = (row: PayoutRow) =>
+    void recordReceiptSent(row.id).then((ok) =>
+      ok ? router.refresh() : toast.error(`Couldn't record ${row.name}'s receipt as sent`),
+    );
 
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => {
@@ -102,6 +115,11 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
           {rows.length} payslip{rows.length === 1 ? "" : "s"} · {unpaid.length} not paid yet
         </p>
         <div className="flex flex-wrap gap-2">
+          {unsent.length > 0 && (
+            <Button variant="outline" onClick={() => openQueue(unsent)}>
+              <MessageCircleIcon /> Send {unsent.length} receipt{unsent.length === 1 ? "" : "s"}
+            </Button>
+          )}
           {selectedUnpaid.length > 0 ? (
             <Button variant="success" onClick={() => setDialogIds(selectedUnpaid.map((r) => r.id))}>
               <BadgeCheckIcon /> Mark {selectedUnpaid.length} as paid
@@ -157,7 +175,7 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
                   <p className="text-muted-foreground font-mono text-xs">{r.payslipNo}</p>
                   <div className="mt-1 flex items-start gap-1 sm:hidden">
                     <PaidBadge row={r} />
-                    <ReceiptButton row={r} />
+                    <ReceiptButton row={r} onSent={sent} />
                   </div>
                 </TableCell>
                 <TableCell className="hidden text-xs lg:table-cell">
@@ -197,7 +215,7 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
                 <TableCell className="hidden sm:table-cell">
                   <div className="flex items-start gap-1">
                     <PaidBadge row={r} />
-                    <ReceiptButton row={r} />
+                    <ReceiptButton row={r} onSent={sent} />
                   </div>
                 </TableCell>
                 <TableCell className="pr-4">
@@ -220,8 +238,18 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
                       </DropdownMenuItem>
                       {canSendReceipt(r) && (
                         <DropdownMenuItem asChild disabled={!r.waPhone}>
-                          <a href={receiptHref(r) ?? undefined} target="_blank" rel="noreferrer">
-                            <MessageCircleIcon /> {r.waPhone ? "Send receipt on WhatsApp" : "No WhatsApp number"}
+                          <a
+                            href={receiptHref(r) ?? undefined}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => r.waPhone && sent(r)}
+                          >
+                            <MessageCircleIcon />{" "}
+                            {!r.waPhone
+                              ? "No WhatsApp number"
+                              : r.receiptSentAt
+                                ? "Send receipt again"
+                                : "Send receipt on WhatsApp"}
                           </a>
                         </DropdownMenuItem>
                       )}
@@ -265,13 +293,14 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
           const toSend = paidReceiptQueue(dialogRows, saved);
           setSelected(new Set());
           setDialogIds(null);
-          if (toSend.length > 0) setQueue((q) => ({ rows: toSend, run: q.run + 1, open: true }));
+          if (toSend.length > 0) openQueue(toSend);
         }}
       />
       <ReceiptQueueDialog
         key={queue.run}
         rows={queue.rows}
         open={queue.open}
+        onSent={sent}
         onOpenChange={(open) => setQueue((q) => ({ ...q, open }))}
       />
     </div>
@@ -300,11 +329,15 @@ function PaidBadge({ row }: { row: PayoutRow }) {
   );
 }
 
-/** One-tap WhatsApp receipt for a paid row. */
-function ReceiptButton({ row }: { row: PayoutRow }) {
+/** One-tap WhatsApp receipt for a paid row; emerald with a check once sent. */
+function ReceiptButton({ row, onSent }: { row: PayoutRow; onSent: (row: PayoutRow) => void }) {
   if (!canSendReceipt(row)) return null;
   const href = receiptHref(row);
   const first = row.name.trim().split(/\s+/)[0];
+  const label = row.receiptSentAt
+    ? `Receipt sent ${formatDate(row.receiptSentAt)} · send again`
+    : `Send ${first} a receipt on WhatsApp`;
+  const Icon = row.receiptSentAt ? MessageCircleCheckIcon : MessageCircleIcon;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -313,11 +346,14 @@ function ReceiptButton({ row }: { row: PayoutRow }) {
             asChild
             size="icon-sm"
             variant="ghost"
-            className="text-muted-foreground rounded-full hover:bg-emerald-500/12 hover:text-emerald-600 dark:hover:text-emerald-300"
-            aria-label={`Send ${first} a receipt on WhatsApp`}
+            className={cn(
+              "rounded-full hover:bg-emerald-500/12 hover:text-emerald-600 dark:hover:text-emerald-300",
+              row.receiptSentAt ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground",
+            )}
+            aria-label={label}
           >
-            <a href={href} target="_blank" rel="noreferrer">
-              <MessageCircleIcon className="size-4" />
+            <a href={href} target="_blank" rel="noreferrer" onClick={() => onSent(row)}>
+              <Icon className="size-4" />
             </a>
           </Button>
         ) : (
@@ -334,7 +370,7 @@ function ReceiptButton({ row }: { row: PayoutRow }) {
           </Button>
         )}
       </TooltipTrigger>
-      <TooltipContent>{href ? `Send ${first} a receipt on WhatsApp` : "No WhatsApp number"}</TooltipContent>
+      <TooltipContent>{href ? label : "No WhatsApp number"}</TooltipContent>
     </Tooltip>
   );
 }

@@ -228,6 +228,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/admin/p
       reference: p.payment_reference,
       monthKey: month,
       receiptToken: p.receipt_token,
+      receiptSentAt: p.receipt_sent_at,
       waPhone: normalizeWaPhone(contact?.whatsapp || contact?.phone || p.member_phone),
     };
   });

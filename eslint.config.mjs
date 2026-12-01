@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Installed local AI agent skills:
     ".agents/**",
+    // Claude Code worktrees and settings:
+    ".claude/**",
   ]),
 ]);
 

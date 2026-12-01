@@ -84,3 +84,8 @@ export function receiptState<T>(result: { data: T; error: unknown }): NonNullabl
   if (result.error) return "error";
   return result.data ?? "void";
 }
+
+/** "Send N remaining": paid rows whose receipt hasn't been sent yet, in table order. */
+export function unsentReceiptQueue<T extends Sendable & { status: string; receiptSentAt: string | null }>(rows: T[]): T[] {
+  return receiptQueue(rows.filter((r) => r.status === "paid" && !r.receiptSentAt));
+}
