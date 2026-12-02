@@ -27,7 +27,6 @@ export const metadata: Metadata = { title: "Paper library" };
 const QUESTION_STAGES: { stage: PaperStageName; label: string }[] = [
   { stage: "typeset_si", label: "Sinhala" },
   { stage: "typeset_en", label: "English" },
-  { stage: "handover", label: "Final PDF (hand-over)" },
 ];
 const SCHEME_STAGES: { stage: PaperStageName; label: string }[] = [
   { stage: "scheme", label: "Sinhala" },
@@ -180,7 +179,7 @@ export default async function LibraryPage({ searchParams }: PageProps<"/library"
           description={
             q || kind || exam
               ? "Try another name or clear the filters."
-              : "Each paper appears here once its Sinhala or English review is done. Its marking scheme follows when the Sinhala and English schemes are finished."
+              : "Each paper appears here once its Sinhala or English paper is approved by its type setter and reviewer. Its marking scheme follows when the Sinhala and English schemes are finished."
           }
         />
       ) : (
@@ -335,8 +334,8 @@ function PaperSet({
                   />
                 ))}
               </ul>
-              {set.medium === "both" && !p.files.typeset_en && !p.files.handover && (
-                <p className="text-muted-foreground text-xs">English paper shows here after its review.</p>
+              {set.medium === "both" && !p.files.typeset_en && (
+                <p className="text-muted-foreground text-xs">English paper shows here once it&apos;s approved.</p>
               )}
             </div>
           );
