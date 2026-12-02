@@ -1146,6 +1146,74 @@ export type Database = {
           },
         ];
       };
+      library_labels: {
+        Row: {
+          id: string;
+          name: string;
+          message: string;
+          notice: string | null;
+          created_at: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          message: string;
+          notice?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          message?: string;
+          notice?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "library_labels_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      library_label_roles: {
+        Row: {
+          label_id: string;
+          role_id: string;
+        };
+        Insert: {
+          label_id: string;
+          role_id: string;
+        };
+        Update: {
+          label_id?: string;
+          role_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "library_label_roles_label_id_fkey";
+            columns: ["label_id"];
+            isOneToOne: false;
+            referencedRelation: "library_labels";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "library_label_roles_role_id_fkey";
+            columns: ["role_id"];
+            isOneToOne: false;
+            referencedRelation: "roles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       member_roles: {
         Row: {
           user_id: string;
@@ -2254,6 +2322,12 @@ export type Database = {
       };
       // Receipt sent record (main admins only).
       mark_receipt_sent: { Args: { p_id: string }; Returns: string };
+      // Paper library labels (admins).
+      save_library_label: {
+        Args: { p_id: string | null; p_name: string; p_message: string; p_notice: string | null; p_roles: string[] };
+        Returns: string;
+      };
+      delete_library_label: { Args: { p_id: string }; Returns: undefined };
       // Money page (main admins only).
       class_fee_set: { Args: { p_class: string; p_from_month: string; p_fee: number }; Returns: undefined };
       class_fee_list: {
