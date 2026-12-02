@@ -11,8 +11,9 @@ const DAY = 86_400_000;
 export type CleanupResult = { papers: number; files: number; bytes: number; days: number };
 
 /**
- * Keeps each paper's final outputs (the hand-over PDF and marking schemes
- * marked as the correct paper, else the newest) and deletes everything else –
+ * Keeps each paper's final outputs (the files chosen as its Sinhala and English
+ * library papers, and the hand-over PDF and marking schemes marked as the correct
+ * paper, else the newest) and deletes everything else –
  * drafts, marked PDFs and other files – once the paper was handed over (or finished / cancelled) more
  * than `paper_file_days` days ago. A file is only deleted when it is itself
  * older than that, so a late upload still gets its keep time. Needs the
@@ -26,7 +27,7 @@ export async function cleanupPaperFiles(admin: Client, now = Date.now()): Promis
   const { data: papers } = await admin
     .from("papers")
     .select(
-      "id, status, handed_over_at, completed_at, updated_at, files_cleared_count, paper_files(id, stage, version, is_main, storage_path, size_bytes, created_at)",
+      "id, status, handed_over_at, completed_at, updated_at, files_cleared_count, paper_files(id, stage, version, is_main, storage_path, size_bytes, created_at), paper_library_files(file_id)",
     )
     .neq("status", "in_progress")
     .limit(1000);
@@ -34,7 +35,7 @@ export async function cleanupPaperFiles(admin: Client, now = Date.now()): Promis
   const { data: handedOver } = await admin
     .from("papers")
     .select(
-      "id, status, handed_over_at, completed_at, updated_at, files_cleared_count, paper_files(id, stage, version, is_main, storage_path, size_bytes, created_at)",
+      "id, status, handed_over_at, completed_at, updated_at, files_cleared_count, paper_files(id, stage, version, is_main, storage_path, size_bytes, created_at), paper_library_files(file_id)",
     )
     .eq("status", "in_progress")
     .not("handed_over_at", "is", null)
@@ -49,7 +50,8 @@ export async function cleanupPaperFiles(admin: Client, now = Date.now()): Promis
       p.handed_over_at ?? (p.status === "done" ? p.completed_at : p.status === "cancelled" ? p.updated_at : null);
     if (!since || Date.parse(since) > cutoff) continue;
 
-    const files = removableFiles(all).filter((f) => Date.parse(f.created_at) <= cutoff);
+    const chosen = new Set((p.paper_library_files ?? []).map((c) => c.file_id));
+    const files = removableFiles(all, chosen).filter((f) => Date.parse(f.created_at) <= cutoff);
     if (files.length === 0) continue;
 
     for (let i = 0; i < files.length; i += 100) {
@@ -89,16 +91,25 @@ type CleanupFile = {
   created_at: string;
 };
 
-/** Everything except the one kept file of each library stage: its correct paper, else its newest file. */
-export function removableFiles<T extends { stage: string; version: number; is_main?: boolean }>(files: T[]): T[] {
-  const keep = new Map<string, T>();
+/**
+ * Everything except the one kept file of each library stage (its correct paper, else its
+ * newest file) and the files chosen as a medium's library paper (`keep`, by id).
+ */
+export function removableFiles<T extends { id?: string; stage: string; version: number; is_main?: boolean }>(
+  files: T[],
+  keep: ReadonlySet<string> = new Set(),
+): T[] {
+  const kept = new Map<string, T>();
   for (const f of files) {
-    const k = keep.get(f.stage);
+    const k = kept.get(f.stage);
     if (!k || (f.is_main && !k.is_main) || (Boolean(f.is_main) === Boolean(k.is_main) && f.version > k.version)) {
-      keep.set(f.stage, f);
+      kept.set(f.stage, f);
     }
   }
-  return files.filter((f) => !(LIBRARY_STAGES as string[]).includes(f.stage) || keep.get(f.stage) !== f);
+  return files.filter(
+    (f) =>
+      !(f.id && keep.has(f.id)) && (!(LIBRARY_STAGES as string[]).includes(f.stage) || kept.get(f.stage) !== f),
+  );
 }
 
 export type StorageUse = { bucket: string; files: number; bytes: number };

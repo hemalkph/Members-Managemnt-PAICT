@@ -1146,6 +1146,155 @@ export type Database = {
           },
         ];
       };
+      library_labels: {
+        Row: {
+          id: string;
+          name: string;
+          message: string;
+          notice: string | null;
+          created_at: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          message: string;
+          notice?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          message?: string;
+          notice?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "library_labels_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      library_label_roles: {
+        Row: {
+          label_id: string;
+          role_id: string;
+        };
+        Insert: {
+          label_id: string;
+          role_id: string;
+        };
+        Update: {
+          label_id?: string;
+          role_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "library_label_roles_label_id_fkey";
+            columns: ["label_id"];
+            isOneToOne: false;
+            referencedRelation: "library_labels";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "library_label_roles_role_id_fkey";
+            columns: ["role_id"];
+            isOneToOne: false;
+            referencedRelation: "roles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      paper_library_files: {
+        Row: {
+          paper_id: string;
+          medium: "si" | "en";
+          file_id: string;
+          chosen_by: string | null;
+          chosen_at: string;
+          pre_approved: boolean;
+        };
+        Insert: {
+          paper_id: string;
+          medium: "si" | "en";
+          file_id: string;
+          chosen_by?: string | null;
+          chosen_at?: string;
+          pre_approved?: boolean;
+        };
+        Update: {
+          paper_id?: string;
+          medium?: "si" | "en";
+          file_id?: string;
+          chosen_by?: string | null;
+          chosen_at?: string;
+          pre_approved?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "paper_library_files_paper_id_fkey";
+            columns: ["paper_id"];
+            isOneToOne: false;
+            referencedRelation: "papers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "paper_library_files_file_id_fkey";
+            columns: ["file_id"];
+            isOneToOne: false;
+            referencedRelation: "paper_files";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      paper_library_approvals: {
+        Row: {
+          paper_id: string;
+          medium: "si" | "en";
+          user_id: string;
+          file_id: string;
+          approved_at: string;
+        };
+        Insert: {
+          paper_id: string;
+          medium: "si" | "en";
+          user_id: string;
+          file_id: string;
+          approved_at?: string;
+        };
+        Update: {
+          paper_id?: string;
+          medium?: "si" | "en";
+          user_id?: string;
+          file_id?: string;
+          approved_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "paper_library_approvals_paper_id_fkey";
+            columns: ["paper_id"];
+            isOneToOne: false;
+            referencedRelation: "papers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "paper_library_approvals_file_id_fkey";
+            columns: ["file_id"];
+            isOneToOne: false;
+            referencedRelation: "paper_files";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       member_roles: {
         Row: {
           user_id: string;
@@ -2254,6 +2403,16 @@ export type Database = {
       };
       // Receipt sent record (main admins only).
       mark_receipt_sent: { Args: { p_id: string }; Returns: string };
+      // Paper library labels (admins).
+      save_library_label: {
+        Args: { p_id: string | null; p_name: string; p_message: string; p_notice: string | null; p_roles: string[] };
+        Returns: string;
+      };
+      delete_library_label: { Args: { p_id: string }; Returns: undefined };
+      // Paper library: the chosen paper per medium and its approvals.
+      set_library_file: { Args: { p_paper: string; p_medium: string; p_file: string | null }; Returns: undefined };
+      approve_library_file: { Args: { p_paper: string; p_medium: string }; Returns: undefined };
+      library_approvers: { Args: { p_paper: string; p_medium: string }; Returns: string[] };
       // Money page (main admins only).
       class_fee_set: { Args: { p_class: string; p_from_month: string; p_fee: number }; Returns: undefined };
       class_fee_list: {

@@ -11,6 +11,7 @@ import { StorageCard } from "@/components/papers/storage-card";
 import { PaperFilters } from "@/components/papers/paper-filters";
 import { PaperRow } from "@/components/papers/paper-row";
 import { GroupLinksForm } from "@/components/papers/stage-controls";
+import { LibraryLabelsCard } from "@/components/papers/library-labels-card";
 import BlurText from "@/components/reactbits/blur-text";
 import { Sticker } from "@/components/sticker";
 import { StatCard } from "@/components/stat-card";
@@ -60,6 +61,18 @@ export default async function PapersPage({ searchParams }: PageProps<"/admin/pap
   const settings = settingsRows?.[0] ?? null;
   const { data: offsetsJson } = await supabase.rpc("paper_stage_offsets");
   const offsets = (offsetsJson ?? {}) as StageOffsets;
+  const [{ data: labelRows }, { data: roleRows }] = await Promise.all([
+    supabase.from("library_labels").select("id, name, message, notice, library_label_roles(role_id)").order("created_at"),
+    supabase.from("roles").select("id, name, sections(name)").order("sort_order"),
+  ]);
+  const libraryLabels = (labelRows ?? []).map((l) => ({
+    id: l.id,
+    name: l.name,
+    message: l.message,
+    notice: l.notice,
+    roleIds: l.library_label_roles.map((r) => r.role_id),
+  }));
+  const roleOptions = (roleRows ?? []).map((r) => ({ id: r.id, name: r.name, section: r.sections?.name ?? "Other" }));
   const profiles = team.filter((m) => m.isActive);
   const tags = activeOptions(classOptions);
 
@@ -217,6 +230,8 @@ export default async function PapersPage({ searchParams }: PageProps<"/admin/pap
           days={settings?.paper_file_days ?? 14}
           canEdit={canSetStorage}
         />
+        {/* Labels are admin-only in the database (RLS), so members with Papers access don't see the card. */}
+        {profile.is_admin && <LibraryLabelsCard labels={libraryLabels} roles={roleOptions} readOnly={!canEdit} />}
       </div>
     </div>
   );

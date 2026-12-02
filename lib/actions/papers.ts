@@ -7,6 +7,7 @@ import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
 import { getActionContext, NOT_ALLOWED } from "@/lib/auth";
 import { pageAccess } from "@/lib/auth/page-access";
 import { addDays, PAPERS_BUCKET, PART_LABEL, SCHEME_STAGES, withExtension } from "@/lib/papers";
+import { libraryLabelSchema, type LibraryLabelInput } from "@/lib/papers/library-labels";
 import {
   firstError,
   idSchema,
@@ -422,4 +423,73 @@ export async function setGroupLinksAction(input: { lms_group_link: string; physi
   revalidatePath("/admin/papers");
   revalidatePath("/library");
   return { ok: true, message: "Group links saved for every paper" };
+}
+
+/** Admins: add or edit a Paper library label (its roles, WhatsApp message and notice). */
+export async function saveLibraryLabelAction(input: LibraryLabelInput): Promise<ActionResult> {
+  const ctx = await getActionContext({ admin: true, page: "papers", edit: true });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = libraryLabelSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { id, name, message, notice, roles } = parsed.data;
+  const { error } = await ctx.supabase.rpc("save_library_label", {
+    p_id: id,
+    p_name: name,
+    p_message: message,
+    p_notice: notice ?? null,
+    p_roles: roles,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath("/admin/papers");
+  revalidatePath("/library");
+  return { ok: true, message: "Label saved" };
+}
+
+const libraryMediumSchema = z.object({ paper_id: uuid, medium: z.enum(["si", "en"]) });
+
+/** Hand-over owner or Papers editor: choose (or clear) a medium's library paper. The database checks who. */
+export async function setLibraryFileAction(input: {
+  paper_id: string;
+  medium: "si" | "en";
+  file_id: string | null;
+}): Promise<ActionResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = libraryMediumSchema.extend({ file_id: uuid.nullable() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { paper_id, medium, file_id } = parsed.data;
+  const { error } = await ctx.supabase.rpc("set_library_file", { p_paper: paper_id, p_medium: medium, p_file: file_id });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath(`/papers/${paper_id}`);
+  revalidatePath("/library");
+  return { ok: true, message: file_id ? "Library paper chosen" : "Library paper cleared" };
+}
+
+/** The medium's type setter or reviewer: approve its chosen library paper. The database checks who. */
+export async function approveLibraryFileAction(input: { paper_id: string; medium: "si" | "en" }): Promise<ActionResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = libraryMediumSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("approve_library_file", {
+    p_paper: parsed.data.paper_id,
+    p_medium: parsed.data.medium,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath(`/papers/${parsed.data.paper_id}`);
+  revalidatePath("/library");
+  return { ok: true, message: "Approved for the library" };
+}
+
+/** Admins: delete a Paper library label. */
+export async function deleteLibraryLabelAction(id: string): Promise<ActionResult> {
+  const ctx = await getActionContext({ admin: true, page: "papers", edit: true });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(id);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("delete_library_label", { p_id: parsed.data });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath("/admin/papers");
+  revalidatePath("/library");
+  return { ok: true, message: "Label deleted" };
 }

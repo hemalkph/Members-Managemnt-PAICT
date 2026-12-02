@@ -20,6 +20,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { MyStagePanel, type MyStage } from "@/components/papers/my-stage-panel";
+import { LibraryApproval, type LibraryMedium } from "@/components/papers/library-approval";
 import { PaperActions } from "@/components/papers/paper-actions";
 import { PaperFileList, PaperFileUploader, type FileItem } from "@/components/papers/paper-files";
 import { PaperNotes, type NoteItem } from "@/components/papers/paper-notes";
@@ -52,6 +53,8 @@ import { cn } from "@/lib/utils";
 import { UPLOAD_STAGES, uuid } from "@/lib/core/validation";
 
 export const metadata: Metadata = { title: "Paper" };
+
+const MEDIUM_NAME = { si: "Sinhala", en: "English" } as const;
 
 const STATUS_TEXT = {
   waiting: { label: "Waiting", variant: "secondary" as const },
@@ -93,6 +96,10 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
         .limit(500),
       supabase.rpc("group_links"),
     ]);
+  const [{ data: libraryChoices }, { data: libraryApprovals }] = await Promise.all([
+    supabase.from("paper_library_files").select("medium, file_id, pre_approved").eq("paper_id", id),
+    supabase.from("paper_library_approvals").select("medium, user_id, file_id").eq("paper_id", id),
+  ]);
   const groupLinks = { lms: links?.[0]?.lms_group_link ?? null, physical: links?.[0]?.physical_group_link ?? null };
   const taskByStage = new Map((stageTasks ?? []).map((t) => [t.paper_stage_id, t]));
   const members = (profiles ?? []).map((p) => ({ id: p.id, name: p.name }));
@@ -147,6 +154,43 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
     canDelete: canManage || n.author_id === profile.id,
     mine: n.author_id === profile.id,
   }));
+  // Paper library: each medium's chosen hand-over file and who must approve it
+  // (the owners of its Type set and Review stages, skipped or unowned ones left out).
+  const handoverFiles = fileItems.filter((f) => f.stage === "handover").map((f) => ({ id: f.id, fileName: f.fileName }));
+  const libraryMedia: LibraryMedium[] = (paper.medium === "si" ? (["si"] as const) : (["si", "en"] as const)).map((medium) => {
+    const choice = (libraryChoices ?? []).find((c) => c.medium === medium);
+    const roles = new Map<string, string[]>();
+    for (const s of paper.stages) {
+      if ((s.stage === `typeset_${medium}` || s.stage === `review_${medium}`) && s.status !== "skipped" && s.ownerId) {
+        roles.set(s.ownerId, [...(roles.get(s.ownerId) ?? []), s.stage.startsWith("typeset") ? "Type set" : "Review"]);
+      }
+    }
+    const approvers = [...roles].map(([userId, r]) => ({
+      userId,
+      name: nameOf.get(userId) ?? "Member",
+      role: r.join(" + "),
+      approved: (libraryApprovals ?? []).some(
+        (a) => a.medium === medium && a.user_id === userId && a.file_id === choice?.file_id,
+      ),
+    }));
+    return {
+      medium,
+      label: MEDIUM_NAME[medium],
+      chosen: choice
+        ? {
+            fileId: choice.file_id,
+            fileName: fileItems.find((f) => f.id === choice.file_id)?.fileName ?? "The chosen file",
+            preApproved: choice.pre_approved,
+          }
+        : null,
+      approvers,
+      canApprove: Boolean(choice) && approvers.some((a) => a.userId === profile.id && !a.approved),
+      inLibrary:
+        Boolean(choice) && paper.status !== "cancelled" && (choice!.pre_approved || approvers.every((a) => a.approved)),
+    };
+  });
+  const showLibrary = handoverFiles.length > 0 || (libraryChoices ?? []).length > 0;
+
   // The corrections each stage has to fix.
   const FIXES: Partial<Record<string, string[]>> = {
     typeset_si: ["review_si"],
@@ -462,6 +506,15 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
             <PaperFileList files={fileItems} paperId={paper.id} owners={ownerOf} />
           </CardContent>
         </Card>
+      )}
+
+      {showLibrary && (
+        <LibraryApproval
+          paperId={paper.id}
+          canChoose={canEditStage("handover")}
+          handoverFiles={handoverFiles}
+          media={libraryMedia}
+        />
       )}
 
       {handover && handover.status !== "skipped" && (

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDaysIcon, DownloadIcon, EyeIcon, FileCheck2Icon, FileTextIcon, LibraryIcon, SearchIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { LibraryWhatsApp, type LibraryContact } from "@/components/library/library-whatsapp";
+import { LibraryWhatsApp, type LibraryWhatsAppData } from "@/components/library/library-whatsapp";
 import { waNumber } from "@/components/papers/review-contacts";
 import BlurText from "@/components/reactbits/blur-text";
 import { Sticker } from "@/components/sticker";
@@ -18,6 +18,7 @@ import { getSiteUrl } from "@/lib/core/env";
 import { formatBytes, formatDate, formatDay } from "@/lib/core/format";
 import { markingKind, setKey, setTitle } from "@/lib/work/marking";
 import { MEDIUM_LABEL, PART_LABEL, type PaperMedium, type PaperPart } from "@/lib/papers";
+import { labelMembers } from "@/lib/papers/library-labels";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +27,6 @@ export const metadata: Metadata = { title: "Paper library" };
 const QUESTION_STAGES: { stage: PaperStageName; label: string }[] = [
   { stage: "typeset_si", label: "Sinhala" },
   { stage: "typeset_en", label: "English" },
-  { stage: "handover", label: "Final PDF (hand-over)" },
 ];
 const SCHEME_STAGES: { stage: PaperStageName; label: string }[] = [
   { stage: "scheme", label: "Sinhala" },
@@ -62,7 +62,7 @@ export default async function LibraryPage({ searchParams }: PageProps<"/library"
   const supabase = await createClient();
   const [{ data }, contacts] = await Promise.all([
     supabase.rpc("paper_library"),
-    profile.is_admin ? getLibraryContacts(supabase) : Promise.resolve(null),
+    profile.is_admin ? getLibraryLabels(supabase) : Promise.resolve(null),
   ]);
   const rows = data ?? [];
 
@@ -179,7 +179,7 @@ export default async function LibraryPage({ searchParams }: PageProps<"/library"
           description={
             q || kind || exam
               ? "Try another name or clear the filters."
-              : "Each paper appears here once its Sinhala or English review is done. Its marking scheme follows when the Sinhala and English schemes are finished."
+              : "Each paper appears here once its Sinhala or English paper is approved by its type setter and reviewer. Its marking scheme follows when the Sinhala and English schemes are finished."
           }
         />
       ) : (
@@ -206,20 +206,29 @@ export default async function LibraryPage({ searchParams }: PageProps<"/library"
 }
 
 /**
- * Admins: who to WhatsApp about a paper. Same role-name rule as the database's
- * library notifications (public.notify_library_paper).
+ * Admins: each library label with its members (for the WhatsApp menu), and every
+ * active member for "Someone else…". Members can't read labels (RLS).
  */
-async function getLibraryContacts(supabase: Awaited<ReturnType<typeof createClient>>): Promise<LibraryContact[]> {
-  const { data } = await supabase.from("member_roles").select("user_id, roles(name), profiles(full_name, email, whatsapp, is_active)");
-  const contacts: LibraryContact[] = [];
-  for (const r of data ?? []) {
-    const name = r.roles?.name ?? "";
-    const job = /lms.*admin/i.test(name) ? "lms" : /physical.*coordinator/i.test(name) ? "print" : null;
-    if (!job || !r.profiles?.is_active || contacts.some((c) => c.userId === r.user_id && c.job === job)) continue;
-    const person = r.profiles.full_name?.trim() || r.profiles.email;
-    contacts.push({ userId: r.user_id, name: person, number: waNumber(r.profiles.whatsapp), job });
-  }
-  return contacts.sort((a, b) => a.name.localeCompare(b.name));
+async function getLibraryLabels(supabase: Awaited<ReturnType<typeof createClient>>): Promise<LibraryWhatsAppData> {
+  const [{ data: labelRows }, { data: holders }, { data: people }] = await Promise.all([
+    supabase.from("library_labels").select("id, name, message, library_label_roles(role_id)").order("created_at"),
+    supabase.from("member_roles").select("user_id, role_id, profiles(full_name, email, whatsapp, is_active)"),
+    supabase.from("profiles").select("id, full_name, email, whatsapp").eq("is_active", true),
+  ]);
+  const display = (p: { full_name: string | null; email: string }) => p.full_name?.trim() || p.email;
+  const labels = labelMembers(
+    (labelRows ?? []).map((l) => ({ id: l.id, name: l.name, message: l.message, roleIds: l.library_label_roles.map((r) => r.role_id) })),
+    (holders ?? []).flatMap((h) =>
+      h.profiles
+        ? [{ userId: h.user_id, roleId: h.role_id, name: display(h.profiles), number: waNumber(h.profiles.whatsapp), active: h.profiles.is_active }]
+        : [],
+    ),
+  );
+  // shortcut: the member list is sent with every paper's menu, fine for tens of members; load it on open if the team grows into hundreds
+  const members = (people ?? [])
+    .map((p) => ({ userId: p.id, name: display(p), number: waNumber(p.whatsapp) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { labels, members };
 }
 
 const partOrder = (p: PaperPart) => (p === "mcq" ? 0 : p === "essay" ? 1 : 2);
@@ -255,7 +264,7 @@ function PaperSet({
   stock,
 }: {
   set: LibSet;
-  contacts: LibraryContact[] | null;
+  contacts: LibraryWhatsAppData | null;
   stock?: { onHand: number; inPrint: number; href: string };
 }) {
   const split = set.papers.length > 1;
@@ -306,7 +315,8 @@ function PaperSet({
                   )}
                   {contacts && (
                     <LibraryWhatsApp
-                      contacts={contacts}
+                      labels={contacts.labels}
+                      members={contacts.members}
                       paperTitle={p.title}
                       files={items.map((s) => s.label).join(", ")}
                       url={`${getSiteUrl()}/library?q=${encodeURIComponent(set.title)}`}
@@ -324,8 +334,8 @@ function PaperSet({
                   />
                 ))}
               </ul>
-              {set.medium === "both" && !p.files.typeset_en && !p.files.handover && (
-                <p className="text-muted-foreground text-xs">English paper shows here after its review.</p>
+              {set.medium === "both" && !p.files.typeset_en && (
+                <p className="text-muted-foreground text-xs">English paper shows here once it&apos;s approved.</p>
               )}
             </div>
           );
