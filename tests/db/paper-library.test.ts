@@ -1,4 +1,5 @@
-// Paper library: each language shows once its own review is done; marking
+// Paper library: each language shows its chosen hand-over file once that file is
+// approved (no approvers here, so choosing is enough); no hand-over row; marking
 // schemes show once every marking-scheme step is finished.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type pg from "pg";
@@ -7,6 +8,8 @@ import { actAs, asOwner, createPerson, session, type Actor } from "./helpers";
 let db: pg.Client;
 let member: Actor;
 let paper = "";
+let adminActor: Actor;
+const handover: Record<string, string> = {};
 
 const STAGES = [
   ["create_si", 1], ["typeset_si", 2], ["convert", 3], ["typeset_en", 4], ["review_si", 5], ["review_en", 6],
@@ -29,10 +32,19 @@ const canOpen = async (stage: string) => {
   await actAs(db, member);
   return (await db.query("select 1 from public.paper_files where paper_id = $1 and stage = $2", [paper, stage])).rows.length > 0;
 };
+const canOpenFile = async (id: string) => {
+  await actAs(db, member);
+  return (await db.query("select 1 from public.paper_files where id = $1", [id])).rows.length > 0;
+};
+const choose = async (medium: string, file: string) => {
+  await actAs(db, adminActor);
+  await db.query("select public.set_library_file($1, $2, $3)", [paper, medium, file]);
+};
 
 beforeAll(async () => {
   db = await session();
   const adminId = await createPerson(db, { mainAdmin: true });
+  adminActor = { kind: "user", id: adminId, aal: "aal2" };
   member = { kind: "user", id: await createPerson(db), aal: "aal2" };
   await asOwner(db);
   paper = (await db.query("insert into public.papers (title, created_by) values ('Lib RFP 05', $1) returning id", [adminId])).rows[0].id;
@@ -50,28 +62,39 @@ beforeAll(async () => {
       [paper, stage, version, `${paper}/${stage}/v${version}.pdf`, adminId],
     );
   }
+  for (const [medium, version, name] of [["si", 1, "5 sm final.pdf"], ["en", 2, "5 EM final.pdf"]] as const) {
+    handover[medium] = (
+      await db.query(
+        `insert into public.paper_files (paper_id, stage, version, storage_path, file_name, size_bytes, uploaded_by)
+         values ($1, 'handover', $2, $3, $4, 10, $5) returning id`,
+        [paper, version, `${paper}/handover/v${version}.pdf`, name, adminId],
+      )
+    ).rows[0].id;
+  }
 });
 afterAll(() => db.end());
 
 describe("paper library", () => {
-  test("nothing shows while the paper is still being made and reviewed", async () => {
-    await setStages("done", [1, 2, 3, 4]); // no review finished yet
+  test("nothing shows while no paper is chosen, even with the reviews done", async () => {
+    await setStages("done", [1, 2, 3, 4, 5, 6, 7]);
     expect(await library()).toEqual([]);
+    expect(await canOpen("typeset_si")).toBe(false);
+    expect(await canOpen("handover")).toBe(false);
+  });
+
+  test("the Sinhala paper shows its chosen hand-over file – it doesn't wait for English", async () => {
+    await choose("si", handover.si);
+    expect(await library()).toEqual([{ stage: "typeset_si", version: 1 }]);
+    expect(await canOpenFile(handover.si)).toBe(true);
+    expect(await canOpenFile(handover.en)).toBe(false);
     expect(await canOpen("typeset_si")).toBe(false);
   });
 
-  test("the Sinhala paper shows once the Sinhala review is done – it doesn't wait for English", async () => {
-    await setStages("done", [5]);
-    expect(await library()).toEqual([{ stage: "typeset_si", version: 2 }]);
-    expect(await canOpen("typeset_si")).toBe(true);
-    expect(await canOpen("typeset_en")).toBe(false);
-  });
-
-  test("the English paper follows its own review; no marking scheme yet", async () => {
-    await setStages("done", [6]);
+  test("the English paper follows its own choice; no hand-over row and no marking scheme yet", async () => {
+    await choose("en", handover.en);
     expect(await library()).toEqual([
-      { stage: "typeset_en", version: 1 },
-      { stage: "typeset_si", version: 2 },
+      { stage: "typeset_en", version: 2 },
+      { stage: "typeset_si", version: 1 },
     ]);
     expect(await canOpen("scheme")).toBe(false);
   });
@@ -98,10 +121,10 @@ describe("paper library", () => {
     await db.query("insert into storage.buckets (id, name) values ('papers', 'papers') on conflict do nothing");
     await db.query("insert into storage.objects (bucket_id, name) values ('papers', $1), ('papers', $2)", [
       `${paper}/typeset_si/v2.pdf`,
-      `${paper}/create_si/v1.pdf`,
+      `${paper}/handover/v1.pdf`,
     ]);
     await actAs(db, member);
     const rows = (await db.query("select name from storage.objects where bucket_id = 'papers' and name like $1 order by name", [`${paper}/%`])).rows;
-    expect(rows.map((r) => r.name)).toEqual([`${paper}/typeset_si/v2.pdf`]);
+    expect(rows.map((r) => r.name)).toEqual([`${paper}/handover/v1.pdf`]);
   });
 });

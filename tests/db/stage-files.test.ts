@@ -1,6 +1,6 @@
 // Several files per stage: the owner marks the correct paper (one per stage),
-// others can't, the next stages are told about late files, and the library
-// uses the correct paper over a newer file.
+// others can't, and the next stages are told about late files. The Type set correct
+// paper alone no longer reaches the library (a chosen, approved hand-over file does).
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type pg from "pg";
 import { actAs, asOwner, createPerson, outcome, session, type Actor } from "./helpers";
@@ -151,7 +151,7 @@ describe("editing file details", () => {
 });
 
 describe("library", () => {
-  test("uses the correct paper over a newer file", async () => {
+  test("the Type set correct paper alone doesn't reach the library", async () => {
     await asOwner(db);
     await q("insert into public.paper_stages (paper_id, stage, position, owner_id, status) values ($1, 'review_en', 6, $2, 'done')", [
       paper,
@@ -164,6 +164,6 @@ describe("library", () => {
     await q("update public.paper_files set is_main = true where id = $1", [good]);
     await actAs(db, { ...typesetter, aal: "aal2" } as Actor);
     const rows = await q("select file_id from public.paper_library() where paper_id = $1 and stage = 'typeset_si'", [paper]);
-    expect(rows).toEqual([{ file_id: good }]);
+    expect(rows).toEqual([]);
   });
 });

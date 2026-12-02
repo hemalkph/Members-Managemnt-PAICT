@@ -1,5 +1,6 @@
 // Paper library notifications: everyone holding a library label's roles gets that
-// label's notice, once per label, paper and language, when it reaches the library.
+// label's notice, once per label, paper and language, when a medium's chosen paper
+// is approved (or chosen, when the medium has no approvers). No "final PDF" notice.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type pg from "pg";
 import { actAs, asOwner, createPerson, session } from "./helpers";
@@ -21,12 +22,19 @@ const STAGES = [
 
 const setStage = (stage: string, status: string, id = paper) =>
   db.query("update public.paper_stages set status = $3 where paper_id = $1 and stage = $2", [id, stage, status]);
-const addFile = (stage: string, version = 1, id = paper) =>
-  db.query(
-    `insert into public.paper_files (paper_id, stage, version, storage_path, file_name, size_bytes, uploaded_by)
-     values ($1, $2, $3, $4, 'p.pdf', 10, $5)`,
-    [id, stage, version, `${id}/${stage}/v${version}.pdf`, admin],
-  );
+const addFile = async (stage: string, version = 1, id = paper) =>
+  (
+    await db.query(
+      `insert into public.paper_files (paper_id, stage, version, storage_path, file_name, size_bytes, uploaded_by)
+       values ($1, $2, $3, $4, 'p.pdf', 10, $5) returning id`,
+      [id, stage, version, `${id}/${stage}/v${version}.pdf`, admin],
+    )
+  ).rows[0].id as string;
+const choose = async (medium: string, file: string, id = paper) => {
+  await actAs(db, { kind: "user", id: admin, aal: "aal2" });
+  await db.query("select public.set_library_file($1, $2, $3)", [id, medium, file]);
+  await asOwner(db);
+};
 const newPaper = async (title: string) => {
   await asOwner(db);
   const id = (await db.query("insert into public.papers (title, created_by) values ($1, $2) returning id", [title, admin])).rows[0].id;
@@ -38,10 +46,11 @@ const newPaper = async (title: string) => {
   await addFile("typeset_si", 1, id);
   return id as string;
 };
-/** Puts a new paper's Sinhala version in the library. */
+/** Puts a new paper's Sinhala version in the library (no approvers, so choosing is enough). */
 const sinhalaReady = async (title: string) => {
   const id = await newPaper(title);
   for (const s of ["create_si", "typeset_si", "review_si"]) await setStage(s, "done", id);
+  await choose("si", await addFile("handover", 1, id), id);
   return id;
 };
 const saveLabel = async (id: string | null, name: string, notice: string, roles: string[]) => {
@@ -84,14 +93,19 @@ beforeAll(async () => {
 afterAll(() => db.end());
 
 describe("library notifications", () => {
-  test("nothing while the paper is still in review", async () => {
-    for (const s of ["create_si", "typeset_si", "convert", "typeset_en"]) await setStage(s, "done");
+  let handoverSi = "";
+  let handoverEn = "";
+
+  test("nothing while the reviews finish but no paper is chosen", async () => {
+    for (const s of ["create_si", "typeset_si", "convert", "typeset_en", "review_si", "review_en", "handover"]) await setStage(s, "done");
+    handoverSi = await addFile("handover", 1);
+    handoverEn = await addFile("handover", 2);
     expect(await inbox(lms)).toEqual([]);
     expect(await inbox(coordinator)).toEqual([]);
   });
 
-  test("Sinhala review done → LMS Admin and Physical Coordinator are told, with their own job", async () => {
-    await setStage("review_si", "done");
+  test("Sinhala paper chosen (no approvers) → LMS and Print are told, with their own notice", async () => {
+    await choose("si", handoverSi);
     expect(await inbox(lms)).toEqual([
       { title: "New in the paper library: RFP 09 - MCQ – Sinhala", body: "Download it and add it to the LMS." },
     ]);
@@ -101,21 +115,42 @@ describe("library notifications", () => {
     expect(await inbox(other)).toEqual([]);
   });
 
-  test("a review reopened and done again doesn't send it twice", async () => {
-    await setStage("review_si", "in_progress");
-    await setStage("review_si", "done");
+  test("choosing another file and back doesn't send it twice", async () => {
+    await choose("si", handoverEn);
+    await choose("si", handoverSi);
     expect(await inbox(lms)).toHaveLength(1);
   });
 
-  test("English review, then the hand-over PDF uploaded later, each send one more", async () => {
-    await setStage("review_en", "done");
+  test("the English paper sends one more, and there is no final PDF notice", async () => {
+    await choose("en", handoverEn);
     expect((await inbox(coordinator)).map((n) => n.title)).toEqual([
       "New in the paper library: RFP 09 - MCQ – Sinhala",
       "New in the paper library: RFP 09 - MCQ – English",
     ]);
-    await addFile("handover");
-    expect((await inbox(coordinator)).at(-1)?.title).toBe("New in the paper library: RFP 09 - MCQ – final PDF");
-    expect(await inbox(lms)).toHaveLength(3);
+    await addFile("handover", 3);
+    expect(await inbox(lms)).toHaveLength(2);
+  });
+
+  test("with approvers, the notice goes out once, when the last approval lands", async () => {
+    const typesetter = await createPerson(db);
+    const reviewer = await createPerson(db);
+    const id = await newPaper("Approvals notice - MCQ");
+    await db.query("update public.paper_stages set status = 'done', owner_id = $2 where paper_id = $1 and stage = 'typeset_si'", [id, typesetter]);
+    await db.query("update public.paper_stages set status = 'done', owner_id = $2 where paper_id = $1 and stage = 'review_si'", [id, reviewer]);
+    await choose("si", await addFile("handover", 1, id), id);
+    const told = async () => (await inbox(lms)).filter((n) => n.title.includes("Approvals notice")).length;
+    expect(await told()).toBe(0);
+    const approve = async (who: string) => {
+      await actAs(db, { kind: "user", id: who });
+      await db.query("select public.approve_library_file($1, 'si')", [id]);
+      await asOwner(db);
+    };
+    await approve(typesetter);
+    expect(await told()).toBe(0);
+    await approve(reviewer);
+    expect(await told()).toBe(1);
+    await approve(typesetter);
+    expect(await told()).toBe(1);
   });
 
   test("renaming a role still notifies", async () => {

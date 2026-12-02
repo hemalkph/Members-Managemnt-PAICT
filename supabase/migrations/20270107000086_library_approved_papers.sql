@@ -139,6 +139,11 @@ begin
   on conflict (paper_id, medium) do update
     set file_id = excluded.file_id, chosen_by = excluded.chosen_by, chosen_at = excluded.chosen_at, pre_approved = false;
 
+  -- No approvers (skipped or unowned stages): choosing is enough, so it's in the library now.
+  if public.library_medium_ok(p_paper, p_medium) then
+    perform public.notify_library_paper(p_paper, case p_medium when 'si' then 'typeset_si' else 'typeset_en' end);
+  end if;
+
   for who in select a from public.library_approvers(p_paper, p_medium) as a loop
     perform public.notify(
       who,
@@ -302,6 +307,45 @@ create policy "papers bucket: library for members"
       where f.storage_path = name and public.library_file_visible(f.id)
     )
   );
+
+-- The library notice (labels from 085), now that a medium's file is its chosen
+-- hand-over file: no check for a file in the Type set stage itself.
+create or replace function public.notify_library_paper(p_paper uuid, p_stage text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  paper_title text;
+  label text;
+  who record;
+begin
+  if p_stage not in ('typeset_si', 'typeset_en') or not public.library_file_ok(p_paper, p_stage) then
+    return;
+  end if;
+
+  select title into paper_title from public.papers where id = p_paper;
+  label := paper_title || ' – ' || case p_stage when 'typeset_si' then 'Sinhala' else 'English' end;
+
+  for who in
+    select distinct l.id, l.notice, mr.user_id
+    from public.library_labels l
+    join public.library_label_roles lr on lr.label_id = l.id
+    join public.member_roles mr on mr.role_id = lr.role_id
+    where l.notice is not null
+  loop
+    perform public.notify(
+      who.user_id,
+      'library.new',
+      'New in the paper library: ' || label,
+      who.notice,
+      '/library',
+      'library:' || who.id || ':' || p_paper || ':' || p_stage
+    );
+  end loop;
+end;
+$$;
 
 -- Old papers stay in the library: each medium that today's rule shows (its review
 -- done, or skipped with the type setting done) gets a pre-approved choice.
