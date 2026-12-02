@@ -230,7 +230,8 @@ export default async function PapersPage({ searchParams }: PageProps<"/admin/pap
           days={settings?.paper_file_days ?? 14}
           canEdit={canSetStorage}
         />
-        <LibraryLabelsCard labels={libraryLabels} roles={roleOptions} readOnly={!canEdit} />
+        {/* Labels are admin-only in the database (RLS), so members with Papers access don't see the card. */}
+        {profile.is_admin && <LibraryLabelsCard labels={libraryLabels} roles={roleOptions} readOnly={!canEdit} />}
       </div>
     </div>
   );

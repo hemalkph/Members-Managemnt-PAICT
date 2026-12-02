@@ -427,7 +427,7 @@ export async function setGroupLinksAction(input: { lms_group_link: string; physi
 
 /** Admins: add or edit a Paper library label (its roles, WhatsApp message and notice). */
 export async function saveLibraryLabelAction(input: LibraryLabelInput): Promise<ActionResult> {
-  const ctx = await getActionContext({ page: "papers", edit: true });
+  const ctx = await getActionContext({ admin: true, page: "papers", edit: true });
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
   const parsed = libraryLabelSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
@@ -447,7 +447,7 @@ export async function saveLibraryLabelAction(input: LibraryLabelInput): Promise<
 
 /** Admins: delete a Paper library label. */
 export async function deleteLibraryLabelAction(id: string): Promise<ActionResult> {
-  const ctx = await getActionContext({ page: "papers", edit: true });
+  const ctx = await getActionContext({ admin: true, page: "papers", edit: true });
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
   const parsed = uuid.safeParse(id);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
