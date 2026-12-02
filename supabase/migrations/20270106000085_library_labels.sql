@@ -166,3 +166,47 @@ begin
   select v_id, id from public.roles where name ilike '%lms%admin%';
 end;
 $$;
+
+-- A paper reaches the library → everyone holding a label's roles gets that label's
+-- notice (labels without a notice are WhatsApp only). Once per label, person,
+-- paper and language, so a stage reopened and done again doesn't send it twice.
+create or replace function public.notify_library_paper(p_paper uuid, p_stage text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  paper_title text;
+  label text;
+  who record;
+begin
+  if p_stage not in ('typeset_si', 'typeset_en', 'handover') then
+    return;
+  end if;
+  if not exists (select 1 from public.paper_files where paper_id = p_paper and stage = p_stage)
+     or not public.library_file_ok(p_paper, p_stage) then
+    return;
+  end if;
+
+  select title into paper_title from public.papers where id = p_paper;
+  label := paper_title || ' – ' || case p_stage when 'typeset_si' then 'Sinhala' when 'typeset_en' then 'English' else 'final PDF' end;
+
+  for who in
+    select distinct l.id, l.notice, mr.user_id
+    from public.library_labels l
+    join public.library_label_roles lr on lr.label_id = l.id
+    join public.member_roles mr on mr.role_id = lr.role_id
+    where l.notice is not null
+  loop
+    perform public.notify(
+      who.user_id,
+      'library.new',
+      'New in the paper library: ' || label,
+      who.notice,
+      '/library',
+      'library:' || who.id || ':' || p_paper || ':' || p_stage
+    );
+  end loop;
+end;
+$$;
