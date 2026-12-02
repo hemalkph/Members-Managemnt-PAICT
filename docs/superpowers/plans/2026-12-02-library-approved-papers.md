@@ -24,7 +24,7 @@ zod, Vitest.
 - **Migration:** `supabase/migrations/20270107000086_library_approved_papers.sql`.
   - Safe to run twice.
   - Every UPDATE and DELETE has a WHERE.
-- **Old-paper cutoff:** `created_at < '2026-12-03'`.
+- **Old papers:** filled in once, on the first run (`app_settings.library_choices_backfilled`).
 - **Medium name rules, case-insensitive:**
   - Sinhala: `(^|[^a-z])(sm|si|sin|sinhala)([^a-z]|$)`
   - English: `(^|[^a-z])(em|en|eng|english)([^a-z]|$)`

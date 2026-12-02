@@ -187,19 +187,21 @@ describe("library approvals", () => {
     expect(await library(siOnly)).toEqual([]);
   });
 
-  test("running the migration again keeps old papers visible and doesn't approve new ones", async () => {
+  test("the first run keeps reviewed papers visible, whatever their date", async () => {
     const old = await makePaper("Old RFP 03 - MCQ", { createdAt: "2026-11-20" });
     const oldNoHandover = await makePaper("Old RFP 02 - MCQ", { createdAt: "2026-11-10" });
-    const fresh = await makePaper("New RFP 07 - MCQ", { createdAt: "2026-12-03" });
-    for (const p of [old, oldNoHandover, fresh]) {
+    const lateReviewed = await makePaper("Late RFP 08 - MCQ", { createdAt: "2026-12-05" });
+    for (const p of [old, oldNoHandover, lateReviewed]) {
       for (const s of ["typeset_si", "review_si", "typeset_en", "review_en"]) await stage(p, s, "done");
     }
     const oldSm = await addFile(old, "handover", 1, "Full paper 3 sm final.pdf", true);
     const oldEm = await addFile(old, "handover", 2, "Full paper 3 EM final.pdf");
     const oldTypeset = await addFile(oldNoHandover, "typeset_si", 1, "Full paper 2.pdf", true);
-    await addFile(fresh, "handover", 1, "Full paper 7 sm final.pdf", true);
+    const lateSm = await addFile(lateReviewed, "handover", 1, "Full paper 8 sm.pdf", true);
 
+    // As if the migration had never run: the backfill runs once, on the first run.
     await asOwner(db);
+    await q("update public.app_settings set library_choices_backfilled = false where id");
     await db.query(readFileSync(MIGRATION, "utf8"));
 
     expect(await library(old)).toEqual([
@@ -207,6 +209,20 @@ describe("library approvals", () => {
       { stage: "typeset_si", file_id: oldSm },
     ]);
     expect(await library(oldNoHandover)).toEqual([{ stage: "typeset_si", file_id: oldTypeset }]);
-    expect(await library(fresh)).toEqual([]);
+    expect(await library(lateReviewed)).toEqual([{ stage: "typeset_si", file_id: lateSm }]);
+  });
+
+  test("running it again approves nothing: a review finished since, or a cleared choice, needs approvals", async () => {
+    const inReview = await makePaper("Review RFP 09 - MCQ", { createdAt: "2026-11-25" });
+    await stage(inReview, "typeset_si", "done");
+    await addFile(inReview, "handover", 1, "Full paper 9 sm.pdf", true);
+    await asOwner(db);
+    await db.query(readFileSync(MIGRATION, "utf8"));
+    expect(await library(inReview)).toEqual([]);
+
+    await stage(inReview, "review_si", "done");
+    await asOwner(db);
+    await db.query(readFileSync(MIGRATION, "utf8"));
+    expect(await library(inReview)).toEqual([]);
   });
 });

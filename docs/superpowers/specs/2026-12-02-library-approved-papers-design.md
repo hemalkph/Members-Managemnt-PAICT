@@ -130,8 +130,10 @@ that medium** have approved that exact file.
   - **`notify_library_paper`** (from 085) stays as it is. `library_file_ok('handover')` is
     now false, so no "final PDF" notice is sent.
 - **Backfill for old papers**, so they stay visible:
-  - **Which papers:** those created before `2026-12-03`. This fixed cutoff keeps a re-run
-    from approving new papers.
+  - **When:** on the first run only, flagged by `app_settings.library_choices_backfilled`.
+    A re-run never approves a paper whose review finished later, and never brings back a
+    choice someone cleared. (This replaced an earlier date cutoff, which hid papers when
+    the SQL was pasted late.)
   - **Which media:** each medium where today's rule holds, meaning `review_<m>` is done,
     or skipped with `typeset_<m>` done. This is written out in the migration, not by
     calling the function.
@@ -190,8 +192,8 @@ that medium** have approved that exact file.
     `library.approve` notice.
   - **Backfill:** insert an old-dated paper with a reviewed Sinhala paper and hand-over
     files "x sm final.pdf" and "x EM final.pdf", then run the migration file again. The
-    paper is visible with the sm file for `si` and the EM file for `en`. A paper created
-    after the cutoff isn't backfilled.
+    paper is visible with the sm file for `si` and the EM file for `en`. A paper whose
+    review finishes after the first run isn't backfilled by a re-run.
 - **Updated DB tests:**
   - `paper-library.test.ts` and `library-notify.test.ts` become approval-based. The Sinhala
     paper shows and notifies only after approval, and there is no hand-over row or notice.
@@ -215,5 +217,5 @@ The same as the labels work:
 - **Old papers are matched by file name.** Their hand-over files are matched to a medium
   by name ("sm"/"em"…), and otherwise fall back to the Type set correct paper. Anyone who
   manages hand-over files can change the choice later, which then needs approvals.
-- **The cutoff for old papers** is a fixed date (`2026-12-03`), so a re-run never approves
-  new papers.
+- **Old papers are filled in once,** on the first run, so a re-run never approves new
+  papers.

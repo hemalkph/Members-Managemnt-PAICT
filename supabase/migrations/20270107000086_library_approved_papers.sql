@@ -10,9 +10,9 @@
 -- A medium shows once every approver (the owners of its Type set and Review stages,
 -- leaving out skipped or unowned stages) has approved the chosen file.
 --
--- Papers created before 2026-12-03 that are in the library today stay there: their
--- choice is filled in as pre-approved (a hand-over file named like the medium, else
--- the Type set correct paper).
+-- Papers in the library when this first runs stay there: their choice is filled in
+-- as pre-approved (a hand-over file named like the medium, else the Type set correct
+-- paper). This runs once (app_settings.library_choices_backfilled).
 -- =============================================================================
 
 create table if not exists public.paper_library_files (
@@ -347,35 +347,48 @@ begin
 end;
 $$;
 
--- Old papers stay in the library: each medium that today's rule shows (its review
--- done, or skipped with the type setting done) gets a pre-approved choice.
-insert into public.paper_library_files (paper_id, medium, file_id, pre_approved)
-select m.paper_id, m.medium, m.file_id, true
-from (
-  select p.id as paper_id, md.medium,
-    coalesce(
-      (select f.id from public.paper_files f
-       where f.paper_id = p.id and f.stage = 'handover'
-         and f.file_name ~* case md.medium
-           when 'si' then '(^|[^a-z])(sm|si|sin|sinhala)([^a-z]|$)'
-           else '(^|[^a-z])(em|en|eng|english)([^a-z]|$)' end
-       order by f.version desc limit 1),
-      (select f.id from public.paper_files f
-       where f.paper_id = p.id and f.stage = 'typeset_' || md.medium
-       order by f.is_main desc, f.version desc limit 1)
-    ) as file_id
-  from public.papers p
-  cross join (values ('si'), ('en')) as md(medium)
-  where p.created_at < '2026-12-03'
-    and p.status <> 'cancelled'
-    and (md.medium = 'si' or p.medium <> 'si')
-    and exists (
-      select 1
-      from public.paper_stages r
-      join public.paper_stages t on t.paper_id = r.paper_id and t.stage = 'typeset_' || md.medium
-      where r.paper_id = p.id and r.stage = 'review_' || md.medium
-        and (r.status = 'done' or (r.status = 'skipped' and t.status = 'done'))
-    )
-) m
-where m.file_id is not null
-on conflict (paper_id, medium) do nothing;
+-- Papers in the library today stay there: on the first run only, each medium that
+-- today's rule shows (its review done, or skipped with the type setting done) gets a
+-- pre-approved choice. Later runs skip this, so a re-run never approves a paper that
+-- was still in review, or brings back a choice someone cleared.
+alter table public.app_settings add column if not exists library_choices_backfilled boolean not null default false;
+
+do $$
+begin
+  if (select library_choices_backfilled from public.app_settings where id) then
+    return;
+  end if;
+
+  insert into public.paper_library_files (paper_id, medium, file_id, pre_approved)
+  select m.paper_id, m.medium, m.file_id, true
+  from (
+    select p.id as paper_id, md.medium,
+      coalesce(
+        (select f.id from public.paper_files f
+         where f.paper_id = p.id and f.stage = 'handover'
+           and f.file_name ~* case md.medium
+             when 'si' then '(^|[^a-z])(sm|si|sin|sinhala)([^a-z]|$)'
+             else '(^|[^a-z])(em|en|eng|english)([^a-z]|$)' end
+         order by f.version desc limit 1),
+        (select f.id from public.paper_files f
+         where f.paper_id = p.id and f.stage = 'typeset_' || md.medium
+         order by f.is_main desc, f.version desc limit 1)
+      ) as file_id
+    from public.papers p
+    cross join (values ('si'), ('en')) as md(medium)
+    where p.status <> 'cancelled'
+      and (md.medium = 'si' or p.medium <> 'si')
+      and exists (
+        select 1
+        from public.paper_stages r
+        join public.paper_stages t on t.paper_id = r.paper_id and t.stage = 'typeset_' || md.medium
+        where r.paper_id = p.id and r.stage = 'review_' || md.medium
+          and (r.status = 'done' or (r.status = 'skipped' and t.status = 'done'))
+      )
+  ) m
+  where m.file_id is not null
+  on conflict (paper_id, medium) do nothing;
+
+  update public.app_settings set library_choices_backfilled = true where id;
+end;
+$$;
