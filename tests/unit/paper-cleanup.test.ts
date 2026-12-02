@@ -30,4 +30,14 @@ describe("paper file clean-up", () => {
       { stage: "create_si", version: 1, is_main: true },
     ]);
   });
+
+  test("never removes a chosen library paper, in any stage", () => {
+    const files = [
+      { id: "a", stage: "handover", version: 1, is_main: true },
+      { id: "b", stage: "handover", version: 2, is_main: false },
+      { id: "c", stage: "review_en", version: 1, is_main: true },
+      { id: "d", stage: "create_si", version: 1, is_main: true },
+    ];
+    expect(removableFiles(files, new Set(["b", "c"])).map((f) => f.id)).toEqual(["d"]);
+  });
 });
