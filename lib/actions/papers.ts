@@ -7,6 +7,7 @@ import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
 import { getActionContext, NOT_ALLOWED } from "@/lib/auth";
 import { pageAccess } from "@/lib/auth/page-access";
 import { addDays, PAPERS_BUCKET, PART_LABEL, SCHEME_STAGES, withExtension } from "@/lib/papers";
+import { libraryLabelSchema, type LibraryLabelInput } from "@/lib/papers/library-labels";
 import {
   firstError,
   idSchema,
@@ -422,4 +423,37 @@ export async function setGroupLinksAction(input: { lms_group_link: string; physi
   revalidatePath("/admin/papers");
   revalidatePath("/library");
   return { ok: true, message: "Group links saved for every paper" };
+}
+
+/** Admins: add or edit a Paper library label (its roles, WhatsApp message and notice). */
+export async function saveLibraryLabelAction(input: LibraryLabelInput): Promise<ActionResult> {
+  const ctx = await getActionContext({ page: "papers", edit: true });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = libraryLabelSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { id, name, message, notice, roles } = parsed.data;
+  const { error } = await ctx.supabase.rpc("save_library_label", {
+    p_id: id,
+    p_name: name,
+    p_message: message,
+    p_notice: notice ?? null,
+    p_roles: roles,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath("/admin/papers");
+  revalidatePath("/library");
+  return { ok: true, message: "Label saved" };
+}
+
+/** Admins: delete a Paper library label. */
+export async function deleteLibraryLabelAction(id: string): Promise<ActionResult> {
+  const ctx = await getActionContext({ page: "papers", edit: true });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(id);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("delete_library_label", { p_id: parsed.data });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath("/admin/papers");
+  revalidatePath("/library");
+  return { ok: true, message: "Label deleted" };
 }
