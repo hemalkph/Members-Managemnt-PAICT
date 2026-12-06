@@ -1129,3 +1129,169 @@ export const classTutesCopySchema = z
   })
   .refine((v) => v.from_month !== v.to_month, { message: "Choose two different months" });
 export type ClassTutesCopyInput = z.input<typeof classTutesCopySchema>;
+
+// ---------------------------------------------------------------------------
+// A/L Results collection & verification
+// ---------------------------------------------------------------------------
+const alGradeEnum = z.enum(["", "A", "B", "C", "S", "F", "AB", "W", "X"]);
+
+export const alSubjectGradeSchema = z.object({
+  name: z.string().trim().max(100),
+  grade: alGradeEnum,
+});
+
+export const alCampaignCreateSchema = z.object({
+  exam_year: z.coerce.number().int().min(2020, "Enter a valid exam year").max(2040, "Enter a valid exam year"),
+  title: trimmed(2, 120, "Campaign title"),
+});
+export type AlCampaignCreateInput = z.input<typeof alCampaignCreateSchema>;
+
+export const alCampaignSettingsSchema = z.object({
+  campaign_id: uuid,
+  public_form_open: z.boolean(),
+});
+export type AlCampaignSettingsInput = z.input<typeof alCampaignSettingsSchema>;
+
+export const alImportRowSchema = z.object({
+  student_key: z.string().trim().min(2).max(220),
+  full_name: z.string().trim().min(1).max(180),
+  email: z.string().trim().max(200).default(""),
+  alternate_emails: z.array(z.string().trim().max(200)).max(10).default([]),
+  nic: z.string().trim().max(40).default(""),
+  nic_status: z.enum(["valid", "parent_nic", "invalid", "missing"]).default("missing"),
+  alternate_nics: z.array(z.string().trim().max(40)).max(10).default([]),
+  mobile: z.string().trim().max(40).default(""),
+  mobile_norm: z.string().regex(/^[0-9]{9,15}$/).nullable().default(null),
+  whatsapp: z.string().trim().max(40).default(""),
+  whatsapp_norm: z.string().regex(/^[0-9]{9,15}$/).nullable().default(null),
+  date_of_birth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  gender: z.string().trim().max(30).default(""),
+  district: z.string().trim().max(80).default(""),
+  school: z.string().trim().max(200).default(""),
+  institute: z.string().trim().max(100).default(""),
+  address: z.string().trim().max(500).default(""),
+  lms_student_index: z.string().trim().max(40).default(""),
+  joined_date: z.string().trim().max(40).default(""),
+  shy_bucket: z.enum(["1st", "2nd", "3rd", "older", "early", "unknown"]).default("unknown"),
+  birth_year: z.number().int().min(1940).max(2020).nullable().default(null),
+  enrollments: z.number().int().min(0).max(10000).default(0),
+  live_sessions: z.number().int().min(0).max(100000).default(0),
+  recordings_watched: z.number().int().min(0).max(100000).default(0),
+  study_hours: z.number().int().min(0).max(100000).default(0),
+  papers_written: z.number().int().min(0).max(10000).default(0),
+  merged_count: z.number().int().min(1).max(1000).default(1),
+  source_exam_year: z.string().trim().max(40).default(""),
+});
+
+export const alImportBatchSchema = z.object({
+  campaign_id: uuid,
+  file_name: z.string().trim().max(200).default(""),
+  raw_row_count: z.number().int().min(0).max(500000).default(0),
+  duplicates_merged: z.number().int().min(0).max(500000).default(0),
+  mode: z.enum(["upsert", "replace"]).default("upsert"),
+  finalize: z.boolean().default(true),
+  import_id: uuid,
+  rows: z.array(alImportRowSchema).max(2000),
+});
+export type AlImportBatchInput = z.input<typeof alImportBatchSchema>;
+
+export const alStudentResultSaveSchema = z.object({
+  student_id: uuid,
+  nic: z.string().trim().max(40).optional(),
+  check_status: z.enum([
+    "pending",
+    "in_progress",
+    "found",
+    "not_found",
+    "need_index",
+    "called",
+    "no_answer",
+    "wrong_number",
+    "skipped",
+  ]),
+  assigned_to: uuid.nullable().optional(),
+  followup_notes: z.string().trim().max(2000).default(""),
+  result_source: z.enum(["doenets_paste", "manual", "student_submission", "whatsapp_reply"]).nullable().default("manual"),
+  exam_index_number: z.string().trim().max(30).default(""),
+  doe_name: z.string().trim().max(180).default(""),
+  stream: z.string().trim().max(80).default(""),
+  ict_grade: alGradeEnum.default(""),
+  subjects: z.array(alSubjectGradeSchema).max(8).default([]),
+  general_english_grade: alGradeEnum.default(""),
+  common_general_test: z.string().trim().max(20).default(""),
+  z_score: z.number().min(-5).max(5).nullable().default(null),
+  district_rank: z.number().int().min(1).max(500000).nullable().default(null),
+  island_rank: z.number().int().min(1).max(500000).nullable().default(null),
+  result_summary: z.string().trim().max(120).default(""),
+  raw_result_paste: z.string().trim().max(6000).default(""),
+  result_verified: z.boolean().default(false),
+  /** The student agreed that PA ICT may keep this result. */
+  consent: z.boolean().default(false),
+});
+export type AlStudentResultSaveInput = z.input<typeof alStudentResultSaveSchema>;
+
+export const alAssignStudentsSchema = z.object({
+  campaign_id: uuid,
+  student_ids: z.array(uuid).min(1, "Select at least one student").max(2000),
+  assignee: uuid.nullable(),
+});
+export type AlAssignStudentsInput = z.input<typeof alAssignStudentsSchema>;
+
+export const alAutoDistributeSchema = z.object({
+  campaign_id: uuid,
+  member_ids: z.array(uuid).min(1, "Choose at least one team member").max(100),
+  preset: z.enum(["quality", "strict", "enrolled", "all"]).default("quality"),
+  only_unassigned: z.boolean().default(true),
+  only_valid_nic: z.boolean().default(false),
+});
+export type AlAutoDistributeInput = z.input<typeof alAutoDistributeSchema>;
+
+export const alClaimNextSchema = z.object({
+  campaign_id: uuid,
+  preset: z.enum(["quality", "strict", "enrolled", "all"]).default("quality"),
+});
+export type AlClaimNextInput = z.input<typeof alClaimNextSchema>;
+
+export const alPublicSubmissionSchema = z.object({
+  token: uuid,
+  student_name: trimmed(2, 180, "Full name"),
+  nic: z.string().trim().max(40).default(""),
+  phone: requiredPhone("WhatsApp / Mobile number"),
+  email: z.string().trim().max(200).default(""),
+  school: z.string().trim().max(200).default(""),
+  district: z.string().trim().max(80).default(""),
+  exam_index_number: trimmed(4, 30, "Exam Index Number"),
+  stream: z.string().trim().max(80).default(""),
+  ict_grade: alGradeEnum.default(""),
+  subjects: z.array(alSubjectGradeSchema).max(8).default([]),
+  general_english_grade: alGradeEnum.default(""),
+  common_general_test: z.string().trim().max(20).default(""),
+  z_score: z.number().min(-5).max(5).nullable().default(null),
+  district_rank: z.number().int().min(1).max(500000).nullable().default(null),
+  island_rank: z.number().int().min(1).max(500000).nullable().default(null),
+  result_summary: z.string().trim().max(120).default(""),
+  raw_result_paste: z.string().trim().max(6000).default(""),
+  student_message: z.string().trim().max(1000).default(""),
+  consent: z.literal(true, { error: "Please tick the box to agree that PA ICT may keep your result." }),
+});
+export type AlPublicSubmissionInput = z.input<typeof alPublicSubmissionSchema>;
+
+export const alApproveSubmissionSchema = z.object({
+  submission_id: uuid,
+  target_student_id: uuid.nullable().default(null),
+  create_if_unmatched: z.boolean().default(false),
+  note: z.string().trim().max(500).default(""),
+});
+export type AlApproveSubmissionInput = z.input<typeof alApproveSubmissionSchema>;
+
+export const alMessageSaveSchema = z.object({
+  campaign_id: uuid,
+  message: z.string().trim().max(2000, "Keep the message under 2,000 characters."),
+});
+export type AlMessageSaveInput = z.input<typeof alMessageSaveSchema>;
+
+export const alRejectSubmissionSchema = z.object({
+  submission_id: uuid,
+  note: z.string().trim().max(500).default(""),
+});
+export type AlRejectSubmissionInput = z.input<typeof alRejectSubmissionSchema>;

@@ -1,4 +1,5 @@
 import {
+  AwardIcon,
   BackpackIcon,
   BookCopyIcon,
   TruckIcon,
@@ -275,6 +276,15 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
     href: "/admin/student-results",
     icon: ClipboardPenLineIcon,
     keywords: "marks exam attendance present absent free card concession",
+    section: "Manage",
+    folder: "Students",
+  },
+  {
+    page: "al_results",
+    title: "A/L Results",
+    href: "/admin/al-results",
+    icon: AwardIcon,
+    keywords: "al a/l doenets exam results z score island rank district rank ict grade stream nic",
     section: "Manage",
     folder: "Students",
   },

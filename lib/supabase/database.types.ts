@@ -33,6 +33,20 @@ export type FeeFollowupStatus =
   | "dropped"
   | "cant_afford"
   | "moved_class";
+export type AlNicStatus = "valid" | "parent_nic" | "invalid" | "missing";
+export type AlShyBucket = "1st" | "2nd" | "3rd" | "older" | "early" | "unknown";
+export type AlCheckStatus =
+  | "pending"
+  | "in_progress"
+  | "found"
+  | "not_found"
+  | "need_index"
+  | "called"
+  | "no_answer"
+  | "wrong_number"
+  | "skipped";
+export type AlResultSource = "doenets_paste" | "manual" | "student_submission" | "whatsapp_reply";
+export type AlSubmissionStatus = "pending" | "approved" | "rejected";
 
 export type Database = {
   __InternalSupabase: {
@@ -2154,6 +2168,327 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      al_campaigns: {
+        Row: {
+          id: string;
+          exam_year: number;
+          title: string;
+          public_token: string;
+          public_form_open: boolean;
+          source_file_name: string;
+          whatsapp_message: string;
+          imported_at: string | null;
+          imported_by: string | null;
+          raw_row_count: number;
+          duplicates_merged: number;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          exam_year: number;
+          title: string;
+          public_token?: string;
+          public_form_open?: boolean;
+          source_file_name?: string;
+          whatsapp_message?: string;
+          imported_at?: string | null;
+          imported_by?: string | null;
+          raw_row_count?: number;
+          duplicates_merged?: number;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          exam_year?: number;
+          title?: string;
+          public_token?: string;
+          public_form_open?: boolean;
+          source_file_name?: string;
+          whatsapp_message?: string;
+          imported_at?: string | null;
+          imported_by?: string | null;
+          raw_row_count?: number;
+          duplicates_merged?: number;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      al_students: {
+        Row: {
+          id: string;
+          campaign_id: string;
+          student_key: string;
+          full_name: string;
+          email: string;
+          alternate_emails: string[];
+          nic: string;
+          nic_status: AlNicStatus;
+          alternate_nics: string[];
+          mobile: string;
+          mobile_norm: string | null;
+          whatsapp: string;
+          whatsapp_norm: string | null;
+          messaged_at: string | null;
+          consent_at: string | null;
+          last_import_id: string | null;
+          date_of_birth: string | null;
+          gender: string;
+          district: string;
+          school: string;
+          institute: string;
+          address: string;
+          lms_student_index: string;
+          joined_date: string;
+          shy_bucket: AlShyBucket;
+          birth_year: number | null;
+          enrollments: number;
+          live_sessions: number;
+          recordings_watched: number;
+          study_hours: number;
+          papers_written: number;
+          merged_count: number;
+          source_exam_year: string;
+          assigned_to: string | null;
+          assigned_at: string | null;
+          check_status: AlCheckStatus;
+          followup_notes: string;
+          last_contacted_at: string | null;
+          result_source: AlResultSource | null;
+          exam_index_number: string;
+          doe_name: string;
+          stream: string;
+          ict_grade: string;
+          subjects: Json;
+          general_english_grade: string;
+          common_general_test: string;
+          z_score: number | null;
+          district_rank: number | null;
+          island_rank: number | null;
+          result_summary: string;
+          raw_result_paste: string;
+          result_verified: boolean;
+          checked_by: string | null;
+          checked_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          campaign_id: string;
+          student_key: string;
+          full_name: string;
+          email?: string;
+          alternate_emails?: string[];
+          nic?: string;
+          nic_status?: AlNicStatus;
+          alternate_nics?: string[];
+          mobile?: string;
+          mobile_norm?: string | null;
+          whatsapp?: string;
+          whatsapp_norm?: string | null;
+          messaged_at?: string | null;
+          consent_at?: string | null;
+          last_import_id?: string | null;
+          date_of_birth?: string | null;
+          gender?: string;
+          district?: string;
+          school?: string;
+          institute?: string;
+          address?: string;
+          lms_student_index?: string;
+          joined_date?: string;
+          shy_bucket?: AlShyBucket;
+          birth_year?: number | null;
+          enrollments?: number;
+          live_sessions?: number;
+          recordings_watched?: number;
+          study_hours?: number;
+          papers_written?: number;
+          merged_count?: number;
+          source_exam_year?: string;
+          assigned_to?: string | null;
+          assigned_at?: string | null;
+          check_status?: AlCheckStatus;
+          followup_notes?: string;
+          last_contacted_at?: string | null;
+          result_source?: AlResultSource | null;
+          exam_index_number?: string;
+          doe_name?: string;
+          stream?: string;
+          ict_grade?: string;
+          subjects?: Json;
+          general_english_grade?: string;
+          common_general_test?: string;
+          z_score?: number | null;
+          district_rank?: number | null;
+          island_rank?: number | null;
+          result_summary?: string;
+          raw_result_paste?: string;
+          result_verified?: boolean;
+          checked_by?: string | null;
+          checked_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          campaign_id?: string;
+          student_key?: string;
+          full_name?: string;
+          email?: string;
+          alternate_emails?: string[];
+          nic?: string;
+          nic_status?: AlNicStatus;
+          alternate_nics?: string[];
+          mobile?: string;
+          mobile_norm?: string | null;
+          whatsapp?: string;
+          whatsapp_norm?: string | null;
+          messaged_at?: string | null;
+          consent_at?: string | null;
+          last_import_id?: string | null;
+          date_of_birth?: string | null;
+          gender?: string;
+          district?: string;
+          school?: string;
+          institute?: string;
+          address?: string;
+          lms_student_index?: string;
+          joined_date?: string;
+          shy_bucket?: AlShyBucket;
+          birth_year?: number | null;
+          enrollments?: number;
+          live_sessions?: number;
+          recordings_watched?: number;
+          study_hours?: number;
+          papers_written?: number;
+          merged_count?: number;
+          source_exam_year?: string;
+          assigned_to?: string | null;
+          assigned_at?: string | null;
+          check_status?: AlCheckStatus;
+          followup_notes?: string;
+          last_contacted_at?: string | null;
+          result_source?: AlResultSource | null;
+          exam_index_number?: string;
+          doe_name?: string;
+          stream?: string;
+          ict_grade?: string;
+          subjects?: Json;
+          general_english_grade?: string;
+          common_general_test?: string;
+          z_score?: number | null;
+          district_rank?: number | null;
+          island_rank?: number | null;
+          result_summary?: string;
+          raw_result_paste?: string;
+          result_verified?: boolean;
+          checked_by?: string | null;
+          checked_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      al_result_submissions: {
+        Row: {
+          id: string;
+          campaign_id: string;
+          matched_student_id: string | null;
+          status: AlSubmissionStatus;
+          student_name: string;
+          nic: string;
+          phone: string;
+          phone_norm: string | null;
+          email: string;
+          school: string;
+          district: string;
+          exam_index_number: string;
+          stream: string;
+          ict_grade: string;
+          subjects: Json;
+          general_english_grade: string;
+          common_general_test: string;
+          z_score: number | null;
+          district_rank: number | null;
+          island_rank: number | null;
+          result_summary: string;
+          raw_result_paste: string;
+          student_message: string;
+          consent: boolean;
+          reviewed_by: string | null;
+          reviewed_at: string | null;
+          review_note: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          campaign_id: string;
+          matched_student_id?: string | null;
+          status?: AlSubmissionStatus;
+          student_name: string;
+          nic?: string;
+          phone?: string;
+          phone_norm?: string | null;
+          email?: string;
+          school?: string;
+          district?: string;
+          exam_index_number?: string;
+          stream?: string;
+          ict_grade?: string;
+          subjects?: Json;
+          general_english_grade?: string;
+          common_general_test?: string;
+          z_score?: number | null;
+          district_rank?: number | null;
+          island_rank?: number | null;
+          result_summary?: string;
+          raw_result_paste?: string;
+          student_message?: string;
+          consent?: boolean;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          review_note?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          campaign_id?: string;
+          matched_student_id?: string | null;
+          status?: AlSubmissionStatus;
+          student_name?: string;
+          nic?: string;
+          phone?: string;
+          phone_norm?: string | null;
+          email?: string;
+          school?: string;
+          district?: string;
+          exam_index_number?: string;
+          stream?: string;
+          ict_grade?: string;
+          subjects?: Json;
+          general_english_grade?: string;
+          common_general_test?: string;
+          z_score?: number | null;
+          district_rank?: number | null;
+          island_rank?: number | null;
+          result_summary?: string;
+          raw_result_paste?: string;
+          student_message?: string;
+          consent?: boolean;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          review_note?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       approved_work_summary: {
@@ -2664,6 +2999,62 @@ export type Database = {
       };
       tute_stock_count: { Args: { p_tute: string; p_counted: number; p_note?: string }; Returns: number };
       tute_set_cover: { Args: { p_id: string; p_path?: string | null }; Returns: string | null };
+      al_results_team: {
+        Args: Record<PropertyKey, never>;
+        Returns: { id: string; full_name: string; is_admin: boolean }[];
+      };
+      al_campaign_import: {
+        Args: {
+          p_campaign_id: string;
+          p_file_name: string;
+          p_raw_count: number;
+          p_duplicates_merged: number;
+          p_rows: Json;
+          p_mode?: string;
+          p_finalize?: boolean;
+          p_import_id?: string;
+        };
+        Returns: number;
+      };
+      al_students_assign: {
+        Args: { p_campaign_id: string; p_student_ids: string[]; p_assignee?: string | null };
+        Returns: number;
+      };
+      al_students_auto_distribute: {
+        Args: {
+          p_campaign_id: string;
+          p_member_ids: string[];
+          p_preset?: string;
+          p_only_unassigned?: boolean;
+          p_only_valid_nic?: boolean;
+        };
+        Returns: number;
+      };
+      al_student_claim_next: {
+        Args: { p_campaign_id: string; p_preset?: string };
+        Returns: string | null;
+      };
+      al_public_campaign_info: {
+        Args: { p_token: string };
+        Returns: { id: string; exam_year: number; title: string; public_form_open: boolean }[];
+      };
+      al_public_submit: {
+        Args: { p_token: string; p_payload: Json };
+        Returns: { submission_id: string; matched: boolean }[];
+      };
+      al_submission_approve: {
+        Args: {
+          p_submission_id: string;
+          p_target_student_id?: string | null;
+          p_create_if_unmatched?: boolean;
+          p_note?: string;
+        };
+        Returns: string;
+      };
+      al_submission_reject: {
+        Args: { p_submission_id: string; p_note?: string };
+        Returns: undefined;
+      };
     };
     Enums: {
       submission_status: SubmissionStatus;

@@ -6,7 +6,8 @@ import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/core/env";
 
 // /api/hooks: called by the database with its own secret (no login cookie).
 // /receipt: salary receipts opened from WhatsApp, behind a random code.
-const PUBLIC_PATHS = ["/login", "/auth", "/api/hooks", "/receipt"];
+// /al-results: public A/L result self-submission form for students, behind a random code.
+const PUBLIC_PATHS = ["/login", "/auth", "/api/hooks", "/receipt", "/al-results"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -49,8 +50,9 @@ export async function updateSession(request: NextRequest) {
   const isServerAction = request.method === "POST" && request.headers.has("next-action");
   const isSignOut = pathname === "/auth/signout" || pathname.startsWith("/auth/signout/");
   const isConfirm = pathname === "/auth/confirm" || pathname.startsWith("/auth/confirm/");
-  // A receipt needs no login, so an idle session mustn't sign the member out before they see it.
+  // Public token pages need no login, so an idle session mustn't sign the visitor out before they see them.
   const isReceipt = pathname === "/receipt" || pathname.startsWith("/receipt/");
+  const isAlPublicForm = pathname === "/al-results" || pathname.startsWith("/al-results/");
 
   const redirectTo = (path: string, search?: string) => {
     const url = request.nextUrl.clone();
@@ -61,7 +63,7 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   };
 
-  if (idleExpired && !isSignOut && !isConfirm && !isReceipt) {
+  if (idleExpired && !isSignOut && !isConfirm && !isReceipt && !isAlPublicForm) {
     if (isApi) {
       return NextResponse.json({ ok: false, error: "Session timed out due to inactivity." }, { status: 401 });
     }
