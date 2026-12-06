@@ -18,6 +18,7 @@ export type PageKey =
   | "classes"
   | "students"
   | "student_results"
+  | "al_results"
   | "fee_reminders"
   | "class_ops"
   | "tutes"
@@ -59,6 +60,8 @@ export const PAGES: PageInfo[] = [
   { key: "students", title: "Concession students", href: "/admin/students", forMembers: true },
   // Names and marks only (no private details), so it can be given to markers.
   { key: "student_results", title: "Student results", href: "/admin/student-results", forMembers: true },
+  // National G.C.E. A/L results collection, checking queue, and verification.
+  { key: "al_results", title: "A/L Results", href: "/admin/al-results", forMembers: true },
   // Monthly paid-class comparison & WhatsApp due reminders.
   { key: "fee_reminders", title: "Fee reminders", href: "/admin/fee-reminders", forMembers: true },
   // Classes in each batch (Physical / Online), their month-by-month tutes and daily paid counts.

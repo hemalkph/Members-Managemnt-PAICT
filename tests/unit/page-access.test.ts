@@ -43,6 +43,10 @@ test("members can be given Student results, Concession students, Fee reminders a
   expect(pageAccess({ ...member, page_access: { tutes: "view" } }, "tutes")).toBe("view");
   expect(keys).toContain("post");
   expect(pageAccess({ ...member, page_access: null }, "post")).toBe("none");
+  expect(keys).toContain("al_results");
+  expect(pageAccess({ ...member, page_access: null }, "al_results")).toBe("none");
+  expect(pageAccess({ ...member, page_access: { al_results: "edit" } }, "al_results")).toBe("edit");
+  expect(pageAccess({ ...admin, page_access: null }, "al_results")).toBe("edit");
 });
 
 test("every page that can be given has a place in the sidebar, with the same name and address", () => {

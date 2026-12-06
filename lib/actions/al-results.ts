@@ -1,0 +1,460 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getActionContext, NOT_ALLOWED } from "@/lib/auth";
+import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
+import {
+  alApproveSubmissionSchema,
+  alAssignStudentsSchema,
+  alAutoDistributeSchema,
+  alCampaignCreateSchema,
+  alCampaignSettingsSchema,
+  alClaimNextSchema,
+  alImportBatchSchema,
+  alMessageSaveSchema,
+  alPublicSubmissionSchema,
+  alRejectSubmissionSchema,
+  alStudentResultSaveSchema,
+  firstError,
+  uuid,
+  type AlApproveSubmissionInput,
+  type AlAssignStudentsInput,
+  type AlAutoDistributeInput,
+  type AlCampaignCreateInput,
+  type AlCampaignSettingsInput,
+  type AlClaimNextInput,
+  type AlImportBatchInput,
+  type AlMessageSaveInput,
+  type AlPublicSubmissionInput,
+  type AlRejectSubmissionInput,
+  type AlStudentResultSaveInput,
+} from "@/lib/core/validation";
+import { classifyStudentNic } from "@/lib/al-results/parse-students";
+import { formatResultSummary, isIctSubjectName } from "@/lib/al-results/types";
+import { normalizeWaPhone } from "@/lib/fees/phone";
+import type { TablesUpdate } from "@/lib/supabase/database.types";
+import { createClient } from "@/lib/supabase/server";
+
+const editor = () => getActionContext({ page: "al_results", edit: true });
+
+function revalidate() {
+  revalidatePath("/admin/al-results");
+}
+
+export async function createAlCampaignAction(
+  input: AlCampaignCreateInput,
+): Promise<ActionResult<{ id: string; examYear: number; title: string; publicToken: string }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alCampaignCreateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { data, error } = await ctx.supabase
+    .from("al_campaigns")
+    .insert({
+      exam_year: parsed.data.exam_year,
+      title: parsed.data.title,
+      created_by: ctx.profile.id,
+    })
+    .select("id, exam_year, title, public_token")
+    .single();
+
+  if (error) {
+    if (error.code === "23505") {
+      return { ok: false, error: `A campaign for ${parsed.data.exam_year} A/L already exists.` };
+    }
+    return { ok: false, error: friendlyDbError(error) };
+  }
+
+  revalidate();
+  return {
+    ok: true,
+    message: `Created ${data.title}`,
+    data: {
+      id: data.id,
+      examYear: data.exam_year,
+      title: data.title,
+      publicToken: data.public_token,
+    },
+  };
+}
+
+export async function updateAlCampaignSettingsAction(
+  input: AlCampaignSettingsInput,
+): Promise<ActionResult<{ publicFormOpen: boolean }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alCampaignSettingsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { error } = await ctx.supabase
+    .from("al_campaigns")
+    .update({ public_form_open: parsed.data.public_form_open, updated_at: new Date().toISOString() })
+    .eq("id", parsed.data.campaign_id);
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return {
+    ok: true,
+    message: parsed.data.public_form_open ? "Student submission link opened" : "Student submission link paused",
+    data: { publicFormOpen: parsed.data.public_form_open },
+  };
+}
+
+export async function rotateAlCampaignTokenAction(
+  campaignId: string,
+): Promise<ActionResult<{ publicToken: string }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(campaignId);
+  if (!parsed.success) return { ok: false, error: "Invalid campaign id." };
+
+  const newToken = crypto.randomUUID();
+  const { data, error } = await ctx.supabase
+    .from("al_campaigns")
+    .update({ public_token: newToken, updated_at: new Date().toISOString() })
+    .eq("id", parsed.data)
+    .select("public_token")
+    .single();
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return {
+    ok: true,
+    message: "Generated a fresh submission link (old link disabled)",
+    data: { publicToken: data.public_token },
+  };
+}
+
+export async function importAlStudentsBatchAction(
+  input: AlImportBatchInput,
+): Promise<ActionResult<{ saved: number }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alImportBatchSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const d = parsed.data;
+  const { data, error } = await ctx.supabase.rpc("al_campaign_import", {
+    p_campaign_id: d.campaign_id,
+    p_file_name: d.file_name,
+    p_raw_count: d.raw_row_count,
+    p_duplicates_merged: d.duplicates_merged,
+    p_rows: d.rows,
+    p_mode: d.mode,
+    p_finalize: d.finalize,
+    p_import_id: d.import_id,
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  if (d.finalize) revalidate();
+  return { ok: true, data: { saved: Number(data ?? 0) } };
+}
+
+export async function saveAlStudentResultAction(
+  input: AlStudentResultSaveInput,
+): Promise<ActionResult<{ updatedAt: string }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alStudentResultSaveSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const d = parsed.data;
+  const cleanSubjects = d.subjects
+    .map((s) => ({ name: s.name.trim(), grade: s.grade.trim().toUpperCase() }))
+    .filter((s) => s.name || s.grade);
+
+  // Sync ICT grade from subjects if not explicitly selected.
+  let ictGrade = d.ict_grade;
+  if (!ictGrade) {
+    const ictSub = cleanSubjects.find((s) => isIctSubjectName(s.name) && s.grade);
+    if (ictSub && ["A", "B", "C", "S", "F", "AB", "W", "X"].includes(ictSub.grade)) {
+      ictGrade = ictSub.grade as typeof ictGrade;
+    }
+  }
+
+  const summary = d.result_summary.trim() || formatResultSummary(cleanSubjects);
+  const nowIso = new Date().toISOString();
+
+  const { data: existing, error: readError } = await ctx.supabase
+    .from("al_students")
+    .select("campaign_id, consent_at")
+    .eq("id", d.student_id)
+    .maybeSingle();
+  if (readError) return { ok: false, error: friendlyDbError(readError) };
+  if (!existing) return { ok: false, error: "This student was not found. Refresh the page." };
+
+  // Read campaign exam_year if NIC was edited so we classify it cleanly.
+  let nicUpdate: { nic?: string; nic_status?: "valid" | "parent_nic" | "invalid" | "missing" } = {};
+  if (d.nic !== undefined) {
+    const { data: camp } = await ctx.supabase
+      .from("al_campaigns")
+      .select("exam_year")
+      .eq("id", existing.campaign_id)
+      .maybeSingle();
+    const classified = classifyStudentNic(d.nic, camp?.exam_year ?? new Date().getFullYear());
+    nicUpdate = { nic: classified.clean, nic_status: classified.status };
+  }
+
+  const hasResult =
+    d.check_status === "found" ||
+    Boolean(ictGrade) ||
+    cleanSubjects.length > 0 ||
+    d.z_score !== null ||
+    Boolean(summary);
+
+  // Results are kept only when the student agreed (the doenets.lk notice forbids keeping others' results).
+  const consentAt = existing.consent_at ?? (d.consent ? nowIso : null);
+  if (hasResult && !consentAt) {
+    return { ok: false, error: "Tick that the student agreed to share this result before saving it." };
+  }
+
+  const updatePayload: TablesUpdate<"al_students"> = {
+    ...nicUpdate,
+    check_status: d.check_status,
+    followup_notes: d.followup_notes,
+    result_source: hasResult ? (d.result_source ?? "manual") : null,
+    exam_index_number: d.exam_index_number,
+    doe_name: d.doe_name,
+    stream: d.stream,
+    ict_grade: ictGrade,
+    subjects: cleanSubjects,
+    general_english_grade: d.general_english_grade,
+    common_general_test: d.common_general_test,
+    z_score: d.z_score,
+    district_rank: d.district_rank,
+    island_rank: d.island_rank,
+    result_summary: summary,
+    raw_result_paste: d.raw_result_paste,
+    result_verified: d.result_verified,
+    consent_at: consentAt,
+    updated_at: nowIso,
+  };
+
+  if (d.assigned_to !== undefined) {
+    updatePayload.assigned_to = d.assigned_to;
+    updatePayload.assigned_at = d.assigned_to ? nowIso : null;
+  }
+  if (hasResult) {
+    updatePayload.checked_by = ctx.profile.id;
+    updatePayload.checked_at = nowIso;
+  }
+  if (d.check_status === "called" || d.check_status === "no_answer") {
+    updatePayload.last_contacted_at = nowIso;
+  }
+
+  const { error } = await ctx.supabase.from("al_students").update(updatePayload).eq("id", d.student_id);
+  if (error) return { ok: false, error: friendlyDbError(error) };
+
+  revalidate();
+  return { ok: true, message: "Saved student record", data: { updatedAt: nowIso } };
+}
+
+export async function saveAlMessageAction(input: AlMessageSaveInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alMessageSaveSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { error } = await ctx.supabase
+    .from("al_campaigns")
+    .update({ whatsapp_message: parsed.data.message, updated_at: new Date().toISOString() })
+    .eq("id", parsed.data.campaign_id);
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return { ok: true, message: parsed.data.message ? "Message saved" : "Back to the built-in message" };
+}
+
+/** Called when a member opens the WhatsApp message for a student. */
+export async function markAlMessagedAction(studentId: string): Promise<ActionResult<{ messagedAt: string }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(studentId);
+  if (!parsed.success) return { ok: false, error: "Invalid student id." };
+
+  const messagedAt = new Date().toISOString();
+  const { error } = await ctx.supabase
+    .from("al_students")
+    .update({ messaged_at: messagedAt, last_contacted_at: messagedAt, updated_at: messagedAt })
+    .eq("id", parsed.data);
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, data: { messagedAt } };
+}
+
+export async function assignAlStudentsAction(
+  input: AlAssignStudentsInput,
+): Promise<ActionResult<{ count: number }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alAssignStudentsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { data, error } = await ctx.supabase.rpc("al_students_assign", {
+    p_campaign_id: parsed.data.campaign_id,
+    p_student_ids: parsed.data.student_ids,
+    p_assignee: parsed.data.assignee,
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  const count = Number(data ?? 0);
+  revalidate();
+  return {
+    ok: true,
+    message: parsed.data.assignee
+      ? `Assigned ${count} student${count === 1 ? "" : "s"}`
+      : `Unassigned ${count} student${count === 1 ? "" : "s"}`,
+    data: { count },
+  };
+}
+
+export async function autoDistributeAlStudentsAction(
+  input: AlAutoDistributeInput,
+): Promise<ActionResult<{ count: number }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alAutoDistributeSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { data, error } = await ctx.supabase.rpc("al_students_auto_distribute", {
+    p_campaign_id: parsed.data.campaign_id,
+    p_member_ids: parsed.data.member_ids,
+    p_preset: parsed.data.preset,
+    p_only_unassigned: parsed.data.only_unassigned,
+    p_only_valid_nic: parsed.data.only_valid_nic,
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  const count = Number(data ?? 0);
+  revalidate();
+  return {
+    ok: true,
+    message:
+      count > 0
+        ? `Distributed ${count} student${count === 1 ? "" : "s"} evenly across ${parsed.data.member_ids.length} team member${parsed.data.member_ids.length === 1 ? "" : "s"}`
+        : "No pending unassigned students matched that filter",
+    data: { count },
+  };
+}
+
+export async function claimNextAlStudentAction(
+  input: AlClaimNextInput,
+): Promise<ActionResult<{ studentId: string | null }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alClaimNextSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { data, error } = await ctx.supabase.rpc("al_student_claim_next", {
+    p_campaign_id: parsed.data.campaign_id,
+    p_preset: parsed.data.preset,
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return {
+    ok: true,
+    message: data ? "Claimed next student for checking" : "All students in this queue are already checked or claimed!",
+    data: { studentId: data ?? null },
+  };
+}
+
+export async function approveAlSubmissionAction(
+  input: AlApproveSubmissionInput,
+): Promise<ActionResult<{ studentId: string }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alApproveSubmissionSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { data, error } = await ctx.supabase.rpc("al_submission_approve", {
+    p_submission_id: parsed.data.submission_id,
+    p_target_student_id: parsed.data.target_student_id,
+    p_create_if_unmatched: parsed.data.create_if_unmatched,
+    p_note: parsed.data.note,
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return { ok: true, message: "Verified & saved result to student record", data: { studentId: data } };
+}
+
+export async function rejectAlSubmissionAction(
+  input: AlRejectSubmissionInput,
+): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alRejectSubmissionSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { error } = await ctx.supabase.rpc("al_submission_reject", {
+    p_submission_id: parsed.data.submission_id,
+    p_note: parsed.data.note,
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return { ok: true, message: "Submission marked as rejected" };
+}
+
+/**
+ * Public (no-login) Server Action called from /al-results/[token].
+ * Validates all fields via Zod and writes strictly through the SECURITY DEFINER
+ * al_public_submit() RPC without exposing any internal student records.
+ */
+export async function submitPublicAlResultAction(
+  input: AlPublicSubmissionInput,
+): Promise<ActionResult<{ submissionId: string }>> {
+  const parsed = alPublicSubmissionSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const d = parsed.data;
+  const cleanSubjects = d.subjects
+    .map((s) => ({ name: s.name.trim(), grade: s.grade.trim().toUpperCase() }))
+    .filter((s) => s.name || s.grade);
+
+  let ictGrade = d.ict_grade;
+  if (!ictGrade) {
+    const ictSub = cleanSubjects.find((s) => isIctSubjectName(s.name) && s.grade);
+    if (ictSub && ["A", "B", "C", "S", "F", "AB", "W", "X"].includes(ictSub.grade)) {
+      ictGrade = ictSub.grade as typeof ictGrade;
+    }
+  }
+
+  const summary = d.result_summary.trim() || formatResultSummary(cleanSubjects);
+  const phoneNorm = normalizeWaPhone(d.phone);
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.rpc("al_public_submit", {
+    p_token: d.token,
+    p_payload: {
+      student_name: d.student_name,
+      nic: d.nic,
+      phone: d.phone,
+      phone_norm: phoneNorm,
+      email: d.email,
+      school: d.school,
+      district: d.district,
+      exam_index_number: d.exam_index_number,
+      stream: d.stream,
+      ict_grade: ictGrade,
+      subjects: cleanSubjects,
+      general_english_grade: d.general_english_grade,
+      common_general_test: d.common_general_test,
+      z_score: d.z_score !== null ? String(d.z_score) : "",
+      district_rank: d.district_rank !== null ? String(d.district_rank) : "",
+      island_rank: d.island_rank !== null ? String(d.island_rank) : "",
+      result_summary: summary,
+      raw_result_paste: d.raw_result_paste,
+      student_message: d.student_message,
+      consent: d.consent,
+    },
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  const row = Array.isArray(data) ? data[0] : null;
+  return {
+    ok: true,
+    message: "Your A/L result has been submitted to the PA ICT team for verification!",
+    data: { submissionId: row?.submission_id ?? "" },
+  };
+}
