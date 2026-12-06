@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useState, useTransition } from "react";
 import {
   AlertTriangleIcon,
   ArrowDownIcon,
@@ -13,6 +13,7 @@ import {
   MessageCircleIcon,
   PhoneIcon,
   PlusIcon,
+  SearchCheckIcon,
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -26,7 +27,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import type { DoenetsHelper } from "@/components/al-results/use-doenets-helper";
 import { markAlMessagedAction, saveAlStudentResultAction } from "@/lib/actions/al-results";
+import { helperNic, helperResultProblem } from "@/lib/al-results/doenets-helper";
 import { renderAlMessage } from "@/lib/al-results/message";
 import { parseDoenetsText, type ParsedDoenetsResult } from "@/lib/al-results/parse-doenets";
 import {
@@ -38,6 +41,7 @@ import {
   DOENETS_RESULTS_URL,
   formatResultSummary,
   isIctSubjectName,
+  isResultRecorded,
   NIC_STATUS_META,
   SHY_META,
   type AlCheckStatus,
@@ -95,6 +99,7 @@ export function StudentResultDrawer({
   onNext,
   onClaimNext,
   onSaved,
+  helper,
 }: {
   student: AlStudent | null;
   positionLabel: string;
@@ -112,6 +117,8 @@ export function StudentResultDrawer({
   onNext: () => void;
   onClaimNext: () => void;
   onSaved: (updated: Partial<AlStudent> & { id: string }, advance?: boolean) => void;
+  /** The doenets.lk helper userscript, when this browser has it. */
+  helper: DoenetsHelper;
 }) {
   const [nic, setNic] = useState("");
   const [checkStatus, setCheckStatus] = useState<AlCheckStatus>("pending");
@@ -160,6 +167,40 @@ export function StudentResultDrawer({
     setSyncedStudentId(null);
   }
 
+  const helperJob = student && helperNic(nic) ? { jobId: student.id, nic: helperNic(nic)!, year: examYear } : null;
+
+  // Results from the doenets.lk tab land only on the student they were checked for.
+  const onHelperMessage = useEffectEvent((msg: Parameters<Parameters<DoenetsHelper["subscribe"]>[0]>[0]) => {
+    if (!student || msg.jobId !== student.id) {
+      toast.info("A doenets.lk result came in for a student who isn't open, so it was left out.");
+      return;
+    }
+    if (msg.type === "notice") {
+      // The member is usually looking at the doenets.lk side, so keep it up a little longer.
+      toast.warning(msg.text, { duration: 10_000 });
+      return;
+    }
+    const problem = helperResultProblem(msg.text, nic);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    applyParsedText(msg.text, "doenets_paste");
+  });
+  const { subscribe } = helper;
+  useEffect(() => subscribe(onHelperMessage), [subscribe]);
+
+  // With auto-check on, a newly opened student goes straight to the open doenets.lk tab.
+  const autoCheck = useEffectEvent(() => {
+    if (!student || !helperJob || !canEdit || !helper.version || !helper.autoCheck || !helper.tabOpen) return;
+    if (isResultRecorded(student)) return;
+    helper.check(helperJob);
+  });
+  const openStudentId = student?.id;
+  useEffect(() => {
+    if (openStudentId) autoCheck();
+  }, [openStudentId]);
+
   if (!student) {
     return (
       <Sheet open={false} onOpenChange={() => onClose()}>
@@ -168,7 +209,8 @@ export function StudentResultDrawer({
     );
   }
 
-  function applyParsedText(text: string) {
+  function applyParsedText(text: string, from: "doenets_paste" | "whatsapp_reply" = pasteFrom) {
+    setPasteFrom(from);
     setRawPaste(text);
     const parsed = parseDoenetsText(text, nic || student?.nic);
     setLastParse(parsed);
@@ -189,9 +231,9 @@ export function StudentResultDrawer({
     if (parsed.nic && (!nic || student?.nicStatus !== "valid") && !parsed.nicMismatch) {
       setNic(parsed.nic);
     }
-    setResultSource(pasteFrom);
+    setResultSource(from);
     // A student who sent their own result has agreed to share it.
-    if (pasteFrom === "whatsapp_reply") setConsent(true);
+    if (from === "whatsapp_reply") setConsent(true);
     setCheckStatus("found");
 
     if (parsed.nicMismatch) {
@@ -366,7 +408,7 @@ export function StudentResultDrawer({
             <Button
               type="button"
               size="sm"
-              variant={nic ? "default" : "outline"}
+              variant={nic && !helper.version ? "default" : "outline"}
               disabled={!nic}
               onClick={() => {
                 void navigator.clipboard?.writeText(nic);
@@ -377,12 +419,25 @@ export function StudentResultDrawer({
               Copy NIC {nic ? `(${nic})` : "(Missing)"}
             </Button>
 
-            <Button type="button" size="sm" variant="outline" asChild>
-              <a href={DOENETS_RESULTS_URL} target="_blank" rel="noopener noreferrer">
-                <ExternalLinkIcon className="mr-1.5 size-3.5" />
-                Open doenets.lk
-              </a>
-            </Button>
+            {helper.version ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={!helperJob}
+                title={helperJob ? "Fills in the doenets.lk tab for this student" : "This student has no usable NIC"}
+                onClick={() => helperJob && helper.check(helperJob)}
+              >
+                <SearchCheckIcon className="mr-1.5 size-3.5" />
+                Check on doenets.lk
+              </Button>
+            ) : (
+              <Button type="button" size="sm" variant="outline" asChild>
+                <a href={DOENETS_RESULTS_URL} target="_blank" rel="noopener noreferrer">
+                  <ExternalLinkIcon className="mr-1.5 size-3.5" />
+                  Open doenets.lk
+                </a>
+              </Button>
+            )}
 
             {contactWa && (
               <Button type="button" size="sm" variant="outline" asChild>

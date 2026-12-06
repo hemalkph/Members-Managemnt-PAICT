@@ -31,7 +31,9 @@ import { AlAnalyticsPanel, AlTeamProgressPanel } from "@/components/al-results/a
 import { AutoDistributeDialog } from "@/components/al-results/auto-distribute-dialog";
 import { MessageDialog } from "@/components/al-results/message-dialog";
 import { SendMessagesDialog } from "@/components/al-results/send-messages-dialog";
+import { DoenetsHelperDialog, helperStatus } from "@/components/al-results/doenets-helper-dialog";
 import { StudentResultDrawer } from "@/components/al-results/student-result-drawer";
+import { useDoenetsHelper } from "@/components/al-results/use-doenets-helper";
 import { SubmissionsQueue } from "@/components/al-results/submissions-queue";
 import { UploadStudentsDialog } from "@/components/al-results/upload-students-dialog";
 import { EmptyState } from "@/components/empty-state";
@@ -154,6 +156,9 @@ export function AlResultsWorkspace({
   const [createOpen, setCreateOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const [helperOpen, setHelperOpen] = useState(false);
+  const helper = useDoenetsHelper();
+  const helperBadge = helperStatus(helper);
   const [newYear, setNewYear] = useState("2026");
   const [newTitle, setNewTitle] = useState("2026 A/L Results");
 
@@ -690,14 +695,22 @@ export function AlResultsWorkspace({
               </TabsList>
 
               {canEdit && students.length > 0 && activeTab === "students" && (
-                <Button type="button" size="sm" disabled={busy} onClick={handleClaimNext}>
-                  {busy ? (
-                    <Loader2Icon className="mr-1.5 size-4 animate-spin" />
-                  ) : (
-                    <PlayIcon className="mr-1.5 size-4" />
-                  )}
-                  Claim Next Student
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setHelperOpen(true)}>
+                    doenets helper
+                    <Badge variant={helperBadge.variant} className="ml-1.5 px-1.5 py-0 text-[10px]">
+                      {helperBadge.label}
+                    </Badge>
+                  </Button>
+                  <Button type="button" size="sm" disabled={busy} onClick={handleClaimNext}>
+                    {busy ? (
+                      <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+                    ) : (
+                      <PlayIcon className="mr-1.5 size-4" />
+                    )}
+                    Claim Next Student
+                  </Button>
+                </div>
               )}
             </div>
 
@@ -1324,6 +1337,8 @@ export function AlResultsWorkspace({
         </>
       )}
 
+      <DoenetsHelperDialog open={helperOpen} onOpenChange={setHelperOpen} helper={helper} />
+
       {/* Slide-over Student Result Drawer */}
       {campaignState && (
         <StudentResultDrawer
@@ -1343,6 +1358,7 @@ export function AlResultsWorkspace({
             openIndex >= 0 && openIndex + 1 < filteredStudents.length && setOpenStudentId(filteredStudents[openIndex + 1].id)
           }
           onClaimNext={handleClaimNext}
+          helper={helper}
           onSaved={(updated, advance) => {
             setStudents((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)));
             if (advance) {
