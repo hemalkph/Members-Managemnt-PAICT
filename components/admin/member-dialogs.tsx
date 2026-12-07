@@ -235,7 +235,7 @@ function PageAccessTable({
           <p className="text-muted-foreground text-xs">
             {isAdmin
               ? "Admins get every page by default. Untick a page to hide it, or tick Read only."
-              : "Members get no admin pages by default. They need two-step login turned on before these pages open."}
+              : "Members get no admin pages by default. They need two-step login turned on before these pages open, except A/L Results."}
           </p>
         </div>
         <Button
