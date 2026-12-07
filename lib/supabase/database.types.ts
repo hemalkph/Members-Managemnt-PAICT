@@ -2745,9 +2745,8 @@ export type Database = {
       };
       delete_library_label: { Args: { p_id: string }; Returns: undefined };
       // Paper library: the chosen paper per medium and its approvals.
-      set_library_file: { Args: { p_paper: string; p_medium: string; p_file: string | null }; Returns: undefined };
-      approve_library_file: { Args: { p_paper: string; p_medium: string }; Returns: undefined };
-      library_approvers: { Args: { p_paper: string; p_medium: string }; Returns: string[] };
+      finalize_library_paper: { Args: { p_paper: string; p_medium: string; p_file: string }; Returns: undefined };
+      library_finalizer: { Args: { p_paper: string; p_medium: string }; Returns: string | null };
       // Money page (main admins only).
       class_fee_set: { Args: { p_class: string; p_from_month: string; p_fee: number }; Returns: undefined };
       class_fee_list: {

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckIcon, LinkIcon, Loader2Icon, PencilIcon, SkipForwardIcon } from "lucide-react";
 import { toast } from "sonner";
+import { stamp } from "@/components/fx/stamp";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -66,6 +67,7 @@ export function FinishStageButton({
         toast.error(result.error);
         return;
       }
+      stamp("Done", label);
       if (logPages) {
         // Paid per page: a ready-made work entry is waiting in My work.
         toast.success(`${label} done – add your page count to get paid`, {
@@ -80,7 +82,11 @@ export function FinishStageButton({
 
   return (
     <>
-      <Button size="sm" variant="success" disabled={pending} onClick={() => (needsFile ? setConfirm(true) : finish())}>
+      <Button
+        disabled={pending}
+        onClick={() => (needsFile ? setConfirm(true) : finish())}
+        className="h-10 rounded-full bg-emerald-600 px-5 text-white shadow-md hover:bg-emerald-700 active:scale-95 dark:bg-emerald-500 dark:text-emerald-950 dark:hover:bg-emerald-400"
+      >
         {pending ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
         Mark my stage done
       </Button>

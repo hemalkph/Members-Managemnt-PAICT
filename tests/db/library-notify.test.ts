@@ -1,6 +1,6 @@
 // Paper library notifications: everyone holding a library label's roles gets that
-// label's notice, once per label, paper and language, when a medium's chosen paper
-// is approved (or chosen, when the medium has no approvers). No "final PDF" notice.
+// label's notice, once per label, paper and language, when a medium's final paper
+// (the reviewer's pick) reaches the library. No "final PDF" notice.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type pg from "pg";
 import { actAs, asOwner, createPerson, session } from "./helpers";
@@ -8,6 +8,7 @@ import { actAs, asOwner, createPerson, session } from "./helpers";
 let db: pg.Client;
 let paper = "";
 let admin = "";
+let reviewer = "";
 let lms = "";
 let coordinator = "";
 let other = "";
@@ -30,9 +31,12 @@ const addFile = async (stage: string, version = 1, id = paper) =>
       [id, stage, version, `${id}/${stage}/v${version}.pdf`, admin],
     )
   ).rows[0].id as string;
+/** The medium's reviewer picks the final paper. */
 const choose = async (medium: string, file: string, id = paper) => {
-  await actAs(db, { kind: "user", id: admin, aal: "aal2" });
-  await db.query("select public.set_library_file($1, $2, $3)", [id, medium, file]);
+  await asOwner(db);
+  await db.query("update public.paper_stages set owner_id = $3 where paper_id = $1 and stage = $2", [id, `review_${medium}`, reviewer]);
+  await actAs(db, { kind: "user", id: reviewer });
+  await db.query("select public.finalize_library_paper($1, $2, $3)", [id, medium, file]);
   await asOwner(db);
 };
 const newPaper = async (title: string) => {
@@ -46,11 +50,11 @@ const newPaper = async (title: string) => {
   await addFile("typeset_si", 1, id);
   return id as string;
 };
-/** Puts a new paper's Sinhala version in the library (no approvers, so choosing is enough). */
+/** Puts a new paper's Sinhala version in the library. */
 const sinhalaReady = async (title: string) => {
   const id = await newPaper(title);
   for (const s of ["create_si", "typeset_si", "review_si"]) await setStage(s, "done", id);
-  await choose("si", await addFile("handover", 1, id), id);
+  await choose("si", await addFile("review_si", 1, id), id);
   return id;
 };
 const saveLabel = async (id: string | null, name: string, notice: string, roles: string[]) => {
@@ -66,6 +70,7 @@ const inbox = async (user: string) =>
 beforeAll(async () => {
   db = await session();
   admin = await createPerson(db, { mainAdmin: true });
+  reviewer = await createPerson(db);
   lms = await createPerson(db);
   coordinator = await createPerson(db);
   other = await createPerson(db);
@@ -93,19 +98,21 @@ beforeAll(async () => {
 afterAll(() => db.end());
 
 describe("library notifications", () => {
-  let handoverSi = "";
-  let handoverEn = "";
+  let finalSi = "";
+  let otherSi = "";
+  let finalEn = "";
 
   test("nothing while the reviews finish but no paper is chosen", async () => {
     for (const s of ["create_si", "typeset_si", "convert", "typeset_en", "review_si", "review_en", "handover"]) await setStage(s, "done");
-    handoverSi = await addFile("handover", 1);
-    handoverEn = await addFile("handover", 2);
+    finalSi = await addFile("review_si", 1);
+    otherSi = await addFile("typeset_si", 2);
+    finalEn = await addFile("review_en", 1);
     expect(await inbox(lms)).toEqual([]);
     expect(await inbox(coordinator)).toEqual([]);
   });
 
-  test("Sinhala paper chosen (no approvers) → LMS and Print are told, with their own notice", async () => {
-    await choose("si", handoverSi);
+  test("Sinhala paper finalized → LMS and Print are told, with their own notice", async () => {
+    await choose("si", finalSi);
     expect(await inbox(lms)).toEqual([
       { title: "New in the paper library: RFP 09 - MCQ – Sinhala", body: "Download it and add it to the LMS." },
     ]);
@@ -116,13 +123,13 @@ describe("library notifications", () => {
   });
 
   test("choosing another file and back doesn't send it twice", async () => {
-    await choose("si", handoverEn);
-    await choose("si", handoverSi);
+    await choose("si", otherSi);
+    await choose("si", finalSi);
     expect(await inbox(lms)).toHaveLength(1);
   });
 
   test("the English paper sends one more, and there is no final PDF notice", async () => {
-    await choose("en", handoverEn);
+    await choose("en", finalEn);
     expect((await inbox(coordinator)).map((n) => n.title)).toEqual([
       "New in the paper library: RFP 09 - MCQ – Sinhala",
       "New in the paper library: RFP 09 - MCQ – English",
@@ -131,25 +138,14 @@ describe("library notifications", () => {
     expect(await inbox(lms)).toHaveLength(2);
   });
 
-  test("with approvers, the notice goes out once, when the last approval lands", async () => {
-    const typesetter = await createPerson(db);
-    const reviewer = await createPerson(db);
-    const id = await newPaper("Approvals notice - MCQ");
-    await db.query("update public.paper_stages set status = 'done', owner_id = $2 where paper_id = $1 and stage = 'typeset_si'", [id, typesetter]);
-    await db.query("update public.paper_stages set status = 'done', owner_id = $2 where paper_id = $1 and stage = 'review_si'", [id, reviewer]);
-    await choose("si", await addFile("handover", 1, id), id);
-    const told = async () => (await inbox(lms)).filter((n) => n.title.includes("Approvals notice")).length;
+  test("picked during the review, the notice waits until the review is done", async () => {
+    const id = await newPaper("Review wait - MCQ");
+    for (const st of ["create_si", "typeset_si"]) await setStage(st, "done", id);
+    await setStage("review_si", "in_progress", id);
+    await choose("si", await addFile("review_si", 1, id), id);
+    const told = async () => (await inbox(lms)).filter((n) => n.title.includes("Review wait")).length;
     expect(await told()).toBe(0);
-    const approve = async (who: string) => {
-      await actAs(db, { kind: "user", id: who });
-      await db.query("select public.approve_library_file($1, 'si')", [id]);
-      await asOwner(db);
-    };
-    await approve(typesetter);
-    expect(await told()).toBe(0);
-    await approve(reviewer);
-    expect(await told()).toBe(1);
-    await approve(typesetter);
+    await setStage("review_si", "done", id);
     expect(await told()).toBe(1);
   });
 
