@@ -309,3 +309,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function isCampaignToken(value: string): boolean {
   return UUID_RE.test(value.trim());
 }
+
+/** How a grade reads on a grade tile: A leads, F fails, a blank or other mark shows nothing. */
+export function gradeTone(grade: string): "top" | "pass" | "fail" | "none" {
+  if (grade === "A") return "top";
+  if (grade === "B" || grade === "C" || grade === "S") return "pass";
+  if (grade === "F") return "fail";
+  return "none";
+}

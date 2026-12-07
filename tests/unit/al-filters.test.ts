@@ -6,6 +6,7 @@ import {
   moreFiltersCount,
   sortAlStudents,
 } from "@/lib/al-results/filters";
+import { gradeTone } from "@/lib/al-results/types";
 import { makeStudent } from "./al-fixtures";
 
 const me = "m1";
@@ -48,5 +49,11 @@ describe("A/L student filters", () => {
     expect(hasActiveFilters(DEFAULT_AL_FILTERS)).toBe(false);
     expect(hasActiveFilters({ ...DEFAULT_AL_FILTERS, search: "  " })).toBe(false);
     expect(hasActiveFilters({ ...DEFAULT_AL_FILTERS, district: "Colombo" })).toBe(true);
+  });
+});
+
+describe("gradeTone", () => {
+  test("A leads, F fails, the rest pass or show nothing", () => {
+    expect(["A", "B", "S", "F", "AB", ""].map(gradeTone)).toEqual(["top", "pass", "pass", "fail", "none", "none"]);
   });
 });
