@@ -179,7 +179,7 @@ export default async function LibraryPage({ searchParams }: PageProps<"/library"
           description={
             q || kind || exam
               ? "Try another name or clear the filters."
-              : "Each paper appears here once its Sinhala or English paper is approved by its type setter and reviewer. Its marking scheme follows when the Sinhala and English schemes are finished."
+              : "Each paper appears here once its reviewer picks the final Sinhala or English paper and the review is done. Its marking scheme follows when the Sinhala and English schemes are finished."
           }
         />
       ) : (
@@ -335,7 +335,7 @@ function PaperSet({
                 ))}
               </ul>
               {set.medium === "both" && !p.files.typeset_en && (
-                <p className="text-muted-foreground text-xs">English paper shows here once it&apos;s approved.</p>
+                <p className="text-muted-foreground text-xs">English paper shows here once its review is done</p>
               )}
             </div>
           );

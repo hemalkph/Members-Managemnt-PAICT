@@ -341,3 +341,31 @@ export function paperSteps(stages: StageView[], formatDue: (d: string) => string
             .join(" · ") || undefined,
   }));
 }
+
+/** Where a paper is: stages that count (not skipped) in order, how many are done, which are under way, and one stage's place. */
+export function paperRoute<T extends { stage: PaperStageName; status: StageStatus; position: number }>(
+  stages: T[],
+  mine?: PaperStageName | null,
+) {
+  const live = stages.filter((s) => s.status !== "skipped").sort((a, b) => a.position - b.position);
+  return {
+    live,
+    total: live.length,
+    done: live.filter((s) => s.status === "done").length,
+    now: live.filter((s) => s.status === "in_progress"),
+    /** 1-based place of `mine` among the counted stages (0 when not on the route). */
+    place: mine ? live.findIndex((s) => s.stage === mine) + 1 : 0,
+  };
+}
+
+/** The medium a stage picks the final library paper for: a review, or a type setting whose review is skipped or unowned. */
+export function finalPickMedium(
+  stage: PaperStageName,
+  stages: { stage: PaperStageName; status: StageStatus; ownerId: string | null }[],
+): "si" | "en" | null {
+  const medium = stage.endsWith("_si") ? "si" : stage.endsWith("_en") ? "en" : null;
+  if (!medium || !(stage.startsWith("review_") || stage.startsWith("typeset_"))) return null;
+  if (stage.startsWith("review_")) return medium;
+  const review = stages.find((s) => s.stage === `review_${medium}`);
+  return !review || review.status === "skipped" || !review.ownerId ? medium : null;
+}

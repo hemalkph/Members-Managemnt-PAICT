@@ -1,5 +1,5 @@
-// Paper library: each language shows its chosen hand-over file once that file is
-// approved (no approvers here, so choosing is enough); no hand-over row; marking
+// Paper library: each language shows its final paper (the reviewer's pick) once
+// that language's Type set and Review are finished; no hand-over row; marking
 // schemes show once every marking-scheme step is finished.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type pg from "pg";
@@ -8,7 +8,6 @@ import { actAs, asOwner, createPerson, session, type Actor } from "./helpers";
 let db: pg.Client;
 let member: Actor;
 let paper = "";
-let adminActor: Actor;
 const handover: Record<string, string> = {};
 
 const STAGES = [
@@ -36,15 +35,18 @@ const canOpenFile = async (id: string) => {
   await actAs(db, member);
   return (await db.query("select 1 from public.paper_files where id = $1", [id])).rows.length > 0;
 };
+// The reviewer's pick itself is covered in library-approvals.test.ts.
 const choose = async (medium: string, file: string) => {
-  await actAs(db, adminActor);
-  await db.query("select public.set_library_file($1, $2, $3)", [paper, medium, file]);
+  await asOwner(db);
+  await db.query(
+    "insert into public.paper_library_files (paper_id, medium, file_id) values ($1, $2, $3) on conflict (paper_id, medium) do update set file_id = excluded.file_id",
+    [paper, medium, file],
+  );
 };
 
 beforeAll(async () => {
   db = await session();
   const adminId = await createPerson(db, { mainAdmin: true });
-  adminActor = { kind: "user", id: adminId, aal: "aal2" };
   member = { kind: "user", id: await createPerson(db), aal: "aal2" };
   await asOwner(db);
   paper = (await db.query("insert into public.papers (title, created_by) values ('Lib RFP 05', $1) returning id", [adminId])).rows[0].id;
@@ -82,7 +84,7 @@ describe("paper library", () => {
     expect(await canOpen("handover")).toBe(false);
   });
 
-  test("the Sinhala paper shows its chosen hand-over file – it doesn't wait for English", async () => {
+  test("the Sinhala paper shows its final paper – it doesn't wait for English", async () => {
     await choose("si", handover.si);
     expect(await library()).toEqual([{ stage: "typeset_si", version: 1 }]);
     expect(await canOpenFile(handover.si)).toBe(true);

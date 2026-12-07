@@ -3,6 +3,9 @@ import { MemberTaskBoard } from "@/components/tasks/member-task-board";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getTasks } from "@/lib/tasks/queries";
+import { todayISO } from "@/lib/core/month";
+import { addDaysISO } from "@/lib/team/availability";
+import { streak, weekStrip } from "@/lib/tasks/week";
 
 export const metadata: Metadata = { title: "My tasks" };
 
@@ -24,8 +27,15 @@ export default async function MyTasksPage({ searchParams }: PageProps<"/tasks">)
     return rank(a) - rank(b) || (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999");
   });
 
+  const today = todayISO();
+  const weekAgo = addDaysISO(today, -6);
+  const weekDone = done.filter((t) => (t.completedAt ?? "") >= weekAgo).length;
+
   return (
     <MemberTaskBoard
+      weekDone={weekDone}
+      week={weekStrip(today, done, [...open, ...waiting])}
+      streak={streak(today, done)}
       showDone={showDone}
       openTasks={sortedOpen}
       waitingTasks={waiting}

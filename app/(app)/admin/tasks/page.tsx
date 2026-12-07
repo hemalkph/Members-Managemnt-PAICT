@@ -131,6 +131,13 @@ export default async function AdminTasksPage({ searchParams }: PageProps<"/admin
       allExams={classOptions.exams.map((e) => ({ id: e.id, label: e.label }))}
       today={today}
       readOnly={!canEdit}
+      team={team
+        .map((p) => {
+          const mine = openTasks.filter((t) => t.assigneeId === p.id);
+          return { id: p.id, name: p.name, open: mine.length, overdue: mine.filter((t) => t.overdue).length };
+        })
+        .filter((m) => m.open > 0)
+        .sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.name.localeCompare(b.name))}
       phones={Object.fromEntries(
         team.flatMap((p) => {
           const n = waNumber(p.whatsapp || p.phone);

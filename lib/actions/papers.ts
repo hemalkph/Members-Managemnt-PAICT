@@ -447,38 +447,22 @@ export async function saveLibraryLabelAction(input: LibraryLabelInput): Promise<
 
 const libraryMediumSchema = z.object({ paper_id: uuid, medium: z.enum(["si", "en"]) });
 
-/** Hand-over owner or Papers editor: choose (or clear) a medium's library paper. The database checks who. */
-export async function setLibraryFileAction(input: {
+/** The medium's reviewer (or its type setter when the review is skipped): choose the final paper. The database checks who. */
+export async function finalizeLibraryPaperAction(input: {
   paper_id: string;
   medium: "si" | "en";
-  file_id: string | null;
+  file_id: string;
 }): Promise<ActionResult> {
   const ctx = await getActionContext();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = libraryMediumSchema.extend({ file_id: uuid.nullable() }).safeParse(input);
+  const parsed = libraryMediumSchema.extend({ file_id: uuid }).safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const { paper_id, medium, file_id } = parsed.data;
-  const { error } = await ctx.supabase.rpc("set_library_file", { p_paper: paper_id, p_medium: medium, p_file: file_id });
+  const { error } = await ctx.supabase.rpc("finalize_library_paper", { p_paper: paper_id, p_medium: medium, p_file: file_id });
   if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath(`/papers/${paper_id}`);
   revalidatePath("/library");
-  return { ok: true, message: file_id ? "Library paper chosen" : "Library paper cleared" };
-}
-
-/** The medium's type setter or reviewer: approve its chosen library paper. The database checks who. */
-export async function approveLibraryFileAction(input: { paper_id: string; medium: "si" | "en" }): Promise<ActionResult> {
-  const ctx = await getActionContext();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = libraryMediumSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { error } = await ctx.supabase.rpc("approve_library_file", {
-    p_paper: parsed.data.paper_id,
-    p_medium: parsed.data.medium,
-  });
-  if (error) return { ok: false, error: friendlyDbError(error) };
-  revalidatePath(`/papers/${parsed.data.paper_id}`);
-  revalidatePath("/library");
-  return { ok: true, message: "Approved for the library" };
+  return { ok: true, message: `Final ${medium === "si" ? "Sinhala" : "English"} paper saved` };
 }
 
 /** Admins: delete a Paper library label. */

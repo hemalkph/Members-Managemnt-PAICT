@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { CalendarDaysIcon, ChevronRightIcon, LinkIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
 import type { StepState } from "@/components/reactbits/stepper";
-import { Badge } from "@/components/ui/badge";
 import { formatDate, formatDay } from "@/lib/core/format";
 import { MEDIUM_LABEL, PART_LABEL, paperSteps, STAGE_LABEL, type PaperView } from "@/lib/papers";
 import { cn } from "@/lib/utils";
@@ -24,14 +23,10 @@ export function PaperRow({ paper }: { paper: PaperView }) {
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <p className="truncate leading-6 font-medium">{paper.title}</p>
-          {paper.kind === "tute" ? (
-            <Badge variant="outline">Tute</Badge>
-          ) : (
-            <Badge variant="outline">{PART_LABEL[paper.part]}</Badge>
-          )}
-          <Badge variant="secondary">{MEDIUM_LABEL[paper.medium]}</Badge>
-          {done && <Badge variant="success">Done</Badge>}
-          {paper.status === "cancelled" && <Badge variant="secondary">Cancelled</Badge>}
+          <span className="text-muted-foreground text-sm">
+            {paper.kind === "tute" ? "Tute" : PART_LABEL[paper.part]} · {MEDIUM_LABEL[paper.medium]}
+            {paper.status === "cancelled" && " · Cancelled"}
+          </span>
         </div>
         {/* Each item is its own centred group, so icons line up with their text. */}
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4">
@@ -41,7 +36,7 @@ export function PaperRow({ paper }: { paper: PaperView }) {
             </span>
           )}
           {current.map((s) => (
-            <span key={s.id} className={cn("inline-flex items-center gap-1", s.overdue && "text-destructive font-semibold")}>
+            <span key={s.id} className={cn("inline-flex items-center gap-1", s.overdue && "text-destructive")}>
               {s.overdue && <TriangleAlertIcon className="size-3.5 shrink-0" />}
               <span>
                 {STAGE_LABEL[s.stage]}: {s.ownerName ?? "no owner yet"}
@@ -52,7 +47,7 @@ export function PaperRow({ paper }: { paper: PaperView }) {
           ))}
           {done && <span>Finished {paper.completedAt ? formatDate(paper.completedAt) : ""}</span>}
           {paper.handedOverAt && (
-            <span className="text-success inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1">
               <SendIcon className="size-3.5 shrink-0" /> Handed over
             </span>
           )}
@@ -70,11 +65,11 @@ export function PaperRow({ paper }: { paper: PaperView }) {
 }
 
 const SEGMENT: Record<StepState, string> = {
-  done: "bg-success",
+  done: "bg-foreground/60",
   active: "bg-primary",
   overdue: "bg-destructive",
-  waiting: "bg-muted-foreground/20",
-  skipped: "bg-muted-foreground/10",
+  waiting: "bg-foreground/10",
+  skipped: "bg-foreground/5",
 };
 
 /**
@@ -113,7 +108,6 @@ function StageProgress({ paper }: { paper: PaperView }) {
             className={cn(
               "h-1.5 min-w-0 flex-1 rounded-full",
               SEGMENT[s.state],
-              (s.state === "active" || s.state === "overdue") && "h-2 -translate-y-px",
             )}
           />
         ))}

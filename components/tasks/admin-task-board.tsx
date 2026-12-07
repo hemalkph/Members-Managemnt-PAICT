@@ -1,19 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  AlarmClockIcon,
-  CheckCheckIcon,
-  CheckCircle2Icon,
-  ListTodoIcon,
-  PlusIcon,
-  SearchXIcon,
-  TriangleAlertIcon,
-  XCircleIcon,
-} from "lucide-react";
+import { motion } from "motion/react";
+import { CheckCircle2Icon, ListTodoIcon, PlusIcon, SearchXIcon, XCircleIcon } from "lucide-react";
 import { useUrlFilters } from "@/components/admin/url-filters";
 import { EmptyState } from "@/components/empty-state";
-import BlurText from "@/components/reactbits/blur-text";
+import { Desk } from "@/components/fx/desk";
+import { MotionRoot } from "@/components/fx/motion-root";
+import { Avatar } from "@/components/fx/people";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -24,11 +18,13 @@ import { TaskGroups } from "./task-groups";
 import { TaskKpiStrip, type TaskKpiItem } from "./task-kpi-strip";
 import { TaskRow } from "./task-row";
 import { TaskTypesButton } from "./task-type-manager";
+import { cn } from "@/lib/utils";
+
+export type TeamLoad = { id: string; name: string; open: number; overdue: number };
 
 /**
- * Full Admin Tasks Workspace modeled after the reference portal layout:
- * Header (title + summary + Task types + Assign a task) → 4 interactive KPI cards →
- * Open/Done/Cancelled tabs + Search & faceted filters → Expandable horizontal TaskRows.
+ * Admin tasks: the team at a glance (figures and who is behind), then the
+ * filters and every task, with the controls to assign, edit and review.
  */
 export function AdminTaskBoard({
   view,
@@ -42,6 +38,7 @@ export function AdminTaskBoard({
   today,
   phones = {},
   readOnly = false,
+  team = [],
 }: {
   view: "open" | "done" | "cancelled";
   tasks: TaskView[];
@@ -54,6 +51,7 @@ export function AdminTaskBoard({
   today: string;
   phones?: Record<string, string>;
   readOnly?: boolean;
+  team?: TeamLoad[];
 }) {
   const { setParams } = useUrlFilters();
   const [dialog, setDialog] = useState<{ task: TaskView | null; key: number } | null>(null);
@@ -71,7 +69,9 @@ export function AdminTaskBoard({
   const urgencyCounts = useMemo(
     () => ({
       overdue: tasks.filter((t) => t.status === "open" && t.overdue).length,
-      dueSoon: tasks.filter((t) => t.status === "open" && Boolean(t.dueDate && t.dueDate >= today && t.dueDate <= weekAhead)).length,
+      dueSoon: tasks.filter(
+        (t) => t.status === "open" && Boolean(t.dueDate && t.dueDate >= today && t.dueDate <= weekAhead),
+      ).length,
       high: tasks.filter((t) => t.status === "open" && t.priority === "high").length,
       sentBack: tasks.filter((t) => t.status === "open" && Boolean(t.fixNote)).length,
     }),
@@ -81,9 +81,7 @@ export function AdminTaskBoard({
   const needsReviewCount = useMemo(
     () =>
       tasks.filter(
-        (t) =>
-          t.status === "done" &&
-          (Boolean(t.sentBackAt) || t.files.some((f) => f.kind === "work" && !f.seen)),
+        (t) => t.status === "done" && (Boolean(t.sentBackAt) || t.files.some((f) => f.kind === "work" && !f.seen)),
       ).length,
     [tasks],
   );
@@ -97,7 +95,10 @@ export function AdminTaskBoard({
 
       if (view === "open") {
         if (urgency === "overdue" && !(t.status === "open" && t.overdue)) return false;
-        if (urgency === "due_soon" && !(t.status === "open" && t.dueDate && t.dueDate >= today && t.dueDate <= weekAhead))
+        if (
+          urgency === "due_soon" &&
+          !(t.status === "open" && t.dueDate && t.dueDate >= today && t.dueDate <= weekAhead)
+        )
           return false;
         if (urgency === "high" && !(t.status === "open" && t.priority === "high")) return false;
         if (urgency === "sent_back" && !(t.status === "open" && Boolean(t.fixNote))) return false;
@@ -174,11 +175,9 @@ export function AdminTaskBoard({
   const kpiItems: TaskKpiItem[] = [
     {
       key: "open",
-      label: "Open tasks",
+      label: "Open",
       value: kpis.open,
-      hint: `${counts.open} total including up next`,
-      icon: ListTodoIcon,
-      tone: "primary",
+      hint: `${counts.open - kpis.open} more up next`,
       active: view === "open" && urgency === "all",
       onClick: () => {
         setUrgency("all");
@@ -190,8 +189,7 @@ export function AdminTaskBoard({
       key: "overdue",
       label: "Overdue",
       value: kpis.overdue,
-      hint: kpis.overdue > 0 ? "Needs follow-up now" : "Everything on schedule",
-      icon: TriangleAlertIcon,
+      hint: kpis.overdue > 0 ? "Past their due date" : "Nothing past due",
       tone: "destructive",
       active: view === "open" && urgency === "overdue",
       onClick: () => {
@@ -204,9 +202,7 @@ export function AdminTaskBoard({
       key: "due_week",
       label: "Due in 7 days",
       value: kpis.dueThisWeek,
-      hint: "Upcoming this week",
-      icon: AlarmClockIcon,
-      tone: "info",
+      hint: "Open and due this week",
       active: view === "open" && urgency === "due_soon",
       onClick: () => {
         const next = view === "open" && urgency === "due_soon" ? "all" : "due_soon";
@@ -216,11 +212,9 @@ export function AdminTaskBoard({
     },
     {
       key: "done_30",
-      label: "Done (30 days)",
+      label: "Done in 30 days",
       value: kpis.done30Days,
-      hint: `${counts.done} completed all-time`,
-      icon: CheckCheckIcon,
-      tone: "success",
+      hint: `${counts.done} done in all`,
       active: view === "done",
       onClick: () => {
         setUrgency("all");
@@ -235,7 +229,7 @@ export function AdminTaskBoard({
       return {
         icon: SearchXIcon,
         title: "No tasks match your filters",
-        description: "Try adjusting your search query or clearing one of the active filters.",
+        description: "Change the search or clear a filter.",
         action: (
           <Button variant="outline" size="sm" onClick={resetAllFilters}>
             Clear all filters
@@ -247,7 +241,7 @@ export function AdminTaskBoard({
       return {
         icon: CheckCircle2Icon,
         title: "No completed tasks yet",
-        description: "Finished tasks and member hand-ins will appear here for quick review.",
+        description: "Finished tasks and members' hand-ins show here for review.",
         action: undefined,
       };
     }
@@ -255,14 +249,14 @@ export function AdminTaskBoard({
       return {
         icon: XCircleIcon,
         title: "No cancelled tasks",
-        description: "Cancelled tasks are kept here in case you want to restore or review them later.",
+        description: "Cancelled tasks stay here so you can restore them.",
         action: undefined,
       };
     }
     return {
       icon: ListTodoIcon,
-      title: "All caught up — no open tasks",
-      description: "Assign work with a due date, role, and files to any team member.",
+      title: "No open tasks",
+      description: "Assign work with a due date, role and files to anyone on the team.",
       action: !readOnly ? (
         <Button size="sm" onClick={() => setDialog({ task: null, key: Date.now() })}>
           <PlusIcon /> Assign a task
@@ -273,104 +267,180 @@ export function AdminTaskBoard({
 
   const liveSubtitle =
     view === "open"
-      ? `${counts.open} open — ${kpis.overdue} overdue · ${visibleTasks.length} shown`
+      ? `${counts.open} open · ${kpis.overdue} overdue · ${visibleTasks.length} shown`
       : view === "done"
-        ? `${counts.done} completed — ${needsReviewCount > 0 ? `${needsReviewCount} waiting for review` : `${kpis.done30Days} in the last 30 days`}`
-        : `${counts.cancelled} cancelled — restore any task in one click`;
+        ? `${counts.done} done · ${needsReviewCount > 0 ? `${needsReviewCount} to review` : `${kpis.done30Days} in the last 30 days`}`
+        : `${counts.cancelled} cancelled`;
 
   return (
-    <TooltipProvider delayDuration={150}>
-      <div className="space-y-4">
-        {/* Header Bar: Title + Live Subtitle on left, Secondary + Primary actions side-by-side on right (Image 1!) */}
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="bg-primary/10 text-primary border-primary/15 hidden size-9 shrink-0 items-center justify-center rounded-lg border sm:flex">
-              <ListTodoIcon className="size-4.5" />
-            </span>
-            <div className="space-y-0.5">
-              <BlurText as="h1" text="Tasks" className="text-xl font-semibold tracking-tight sm:text-2xl" />
-              <p className="text-muted-foreground text-xs">{liveSubtitle}</p>
+    <MotionRoot>
+      <TooltipProvider delayDuration={150}>
+        <div className="space-y-8">
+          <Desk className="space-y-6 px-6 py-7 sm:px-8" sheets="none">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-1.5">
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Tasks</h1>
+                <p className="text-base text-white/80 tabular-nums">{liveSubtitle}</p>
+              </div>
+
+              {!readOnly && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <TaskTypesButton types={options.types} options={options} />
+                  <Button
+                    onClick={() => setDialog({ task: null, key: Date.now() })}
+                    className="h-10 rounded-full bg-white px-5 text-[#0838A8] shadow-md hover:bg-white/90"
+                  >
+                    <PlusIcon /> Assign a task
+                  </Button>
+                </div>
+              )}
             </div>
+
+            <TaskKpiStrip items={kpiItems} />
+          </Desk>
+
+          {readOnly && <ReadOnlyNotice />}
+
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+            <div className="min-w-0 space-y-5">
+              <TaskFilters
+                view={view}
+                counts={counts}
+                member={filters.member}
+                role={filters.role}
+                exam={filters.exam}
+                type={filters.type}
+                members={allMembers}
+                roles={options.roles}
+                exams={allExams}
+                types={options.types.map((t) => ({ id: t.id, label: t.name }))}
+                search={search}
+                onSearchChange={setSearch}
+                urgency={urgency}
+                onUrgencyChange={setUrgency}
+                source={source}
+                onSourceChange={setSource}
+                needsReviewOnly={needsReviewOnly}
+                onNeedsReviewChange={setNeedsReviewOnly}
+                needsReviewCount={needsReviewCount}
+                urgencyCounts={urgencyCounts}
+                hasActiveFilters={hasActiveFilters}
+                onResetAll={resetAllFilters}
+              />
+
+              {visibleTasks.length === 0 ? (
+                <EmptyState
+                  icon={emptyConfig.icon}
+                  title={emptyConfig.title}
+                  description={emptyConfig.description}
+                  action={emptyConfig.action}
+                />
+              ) : (
+                <TaskGroups
+                  tasks={visibleTasks}
+                  render={(t) => (
+                    <TaskRow
+                      key={t.id}
+                      task={t}
+                      mode="admin"
+                      readOnly={readOnly}
+                      whatsapp={phones[t.assigneeId]}
+                      onEdit={(task) => setDialog({ task, key: Date.now() })}
+                    />
+                  )}
+                />
+              )}
+            </div>
+
+            {team.length > 0 && (
+              <TeamPanel team={team} active={filters.member} onPick={(id) => setParams({ member: id, view: null })} />
+            )}
           </div>
 
-          {!readOnly && (
-            <div className="flex flex-wrap items-center gap-2">
-              <TaskTypesButton types={options.types} options={options} />
-              <Button onClick={() => setDialog({ task: null, key: Date.now() })} className="shadow-xs">
-                <PlusIcon /> Assign a task
-              </Button>
-            </div>
+          {dialog && (
+            <TaskDialog
+              key={dialog.key}
+              open
+              onOpenChange={(open) => !open && setDialog(null)}
+              task={dialog.task}
+              options={options}
+              today={today}
+            />
           )}
         </div>
+      </TooltipProvider>
+    </MotionRoot>
+  );
+}
 
-        {readOnly && <ReadOnlyNotice />}
-
-        {/* 4 Interactive KPI Stat Cards */}
-        <TaskKpiStrip items={kpiItems} />
-
-        {/* Status Tabs + Wide Search & Filter Bar */}
-        <TaskFilters
-          view={view}
-          counts={counts}
-          overdueTotal={kpis.overdue}
-          member={filters.member}
-          role={filters.role}
-          exam={filters.exam}
-          type={filters.type}
-          members={allMembers}
-          roles={options.roles}
-          exams={allExams}
-          types={options.types.map((t) => ({ id: t.id, label: t.name }))}
-          search={search}
-          onSearchChange={setSearch}
-          urgency={urgency}
-          onUrgencyChange={setUrgency}
-          source={source}
-          onSourceChange={setSource}
-          needsReviewOnly={needsReviewOnly}
-          onNeedsReviewChange={setNeedsReviewOnly}
-          needsReviewCount={needsReviewCount}
-          urgencyCounts={urgencyCounts}
-          hasActiveFilters={hasActiveFilters}
-          onResetAll={resetAllFilters}
-        />
-
-        {/* Task List (Full-Width Expandable Horizontal Rows) */}
-        {visibleTasks.length === 0 ? (
-          <EmptyState
-            icon={emptyConfig.icon}
-            title={emptyConfig.title}
-            description={emptyConfig.description}
-            action={emptyConfig.action}
-          />
-        ) : (
-          <TaskGroups
-            tasks={visibleTasks}
-            render={(t) => (
-              <TaskRow
-                key={t.id}
-                task={t}
-                mode="admin"
-                readOnly={readOnly}
-                whatsapp={phones[t.assigneeId]}
-                onEdit={(task) => setDialog({ task, key: Date.now() })}
-              />
-            )}
-          />
-        )}
-
-        {/* Create / Edit Task Dialog */}
-        {dialog && (
-          <TaskDialog
-            key={dialog.key}
-            open
-            onOpenChange={(open) => !open && setDialog(null)}
-            task={dialog.task}
-            options={options}
-            today={today}
-          />
-        )}
+/** Who carries the open work: avatar, open count, and a bar that grows in, red for the late part. */
+function TeamPanel({
+  team,
+  active,
+  onPick,
+}: {
+  team: TeamLoad[];
+  active: string;
+  onPick: (id: string | null) => void;
+}) {
+  const [hover, setHover] = useState<string | null>(null);
+  const maxOpen = Math.max(1, ...team.map((m) => m.open));
+  return (
+    <aside aria-label="Open tasks by member" className="bg-card rounded-2xl border shadow-xs lg:sticky lg:top-4">
+      <div className="flex items-baseline justify-between px-4 pt-4 pb-2">
+        <h2 className="text-base font-semibold">Team</h2>
+        <span className="text-muted-foreground text-xs">Open · late</span>
       </div>
-    </TooltipProvider>
+      <ul className="p-2" onMouseLeave={() => setHover(null)}>
+        {team.map((m, i) => {
+          const on = active === m.id;
+          return (
+            <li key={m.id} className="relative" onMouseEnter={() => setHover(m.id)}>
+              {(hover === m.id || (on && !hover)) && (
+                <motion.span
+                  layoutId="team-highlight"
+                  transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                  className={cn(
+                    "absolute inset-0 rounded-xl",
+                    on ? "bg-primary/10 ring-primary/25 ring-1" : "bg-muted",
+                  )}
+                />
+              )}
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => onPick(on ? null : m.id)}
+                className="focus-visible:ring-ring/50 relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2"
+              >
+                <Avatar name={m.name} />
+                <span className="min-w-0 flex-1 space-y-1.5">
+                  <span className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className="truncate font-medium">{m.name}</span>
+                    <span className="shrink-0 font-mono text-xs tabular-nums">
+                      {m.open}
+                      {m.overdue > 0 && <span className="text-destructive"> · {m.overdue}</span>}
+                    </span>
+                  </span>
+                  <span aria-hidden className="bg-foreground/8 flex h-1.5 overflow-hidden rounded-full">
+                    <motion.span
+                      className="bg-destructive h-full"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${(m.overdue / maxOpen) * 100}%` }}
+                      transition={{ duration: 0.8, delay: 0.1 + i * 0.04, ease: [0.16, 1, 0.3, 1] }}
+                    />
+                    <motion.span
+                      className="h-full bg-gradient-to-r from-[#0888F8] to-[#08B8F8]"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${((m.open - m.overdue) / maxOpen) * 100}%` }}
+                      transition={{ duration: 0.8, delay: 0.1 + i * 0.04, ease: [0.16, 1, 0.3, 1] }}
+                    />
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
   );
 }
