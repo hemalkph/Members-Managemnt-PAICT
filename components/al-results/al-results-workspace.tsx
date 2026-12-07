@@ -624,6 +624,12 @@ export function AlResultsWorkspace({
               <AlAnalyticsPanel
                 analytics={analytics}
                 onSelectStudent={(s) => setOpenStudentId(s.id)}
+                onShowStudents={(next) => {
+                  setFilters({ ...DEFAULT_AL_FILTERS, ...next });
+                  setPage(0);
+                  setActiveTab("students");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
               />
             )}
 

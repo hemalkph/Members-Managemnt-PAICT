@@ -6,6 +6,7 @@ import {
   isResultRecorded,
   NIC_STATUS_META,
   SHY_META,
+  type AlCheckStatus,
   type AlShyBucket,
   type AlStudent,
   type AlTeamMember,
@@ -40,6 +41,17 @@ export type TeamProgressStat = {
   completionPct: number;
 };
 
+export type CollectionDayStat = {
+  /** Sri Lanka calendar date, YYYY-MM-DD. */
+  date: string;
+  /** Results recorded that day. */
+  count: number;
+  /** Results recorded up to the end of that day. */
+  total: number;
+};
+
+export type StatusCountStat = { status: AlCheckStatus; count: number };
+
 export type AlAnalyticsSummary = {
   totalStudents: number;
   collectedCount: number;
@@ -62,7 +74,47 @@ export type AlAnalyticsSummary = {
   byDistrict: GroupResultStat[];
   topPerformers: AlStudent[];
   teamProgress: TeamProgressStat[];
+  collectionByDay: CollectionDayStat[];
+  collectedLast7Days: number;
+  statusCounts: StatusCountStat[];
 };
+
+const TREND_DAYS = 30;
+const STATUS_ORDER: AlCheckStatus[] = [
+  "found",
+  "in_progress",
+  "called",
+  "no_answer",
+  "need_index",
+  "not_found",
+  "wrong_number",
+  "skipped",
+  "pending",
+];
+
+const colomboDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Colombo" });
+
+/** Results recorded per day over the last 30 days, with a running total that includes older results. */
+function collectionTrend(collected: AlStudent[], now: Date): { days: CollectionDayStat[]; last7: number } {
+  const perDay = new Map<string, number>();
+  for (const s of collected) {
+    const at = s.checkedAt ?? s.updatedAt;
+    if (!at) continue;
+    const day = colomboDate(new Date(at));
+    perDay.set(day, (perDay.get(day) ?? 0) + 1);
+  }
+  const dates = Array.from({ length: TREND_DAYS }, (_, i) =>
+    colomboDate(new Date(now.getTime() - (TREND_DAYS - 1 - i) * 86_400_000)),
+  );
+  let total = [...perDay].filter(([day]) => day < dates[0]).reduce((n, [, c]) => n + c, 0);
+  const days = dates.map((date) => {
+    const count = perDay.get(date) ?? 0;
+    total += count;
+    return { date, count, total };
+  });
+  const last7 = days.slice(-7).reduce((n, d) => n + d.count, 0);
+  return { days, last7 };
+}
 
 const ICT_PASS_GRADES = new Set(["A", "B", "C", "S"]);
 
@@ -78,7 +130,7 @@ function isThreeA(s: AlStudent): boolean {
   return /^3A\b/i.test(s.resultSummary.trim());
 }
 
-export function computeAlAnalytics(students: AlStudent[], team: AlTeamMember[]): AlAnalyticsSummary {
+export function computeAlAnalytics(students: AlStudent[], team: AlTeamMember[], now = new Date()): AlAnalyticsSummary {
   const totalStudents = students.length;
   const collected = students.filter(isResultRecorded);
   const collectedCount = collected.length;
@@ -226,6 +278,10 @@ export function computeAlAnalytics(students: AlStudent[], team: AlTeamMember[]):
     }))
     .sort((a, b) => b.checkedByCount - a.checkedByCount || b.assigned - a.assigned || a.memberName.localeCompare(b.memberName));
 
+  const trend = collectionTrend(collected, now);
+  const statusTally = new Map<AlCheckStatus, number>();
+  for (const s of students) statusTally.set(s.checkStatus, (statusTally.get(s.checkStatus) ?? 0) + 1);
+
   return {
     totalStudents,
     collectedCount,
@@ -248,6 +304,9 @@ export function computeAlAnalytics(students: AlStudent[], team: AlTeamMember[]):
     byDistrict,
     topPerformers,
     teamProgress,
+    collectionByDay: trend.days,
+    collectedLast7Days: trend.last7,
+    statusCounts: STATUS_ORDER.map((status) => ({ status, count: statusTally.get(status) ?? 0 })),
   };
 }
 
