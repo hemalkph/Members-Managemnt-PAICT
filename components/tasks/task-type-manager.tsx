@@ -118,6 +118,8 @@ function previewTask(p: {
     status: "open",
     paperId: null,
     stageDueAt: null,
+    paperStage: null,
+    paperRoute: null,
     workCount: 0,
     createdByName: null,
     completedAt: null,

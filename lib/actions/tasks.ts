@@ -115,7 +115,7 @@ export async function setTaskStatusAction(input: { id: string; status: "open" | 
   revalidateTasks();
   revalidatePath("/papers", "layout");
   const message =
-    parsed.data.status === "done" ? "Task done – nice work!" : parsed.data.status === "cancelled" ? "Task cancelled" : "Task reopened";
+    parsed.data.status === "done" ? "Task done" : parsed.data.status === "cancelled" ? "Task cancelled" : "Task reopened";
   return { ok: true, message };
 }
 

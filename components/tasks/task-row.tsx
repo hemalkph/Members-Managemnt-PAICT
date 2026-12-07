@@ -4,8 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
-  BriefcaseIcon,
-  CalendarClockIcon,
   CheckCircle2Icon,
   CheckIcon,
   ChevronDownIcon,
@@ -14,25 +12,21 @@ import {
   FileIcon,
   FilePlus2Icon,
   FileStackIcon,
-  FlameIcon,
-  GraduationCapIcon,
-  HashIcon,
   HourglassIcon,
   ListTodoIcon,
   Loader2Icon,
-  MapPinIcon,
   MessageCircleIcon,
   MessageSquareWarningIcon,
   MoreHorizontalIcon,
-  PaperclipIcon,
   PencilIcon,
   RotateCcwIcon,
   Trash2Icon,
-  TriangleAlertIcon,
   Undo2Icon,
   XCircleIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Stamp } from "@/components/fx/stamp";
+import { PaperRouteLine } from "@/components/papers/paper-route";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,8 +37,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -68,36 +60,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { deleteTaskAction, sendTaskBackAction, setTaskStatusAction } from "@/lib/actions/tasks";
 import { getSiteUrl } from "@/lib/core/env";
-import { formatBytes, formatDate, initials } from "@/lib/core/format";
+import { formatBytes, formatDate } from "@/lib/core/format";
 import type { TaskView } from "@/lib/tasks/queries";
-import type { TaskColor } from "@/lib/tasks/types";
 import { taskWhatsAppText, whatsAppLink } from "@/lib/tasks/whatsapp";
 import { cn } from "@/lib/utils";
 import { TaskDetails } from "./task-details";
 import { TaskFilesButton } from "./task-files";
-import { TaskTypeIcon } from "./task-type-icon";
-
-/** Soft pill classes matching each TaskType colour so variations pop instantly. */
-const TYPE_PILL_CLASSES: Record<TaskColor, string> = {
-  blue: "bg-blue-500/12 text-blue-700 border-blue-500/20 dark:bg-blue-400/15 dark:text-blue-300 dark:border-blue-400/25",
-  sky: "bg-sky-500/12 text-sky-700 border-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:border-sky-400/25",
-  emerald: "bg-emerald-500/12 text-emerald-700 border-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/25",
-  violet: "bg-violet-500/12 text-violet-700 border-violet-500/20 dark:bg-violet-400/15 dark:text-violet-300 dark:border-violet-400/25",
-  rose: "bg-rose-500/12 text-rose-700 border-rose-500/20 dark:bg-rose-400/15 dark:text-rose-300 dark:border-rose-400/25",
-  amber: "bg-amber-500/15 text-amber-700 border-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300 dark:border-amber-400/25",
-  indigo: "bg-indigo-500/12 text-indigo-700 border-indigo-500/20 dark:bg-indigo-400/15 dark:text-indigo-300 dark:border-indigo-400/25",
-  teal: "bg-teal-500/12 text-teal-700 border-teal-500/20 dark:bg-teal-400/15 dark:text-teal-300 dark:border-teal-400/25",
-  orange: "bg-orange-500/12 text-orange-700 border-orange-500/20 dark:bg-orange-400/15 dark:text-orange-300 dark:border-orange-400/25",
-  purple: "bg-purple-500/12 text-purple-700 border-purple-500/20 dark:bg-purple-400/15 dark:text-purple-300 dark:border-purple-400/25",
-  slate: "bg-slate-500/12 text-slate-700 border-slate-500/20 dark:bg-slate-400/15 dark:text-slate-300 dark:border-slate-400/25",
-};
+import { TASK_COLOR_SWATCHES, TaskTypeIcon } from "./task-type-icon";
 
 /**
- * Full-width expandable horizontal task row inspired by the clean reference UI (Images 1 & 2).
- * - Collapsed: task variation icon tile, title, type/stage pill, assignee avatar, role badge,
- *   due/overdue pill, semantic status pill, circular quick-action icons, and expand chevron.
- * - Expanded: structured metadata grid, fix-note banner, full description/instructions,
- *   custom TaskDetails fields with copy buttons, and files/action bar.
+ * One task as a full-width row that opens in place.
+ * - Collapsed: icon, title, flags, type or paper route, assignee (admin), due, status and quick actions.
+ * - Expanded: details, the fix note, description and instructions, custom fields, and files.
  */
 export function TaskRow({
   task,
@@ -106,6 +80,7 @@ export function TaskRow({
   whatsapp,
   readOnly = false,
   defaultOpen = false,
+  nextHint = null,
 }: {
   task: TaskView;
   mode: "member" | "admin";
@@ -113,6 +88,8 @@ export function TaskRow({
   readOnly?: boolean;
   whatsapp?: string | null;
   defaultOpen?: boolean;
+  /** Shown in the toast after this task is marked done, e.g. "Next: Type set RFP 07". */
+  nextHint?: string | null;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(defaultOpen);
@@ -120,12 +97,20 @@ export function TaskRow({
   const [sendBack, setSendBack] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [note, setNote] = useState("");
+  const [stamped, setStamped] = useState(false);
 
   const setStatus = (status: "open" | "done" | "cancelled") =>
     startTransition(async () => {
       const result = await setTaskStatusAction({ id: task.id, status });
       if (!result.ok) {
         toast.error(result.error);
+        return;
+      }
+      if (status === "done") {
+        // Let the stamp land on the row, then it glides into Done.
+        setStamped(true);
+        toast.success(result.message, nextHint ? { description: nextHint } : undefined);
+        setTimeout(() => router.refresh(), 850);
         return;
       }
       toast.success(result.message);
@@ -176,254 +161,129 @@ export function TaskRow({
   const firstName = task.assigneeName.split(" ")[0];
   const waHref = whatsapp ? whatsAppLink(whatsapp, taskWhatsAppText(task, getSiteUrl())) : null;
 
-  // High-contrast status pill (modeled after Image 1 Active/Inactive pills)
-  const statusPill = (() => {
-    if (isCancelled) {
-      return {
-        label: "Cancelled",
-        icon: XCircleIcon,
-        className:
-          "bg-rose-500/12 text-rose-700 border-rose-500/25 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30",
-      };
-    }
+  const status = (() => {
+    if (isCancelled) return { label: "Cancelled", dot: "bg-foreground/30", text: "bg-muted text-muted-foreground" };
     if (isDone) {
-      if (fixedAgain) {
-        return {
-          label: "Check fix",
-          icon: RotateCcwIcon,
-          className:
-            "bg-amber-500/15 text-amber-700 border-amber-500/30 dark:bg-warning/20 dark:text-warning dark:border-warning/30",
-        };
-      }
-      return {
-        label: "Done",
-        icon: CheckCircle2Icon,
-        className:
-          "bg-emerald-500/15 text-emerald-700 border-emerald-500/25 dark:bg-success/20 dark:text-success dark:border-success/30",
-      };
+      if (fixedAgain) return { label: "Check fix", dot: "bg-amber-500", text: "bg-amber-500/12 text-amber-800 dark:text-amber-300" };
+      return { label: "Done", dot: "bg-emerald-500", text: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300" };
     }
-    if (isWaiting) {
-      return {
-        label: "Up next",
-        icon: HourglassIcon,
-        className:
-          "bg-slate-500/12 text-slate-700 border-slate-500/25 dark:bg-slate-400/15 dark:text-slate-300 dark:border-slate-400/25",
-      };
-    }
-    if (task.overdue) {
-      return {
-        label: "Overdue",
-        icon: TriangleAlertIcon,
-        className:
-          "bg-destructive text-white border-transparent shadow-xs dark:bg-destructive/90",
-      };
-    }
-    if (sentBack) {
-      return {
-        label: "Needs fix",
-        icon: Undo2Icon,
-        className:
-          "bg-destructive/15 text-destructive border-destructive/30 dark:bg-destructive/25",
-      };
-    }
-    return {
-      label: "Open",
-      icon: CheckCircle2Icon,
-      className:
-        "bg-primary text-primary-foreground border-transparent shadow-xs",
-    };
+    if (isWaiting) return { label: "Up next", dot: "bg-foreground/25", text: "bg-muted text-muted-foreground" };
+    if (task.overdue) return { label: "Overdue", dot: "bg-destructive animate-pulse", text: "bg-destructive/10 text-destructive" };
+    if (sentBack) return { label: "Needs fix", dot: "bg-destructive", text: "bg-destructive/10 text-destructive" };
+    if (task.dueSoon) return { label: "Due soon", dot: "bg-amber-500", text: "bg-amber-500/12 text-amber-800 dark:text-amber-300" };
+    return { label: "Open", dot: "bg-primary", text: "bg-primary/10 text-primary" };
   })();
 
-  const StatusIcon = statusPill.icon;
 
   return (
     <>
       <Collapsible open={expanded} onOpenChange={setExpanded}>
         <div
           className={cn(
-            "bg-card text-card-foreground group relative overflow-hidden rounded-xl border shadow-xs transition-all duration-150",
-            "hover:border-foreground/20 hover:shadow-sm",
-            expanded && "border-primary/35 shadow-sm",
-            task.overdue && isOpen && "border-destructive/40 bg-destructive/[0.025] dark:bg-destructive/[0.04]",
-            sentBack && !task.overdue && "border-destructive/35",
-            isCancelled && "bg-card/70 opacity-85 hover:opacity-100",
+            "bg-card text-card-foreground group relative overflow-hidden rounded-2xl border shadow-xs transition-[transform,box-shadow,border-color] duration-200",
+            "hover:border-primary/30 hover:shadow-[0_8px_24px_-12px_rgb(8_56_168/0.35)] hover:-translate-y-0.5",
+            expanded && "border-primary/30 shadow-[0_8px_24px_-12px_rgb(8_56_168/0.35)]",
+            isOpen && task.overdue && "ring-destructive/25 ring-1",
+            isCancelled && "text-muted-foreground",
           )}
         >
-          {/* Main collapsed row */}
-          <div className="flex flex-col gap-2.5 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            {/* Left cluster: clickable area to expand/collapse */}
+          {stamped && (
+            <div className="bg-card/70 absolute inset-0 z-10 grid place-items-center backdrop-blur-[1.5px]">
+              <Stamp sub={heading.length > 28 ? undefined : heading} />
+            </div>
+          )}
+          <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
               aria-expanded={expanded}
-              className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-lg"
+              className="focus-visible:ring-ring/50 flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-lg text-left outline-none focus-visible:ring-2"
             >
-              {/* Variation Icon Tile */}
               {paper ? (
-                <span className="bg-chart-2/12 text-chart-2 border-chart-2/20 mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border">
-                  <FileStackIcon className="size-4" />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0888F8] to-[#0838A8] text-white shadow-sm">
+                  <FileStackIcon className="size-[18px]" />
                 </span>
               ) : task.typeName ? (
-                <TaskTypeIcon
-                  icon={task.typeIcon}
-                  color={task.typeColor}
-                  size={16}
-                  className="mt-0.5 size-9 shrink-0 rounded-lg border border-current/15"
-                />
+                <TaskTypeIcon icon={task.typeIcon} color={task.typeColor} size={18} className="size-10 shrink-0 rounded-xl" />
               ) : (
-                <span className="bg-primary/10 text-primary border-primary/15 mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border">
-                  <ListTodoIcon className="size-4" />
+                <span className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl">
+                  <ListTodoIcon className="size-[18px]" />
                 </span>
               )}
 
-              {/* Title + Variation Badges + Scannable Metadata Row */}
               <div className="min-w-0 flex-1 space-y-1">
-                {/* Line 1: Heading + Priority / Revision flags */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                   <span
                     className={cn(
-                      "text-sm leading-snug font-semibold break-words",
-                      isDone && "text-foreground/85",
-                      isCancelled && "text-muted-foreground line-through decoration-1",
+                      "text-[15px] leading-5 font-semibold break-words",
+                      isCancelled && "line-through decoration-1",
                     )}
                   >
                     {heading}
                   </span>
-
                   {task.priority === "high" && !finished && (
-                    <Badge variant="destructive" className="h-5 gap-1 rounded-full px-2 text-[11px]">
-                      <FlameIcon className="size-3" /> High
-                    </Badge>
+                    <span className="rounded-full bg-orange-500/12 px-2 py-0.5 text-xs font-medium text-orange-700 dark:text-orange-300">
+                      High priority
+                    </span>
                   )}
-
                   {sentBack && (
-                    <Badge variant="destructive" className="h-5 gap-1 rounded-full px-2 text-[11px]">
-                      <Undo2Icon className="size-3" /> Sent back
-                    </Badge>
+                    <span className="bg-destructive/10 text-destructive rounded-full px-2 py-0.5 text-xs font-medium">Sent back</span>
                   )}
-
                   {newFilesCount > 0 && (
-                    <Badge variant="warning" className="h-5 gap-1 rounded-full px-2 text-[11px]">
-                      <PaperclipIcon className="size-3" /> {newFilesCount} new
-                    </Badge>
-                  )}
-                </div>
-
-                {/* Line 2: Category pill + Assignee + Role + Due/Overdue + Exam/Centre/Files */}
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs">
-                  {/* Variation / Task Type Pill (like "Model Paper" amber pill in Image 1) */}
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium",
-                      paper
-                        ? "border-chart-2/25 bg-chart-2/12 text-chart-2"
-                        : task.typeName
-                          ? TYPE_PILL_CLASSES[task.typeColor]
-                          : "border-border bg-muted/60 text-muted-foreground",
-                    )}
-                  >
-                    {kindLabel}
-                  </span>
-
-                  {/* Assignee with mini Avatar (Admin mode) */}
-                  {mode === "admin" && (
-                    <span className="text-foreground/85 inline-flex items-center gap-1.5 font-medium">
-                      <Avatar className="size-4.5 border border-border/70">
-                        <AvatarFallback className="text-[9px] font-semibold">
-                          {initials(task.assigneeName)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="max-w-[140px] truncate">{task.assigneeName}</span>
+                    <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs font-medium tabular-nums">
+                      {newFilesCount} new file{newFilesCount === 1 ? "" : "s"}
                     </span>
                   )}
+                </p>
 
-                  {/* Role Badge — ALWAYS shown whenever roleName exists */}
-                  {task.roleName && (
-                    <span className="bg-secondary/80 text-secondary-foreground border-border/60 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium">
-                      <BriefcaseIcon className="text-muted-foreground size-3" />
-                      {task.roleName}
+                <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  {paper && task.paperRoute ? (
+                    <PaperRouteLine stops={task.paperRoute} mine={task.paperStage} />
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5">
+                      {task.typeName && (
+                        <span aria-hidden className={cn("size-1.5 rounded-full", TASK_COLOR_SWATCHES[task.typeColor])} />
+                      )}
+                      {kindLabel}
                     </span>
                   )}
-
-                  {/* Due / Overdue / Completed Date */}
+                  {mode === "admin" && <span className="text-foreground max-w-[160px] truncate">{task.assigneeName}</span>}
+                  {task.roleName && <span>{task.roleName}</span>}
                   {isDone && task.completedLabel ? (
-                    <span className="text-success inline-flex items-center gap-1 font-medium">
-                      <CheckIcon className="size-3.5" />
-                      Done {task.completedLabel}
-                    </span>
+                    <span>Done {task.completedLabel}</span>
                   ) : task.dueLabel ? (
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1",
-                        task.overdue && isOpen
-                          ? "bg-destructive/12 text-destructive rounded-md px-1.5 py-0.5 font-semibold"
-                          : task.dueSoon && isOpen
-                            ? "bg-amber-500/15 text-amber-700 dark:text-warning rounded-md px-1.5 py-0.5 font-semibold"
-                            : "text-muted-foreground",
+                        "tabular-nums",
+                        task.overdue && isOpen && "text-destructive",
+                        task.dueSoon && isOpen && !task.overdue && "text-amber-700 dark:text-warning",
                       )}
                     >
-                      {task.overdue && isOpen ? (
-                        <TriangleAlertIcon className="size-3.5" />
-                      ) : (
-                        <CalendarClockIcon className="size-3.5" />
-                      )}
                       {task.dueLabel}
                     </span>
                   ) : null}
-
-                  {/* Exam */}
-                  {task.examLabel && (
-                    <span className="text-muted-foreground inline-flex items-center gap-1">
-                      <GraduationCapIcon className="size-3.5 shrink-0" />
-                      <span className="max-w-[170px] truncate">{task.examLabel}</span>
-                    </span>
-                  )}
-
-                  {/* Centre */}
-                  {task.centreName && (
-                    <span className="text-muted-foreground hidden items-center gap-1 md:inline-flex">
-                      <MapPinIcon className="size-3.5 shrink-0" />
-                      {task.centreName}
-                    </span>
-                  )}
-
-                  {/* Quantity */}
-                  {task.quantity && (
-                    <span className="text-muted-foreground hidden items-center gap-0.5 tabular-nums md:inline-flex">
-                      <HashIcon className="size-3" />
-                      {task.quantity}
-                    </span>
-                  )}
-
-                  {/* Files count (subtle when none new) */}
+                  {task.examLabel && <span className="max-w-[180px] truncate">{task.examLabel}</span>}
+                  {task.centreName && <span className="hidden md:inline">{task.centreName}</span>}
+                  {task.quantity && <span className="hidden tabular-nums md:inline">Qty {task.quantity}</span>}
                   {!paper && task.files.length > 0 && newFilesCount === 0 && (
-                    <span className="text-muted-foreground hidden items-center gap-1 sm:inline-flex">
-                      <PaperclipIcon className="size-3" />
-                      {task.files.length}
+                    <span className="hidden tabular-nums sm:inline">
+                      {task.files.length} file{task.files.length === 1 ? "" : "s"}
                     </span>
                   )}
-
-                  {/* Work logged */}
-                  {task.workCount > 0 && (
-                    <span className="text-muted-foreground hidden items-center gap-1 lg:inline-flex">
-                      · {task.workCount} logged
-                    </span>
-                  )}
+                  {task.workCount > 0 && <span className="hidden tabular-nums lg:inline">{task.workCount} logged</span>}
                 </div>
               </div>
             </button>
 
-            {/* Right cluster: Status Pill + Inline Circular Quick Actions + Expand Chevron */}
-            <div className="flex shrink-0 items-center justify-between gap-2 pl-13 sm:justify-end sm:pl-0">
-              {/* High-contrast Status Pill */}
+            <div className="flex shrink-0 items-center justify-between gap-3 pl-13 sm:justify-end sm:pl-0">
               <span
                 className={cn(
-                  "inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold whitespace-nowrap",
-                  statusPill.className,
+                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap",
+                  status.text,
                 )}
               >
-                <StatusIcon className="size-3" />
-                {statusPill.label}
+                <span aria-hidden className={cn("size-1.5 rounded-full", status.dot)} />
+                {status.label}
               </span>
 
               {/* Action Buttons Row */}
@@ -439,7 +299,7 @@ export function TaskRow({
                             asChild
                             size="icon-sm"
                             variant="ghost"
-                            className="text-chart-2 hover:bg-chart-2/12 hover:text-chart-2 rounded-full"
+                            className="text-muted-foreground hover:text-foreground"
                             aria-label={`Open paper for ${heading}`}
                           >
                             <Link href={`/papers/${task.paperId}`}>
@@ -462,7 +322,7 @@ export function TaskRow({
                                 disabled={pending}
                                 onClick={() => setStatus("done")}
                                 aria-label={`Mark ${heading} done`}
-                                className="text-muted-foreground hover:bg-success/15 hover:text-success rounded-full"
+                                className="text-muted-foreground hover:text-foreground"
                               >
                                 {pending ? <Loader2Icon className="size-4 animate-spin" /> : <CheckCircle2Icon className="size-4" />}
                               </Button>
@@ -483,7 +343,7 @@ export function TaskRow({
                                   disabled={pending}
                                   onClick={() => setSendBack(true)}
                                   aria-label={`Send ${heading} back to fix`}
-                                  className="text-muted-foreground hover:bg-amber-500/15 hover:text-amber-700 dark:hover:text-warning rounded-full"
+                                  className="text-muted-foreground hover:text-foreground"
                                 >
                                   <Undo2Icon className="size-4" />
                                 </Button>
@@ -499,7 +359,7 @@ export function TaskRow({
                                   disabled={pending}
                                   onClick={() => setStatus("open")}
                                   aria-label={`Reopen ${heading}`}
-                                  className="text-muted-foreground hover:bg-primary/12 hover:text-primary rounded-full"
+                                  className="text-muted-foreground hover:text-foreground"
                                 >
                                   <RotateCcwIcon className="size-4" />
                                 </Button>
@@ -520,7 +380,7 @@ export function TaskRow({
                                 disabled={pending}
                                 onClick={() => setStatus("open")}
                                 aria-label={`Restore ${heading} to open`}
-                                className="text-primary hover:bg-primary/12 rounded-full"
+                                className="text-muted-foreground hover:text-foreground"
                               >
                                 {pending ? <Loader2Icon className="size-4 animate-spin" /> : <RotateCcwIcon className="size-4" />}
                               </Button>
@@ -539,12 +399,7 @@ export function TaskRow({
                             asChild
                             size="icon-sm"
                             variant="ghost"
-                            className={cn(
-                              "rounded-full",
-                              task.overdue
-                                ? "bg-[#0f7a6e]/15 text-[#0f7a6e] hover:bg-[#0f7a6e]/25 dark:text-emerald-300"
-                                : "text-muted-foreground hover:bg-emerald-500/12 hover:text-emerald-600 dark:hover:text-emerald-300",
-                            )}
+                            className={task.overdue ? "text-foreground" : "text-muted-foreground hover:text-foreground"}
                             aria-label={`${task.overdue ? "Remind" : "WhatsApp"} ${firstName}`}
                           >
                             <a href={waHref} target="_blank" rel="noreferrer">
@@ -585,7 +440,7 @@ export function TaskRow({
                             disabled={pending}
                             onClick={() => onEdit?.(task)}
                             aria-label={`Edit ${heading}`}
-                            className="text-muted-foreground hover:text-foreground rounded-full"
+                            className="text-muted-foreground hover:text-foreground"
                           >
                             <PencilIcon className="size-4" />
                           </Button>
@@ -604,7 +459,7 @@ export function TaskRow({
                             variant="ghost"
                             disabled={pending}
                             aria-label={`More actions for ${heading}`}
-                            className="text-muted-foreground hover:text-foreground rounded-full"
+                            className="text-muted-foreground hover:text-foreground"
                           >
                             <MoreHorizontalIcon className="size-4" />
                           </Button>
@@ -648,7 +503,7 @@ export function TaskRow({
                     {paper && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button asChild size="icon-sm" variant="ghost" className="rounded-full" aria-label={`Open paper for ${heading}`}>
+                          <Button asChild size="icon-sm" variant="ghost" aria-label={`Open paper for ${heading}`}>
                             <Link href={`/papers/${task.paperId}`}>
                               <ExternalLinkIcon className="size-4" />
                             </Link>
@@ -670,9 +525,9 @@ export function TaskRow({
                       <TaskFilesButton task={task} mode="member" variant="icon" />
                     )}
                     {paper && (isOpen || isDone) && (
-                      <Button asChild size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs">
+                      <Button asChild size="sm" variant={isOpen ? "default" : "outline"} className="h-8 rounded-full px-3 text-xs">
                         <Link href={`/papers/${task.paperId}`}>
-                          <FileStackIcon className="size-3.5" /> Paper
+                          <FileStackIcon className="size-3.5" /> {isOpen ? "Open paper" : "Paper"}
                         </Link>
                       </Button>
                     )}
@@ -683,7 +538,7 @@ export function TaskRow({
                             asChild
                             size="icon-sm"
                             variant="ghost"
-                            className="text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-full"
+                            className="text-muted-foreground hover:text-foreground"
                             aria-label={`Log work for ${heading}`}
                           >
                             <Link href={`/work/new?task=${task.id}`}>
@@ -700,10 +555,9 @@ export function TaskRow({
                           <Button
                             type="button"
                             size="sm"
-                            variant="success"
-                            disabled={pending}
+                            disabled={pending || stamped}
                             onClick={() => setStatus("done")}
-                            className="h-7 rounded-full px-2.5 text-xs"
+                            className="h-8 rounded-full bg-emerald-600 px-3 text-xs text-white shadow-sm hover:bg-emerald-700 active:scale-95 dark:bg-emerald-500 dark:text-emerald-950 dark:hover:bg-emerald-400"
                           >
                             {pending ? <Loader2Icon className="size-3.5 animate-spin" /> : <CheckIcon className="size-3.5" />}
                             Done
@@ -722,7 +576,7 @@ export function TaskRow({
                             disabled={pending}
                             onClick={() => setStatus("open")}
                             aria-label={`Undo completion for ${heading}`}
-                            className="text-muted-foreground hover:text-foreground rounded-full"
+                            className="text-muted-foreground hover:text-foreground"
                           >
                             <RotateCcwIcon className="size-4" />
                           </Button>
@@ -740,7 +594,7 @@ export function TaskRow({
                     size="icon-sm"
                     variant="ghost"
                     aria-label={expanded ? `Collapse details for ${heading}` : `Expand details for ${heading}`}
-                    className="text-muted-foreground hover:text-foreground rounded-full"
+                    className="text-muted-foreground hover:text-foreground"
                   >
                     <ChevronDownIcon
                       className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")}
@@ -752,14 +606,14 @@ export function TaskRow({
           </div>
 
           {/* Expandable Inline Drawer (Image 2 pattern) */}
-          <CollapsibleContent className="border-t bg-muted/20 dark:bg-muted/10">
-            <div className="space-y-4 px-4 py-4 sm:px-5">
+          <CollapsibleContent className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden border-t">
+            <div className="bg-muted/25 space-y-5 px-4 py-4 sm:pl-[68px]">
               {/* Fix Note Banner */}
               {sentBack && (
-                <div className="border-destructive/40 bg-destructive/8 flex gap-2.5 rounded-lg border p-3 text-sm">
+                <div className="bg-muted/50 flex gap-3 rounded-lg p-3 text-sm">
                   <MessageSquareWarningIcon className="text-destructive mt-0.5 size-4 shrink-0" />
                   <div className="min-w-0 space-y-0.5">
-                    <p className="font-semibold">
+                    <p className="font-medium">
                       {mode === "member" ? "Please fix this and send it again" : "Sent back — waiting for fix"}
                     </p>
                     <p className="text-muted-foreground break-words whitespace-pre-line">{task.fixNote}</p>
@@ -774,7 +628,7 @@ export function TaskRow({
 
               {/* Waiting paper stage hint */}
               {isWaiting && (
-                <div className="bg-muted/60 text-muted-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-xs">
+                <div className="text-muted-foreground flex items-center gap-2 text-xs">
                   <HourglassIcon className="size-3.5 shrink-0" />
                   <span>Starts automatically once the previous stage of this paper is completed.</span>
                 </div>
@@ -789,13 +643,13 @@ export function TaskRow({
                   value={task.dueDate ? `${formatDate(task.dueDate)}${task.dueLabel ? ` (${task.dueLabel})` : ""}` : "No due date"}
                   tone={task.overdue && isOpen ? "destructive" : task.dueSoon && isOpen ? "warning" : undefined}
                 />
-                {task.examLabel && <MetaCell label="Exam / Batch" value={task.examLabel} />}
+                {task.examLabel && <MetaCell label="Exam" value={task.examLabel} />}
                 {task.centreName && <MetaCell label="Centre" value={task.centreName} />}
                 {task.quantity && <MetaCell label="Quantity" value={String(task.quantity)} />}
                 {task.workCount > 0 && <MetaCell label="Work logged" value={`${task.workCount} submission${task.workCount === 1 ? "" : "s"}`} />}
                 {task.createdByName && <MetaCell label="Assigned by" value={task.createdByName} />}
                 {task.createdAtLabel && <MetaCell label="Assigned on" value={task.createdAtLabel} />}
-                {task.completedLabel && <MetaCell label="Completed on" value={task.completedLabel} tone="success" />}
+                {task.completedLabel && <MetaCell label="Completed on" value={task.completedLabel} />}
               </div>
 
               {/* Description & Type Instructions */}
@@ -805,8 +659,8 @@ export function TaskRow({
                   <div className="grid gap-3 md:grid-cols-2">
                     {task.description && (
                       <div className="space-y-1">
-                        <p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
-                          Notes / Description
+                        <p className="text-muted-foreground text-xs">
+                          Notes
                         </p>
                         <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
                           {task.description}
@@ -815,7 +669,7 @@ export function TaskRow({
                     )}
                     {task.typeInstructions && !finished && (
                       <div className="space-y-1">
-                        <p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+                        <p className="text-muted-foreground text-xs">
                           Standard instructions
                         </p>
                         <p className="text-muted-foreground text-sm leading-relaxed break-words whitespace-pre-line">
@@ -832,7 +686,7 @@ export function TaskRow({
                 <>
                   <Separator />
                   <div className="space-y-2">
-                    <p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+                    <p className="text-muted-foreground text-xs">
                       Task details
                     </p>
                     <TaskDetails details={task.details} files={task.files} />
@@ -861,18 +715,14 @@ export function TaskRow({
                               target="_blank"
                               rel="noreferrer"
                               className={cn(
-                                "bg-background hover:bg-accent/60 inline-flex max-w-[230px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors",
-                                isNewFile && "border-amber-500/40 bg-amber-500/5",
+                                "bg-background hover:bg-muted/60 inline-flex max-w-[240px] items-center gap-2 rounded-lg border px-2.5 py-1 text-xs transition-colors",
+                                isNewFile && "border-primary/40",
                               )}
                             >
-                              <FileIcon className="text-primary size-3.5 shrink-0" />
+                              <FileIcon className="text-muted-foreground size-3.5 shrink-0" />
                               <span className="truncate font-medium">{f.fileName}</span>
                               <span className="text-muted-foreground shrink-0 text-[10px]">{formatBytes(f.sizeBytes)}</span>
-                              {isNewFile && (
-                                <Badge variant="warning" className="h-4 px-1 text-[10px]">
-                                  New
-                                </Badge>
-                              )}
+                              {isNewFile && <span className="text-primary shrink-0">New</span>}
                               <DownloadIcon className="text-muted-foreground size-3 shrink-0" />
                             </a>
                           );
@@ -898,11 +748,8 @@ export function TaskRow({
                         <Button
                           asChild
                           size="sm"
-                          variant={task.overdue ? "default" : "outline"}
-                          className={cn(
-                            "h-8 text-xs",
-                            task.overdue && "bg-[#0f7a6e] text-white hover:bg-[#0c675d]",
-                          )}
+                          variant="outline"
+                          className="h-8 text-xs"
                         >
                           <a href={waHref} target="_blank" rel="noreferrer">
                             <MessageCircleIcon className="size-3.5" />
@@ -990,17 +837,16 @@ function MetaCell({
 }: {
   label: string;
   value: string;
-  tone?: "destructive" | "warning" | "success";
+  tone?: "destructive" | "warning";
 }) {
   return (
     <div className="min-w-0 space-y-0.5">
-      <p className="text-muted-foreground text-[10px] font-semibold tracking-wider uppercase">{label}</p>
+      <p className="text-muted-foreground text-xs">{label}</p>
       <p
         className={cn(
-          "truncate text-xs font-medium sm:text-[13px]",
-          tone === "destructive" && "text-destructive font-semibold",
-          tone === "warning" && "text-amber-700 dark:text-warning font-semibold",
-          tone === "success" && "text-success font-semibold",
+          "truncate text-sm",
+          tone === "destructive" && "text-destructive",
+          tone === "warning" && "text-amber-700 dark:text-warning",
         )}
         title={value}
       >

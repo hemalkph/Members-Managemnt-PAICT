@@ -1,7 +1,8 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, TaskStatus } from "@/lib/supabase/database.types";
+import type { Database, PaperStageName, TaskStatus } from "@/lib/supabase/database.types";
+import type { StageStatus } from "@/lib/papers";
 import { formatDate, formatDateTime } from "@/lib/core/format";
 import { todayISO } from "@/lib/core/month";
 import { readDetails, readFields, TASK_COLORS, type TaskColor, type TaskDetail, type TaskTypeView } from "@/lib/tasks/types";
@@ -40,6 +41,9 @@ export type TaskView = {
   paperId: string | null;
   /** Paper stage tasks: the stage's picked due time (null = end of the due day). */
   stageDueAt: string | null;
+  /** Paper stage tasks: this task's stage and every stage of the paper, for "Stage 3 of 10". */
+  paperStage: PaperStageName | null;
+  paperRoute: { stage: PaperStageName; status: StageStatus; position: number }[] | null;
   workCount: number;
   createdByName: string | null;
   createdAtLabel?: string | null;
@@ -61,7 +65,7 @@ export type TaskView = {
 };
 
 const SELECT =
-  "id, title, description, assignee_id, role_id, exam_id, centre_id, quantity, due_date, priority, status, created_at, completed_at, fix_note, sent_back_at, paper_stage_id, created_by, assignee:profiles!tasks_assignee_id_fkey(full_name, email), creator:profiles!tasks_created_by_fkey(full_name, email), roles(name), exam:exams(name, batch:batches(name)), centre:centres(name), stage:paper_stages(paper_id, due_at), submissions(count), task_files(id, kind, file_name, size_bytes, seen_at, created_at), type_id, details, task_types(name, icon, color, description)";
+  "id, title, description, assignee_id, role_id, exam_id, centre_id, quantity, due_date, priority, status, created_at, completed_at, fix_note, sent_back_at, paper_stage_id, created_by, assignee:profiles!tasks_assignee_id_fkey(full_name, email), creator:profiles!tasks_created_by_fkey(full_name, email), roles(name), exam:exams(name, batch:batches(name)), centre:centres(name), stage:paper_stages(paper_id, due_at, stage, paper:papers(paper_stages(stage, status, position))), submissions(count), task_files(id, kind, file_name, size_bytes, seen_at, created_at), type_id, details, task_types(name, icon, color, description)";
 
 const DAY = 86_400_000;
 
@@ -102,7 +106,12 @@ type Row = {
   roles: { name: string } | null;
   exam: { name: string; batch: { name: string } | null } | null;
   centre: { name: string } | null;
-  stage: { paper_id: string; due_at: string | null } | null;
+  stage: {
+    paper_id: string;
+    due_at: string | null;
+    stage: PaperStageName;
+    paper: { paper_stages: { stage: PaperStageName; status: StageStatus; position: number }[] } | null;
+  } | null;
   submissions: { count: number }[];
   task_files: { id: string; kind: "brief" | "work"; file_name: string; size_bytes: number; seen_at: string | null; created_at: string }[];
   type_id: string | null;
@@ -161,6 +170,8 @@ export async function getTasks(
     status: t.status,
     paperId: t.stage?.paper_id ?? null,
     stageDueAt: t.stage?.due_at ?? null,
+    paperStage: t.stage?.stage ?? null,
+    paperRoute: t.stage?.paper?.paper_stages ?? null,
     workCount: t.submissions?.[0]?.count ?? 0,
     createdByName: t.creator ? t.creator.full_name || t.creator.email : ((t.created_by && names?.get(t.created_by)) ?? null),
     createdAtLabel: t.created_at ? formatDate(t.created_at) : null,
