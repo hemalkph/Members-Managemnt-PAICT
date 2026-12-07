@@ -34,6 +34,7 @@ import type { DoenetsHelper } from "@/components/al-results/use-doenets-helper";
 import { markAlMessagedAction, saveAlStudentResultAction } from "@/lib/actions/al-results";
 import { helperNic, helperResultProblem } from "@/lib/al-results/doenets-helper";
 import { renderAlMessage } from "@/lib/al-results/message";
+import { statusAfterGrade } from "@/lib/al-results/panel-rules";
 import { parseDoenetsText, type ParsedDoenetsResult } from "@/lib/al-results/parse-doenets";
 import {
   AL_GRADES,
@@ -247,7 +248,7 @@ export function StudentResultDrawer({
       }
       return [{ name: "Information & Communication Technology", grade: next }, ...prev];
     });
-    if (next && checkStatus === "pending") setCheckStatus("found");
+    setCheckStatus((current) => statusAfterGrade(current, next));
   }
 
   function updateSubject(index: number, patch: Partial<AlSubjectGrade>) {

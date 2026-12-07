@@ -42,6 +42,7 @@ import {
   updateAlCampaignSettingsAction,
 } from "@/lib/actions/al-results";
 import { alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
+import { ARROW_KEY_WIDGETS, canStepStudents } from "@/lib/al-results/panel-rules";
 import {
   DEFAULT_AL_FILTERS,
   filterAlStudents,
@@ -224,12 +225,16 @@ export function AlResultsWorkspace({
   // Keyboard shortcuts: "/" focuses search, ArrowDown/j & ArrowUp/k step students when drawer is open.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      const tag = (document.activeElement?.tagName ?? "").toUpperCase();
+      const active = document.activeElement;
+      const tag = (active?.tagName ?? "").toUpperCase();
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (e.key === "/" && !typing && activeTab === "students") {
         e.preventDefault();
         searchInputRef.current?.focus();
-      } else if (openStudentId && !typing) {
+      } else if (
+        openStudentId &&
+        canStepStudents({ defaultPrevented: e.defaultPrevented, tag, inWidget: Boolean(active?.closest(ARROW_KEY_WIDGETS)) })
+      ) {
         if ((e.key === "ArrowDown" || e.key === "j") && openIndex >= 0 && openIndex + 1 < filteredStudents.length) {
           e.preventDefault();
           setOpenStudentId(filteredStudents[openIndex + 1].id);
@@ -283,8 +288,8 @@ export function AlResultsWorkspace({
         return;
       }
       const id = res.data?.studentId ?? null;
-      if (!id) {
-        toast.info(res.message ?? "No students left in this queue");
+      if (!id || id === openStudentId) {
+        toast.info(id ? "No other students left in this queue" : (res.message ?? "No students left in this queue"));
         return;
       }
       setStudents((prev) =>

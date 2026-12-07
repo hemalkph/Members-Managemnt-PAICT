@@ -46,6 +46,17 @@ describe("A/L Results without two-step login", () => {
     expect(rows[0].n).toBe(1);
   });
 
+  test("a member who turned two-step on still needs the code, even for A/L Results", async () => {
+    const id = await createPerson(db, { pageAccess: { al_results: "edit" } });
+    await asOwner(db);
+    await db.query("insert into auth.mfa_factors (user_id) values ($1)", [id]);
+    expect(await hasPage(aal1(id), "al_results")).toBe(false);
+    await actAs(db, aal1(id));
+    const { rows } = await db.query("select count(*)::int as n from public.al_students where campaign_id = $1", [campaign]);
+    expect(rows[0].n).toBe(0);
+    expect(await hasPage({ kind: "user", id, aal: "aal2" }, "al_results", true)).toBe(true);
+  });
+
   test("other pages still need the code", async () => {
     const editor = aal1(await createPerson(db, { pageAccess: { al_results: "edit", papers: "edit" } }));
     expect(await hasPage(editor, "papers")).toBe(false);
