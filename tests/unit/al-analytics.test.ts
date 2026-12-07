@@ -1,66 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
 import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
-
-function makeStudent(overrides: Partial<AlStudent>): AlStudent {
-  return {
-    id: overrides.id ?? "s1",
-    campaignId: "c1",
-    studentKey: "k1",
-    fullName: "Student One",
-    email: "one@example.com",
-    alternateEmails: [],
-    nic: "200709805432",
-    nicStatus: "valid",
-    alternateNics: [],
-    mobile: "0771234567",
-    mobileNorm: "94771234567",
-    whatsapp: "0771234567",
-    whatsappNorm: "94771234567",
-    dateOfBirth: "2007-04-08",
-    gender: "Male",
-    district: "Colombo",
-    school: "Royal College",
-    institute: "Online",
-    address: "",
-    lmsStudentIndex: "",
-    joinedDate: "2025-01-01",
-    shyBucket: "1st",
-    birthYear: 2007,
-    enrollments: 5,
-    liveSessions: 10,
-    recordingsWatched: 20,
-    studyHours: 40,
-    papersWritten: 5,
-    mergedCount: 1,
-    sourceExamYear: "2026 A/L",
-    assignedTo: "m1",
-    assignedAt: null,
-    checkStatus: "pending",
-    followupNotes: "",
-    lastContactedAt: null,
-    messagedAt: null,
-    consentAt: null,
-    resultSource: null,
-    examIndexNumber: "",
-    doeName: "",
-    stream: "",
-    ictGrade: "",
-    subjects: [],
-    generalEnglishGrade: "",
-    commonGeneralTest: "",
-    zScore: null,
-    districtRank: null,
-    islandRank: null,
-    resultSummary: "",
-    rawResultPaste: "",
-    resultVerified: false,
-    checkedBy: null,
-    checkedAt: null,
-    updatedAt: "2026-12-05T00:00:00Z",
-    ...overrides,
-  };
-}
+import { makeStudent } from "./al-fixtures";
 
 describe("A/L results analytics & CSV export", () => {
   const team: AlTeamMember[] = [

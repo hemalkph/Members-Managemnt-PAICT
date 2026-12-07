@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AwardIcon,
@@ -66,6 +66,14 @@ import {
   updateAlCampaignSettingsAction,
 } from "@/lib/actions/al-results";
 import { alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
+import {
+  DEFAULT_AL_FILTERS,
+  filterAlStudents,
+  hasActiveFilters,
+  sortAlStudents,
+  type AlSortField,
+  type AlStudentFilters,
+} from "@/lib/al-results/filters";
 import { alMessageTemplate, renderAlMessage } from "@/lib/al-results/message";
 import {
   AL_GRADES,
@@ -86,8 +94,6 @@ import {
   type AlTeamMember,
 } from "@/lib/al-results/types";
 import { cn } from "@/lib/utils";
-
-type SortField = "name" | "shy" | "district" | "activity" | "status" | "ict" | "zscore" | "island";
 
 export function AlResultsWorkspace({
   campaigns,
@@ -131,17 +137,11 @@ export function AlResultsWorkspace({
   }
 
   const [activeTab, setActiveTab] = useState("students");
-  const [search, setSearch] = useState("");
-  const [shyFilter, setShyFilter] = useState<AlShyBucket | "all">("all");
-  const [statusFilter, setStatusFilter] = useState<AlCheckStatus | "all" | "recorded">("all");
-  const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
-  const [nicFilter, setNicFilter] = useState<AlNicStatus | "all" | "needs_fix">("all");
-  const [ictFilter, setIctFilter] = useState<string>("all");
-  const [districtFilter, setDistrictFilter] = useState<string>("all");
-  const [instituteFilter, setInstituteFilter] = useState<string>("all");
-  const [mergedOnly, setMergedOnly] = useState(false);
+  const [filters, setFilters] = useState<AlStudentFilters>(DEFAULT_AL_FILTERS);
+  // The table follows a deferred copy, so typing in search never waits for it.
+  const deferredFilters = useDeferredValue(filters);
 
-  const [sortField, setSortField] = useState<SortField>("activity");
+  const [sortField, setSortField] = useState<AlSortField>("activity");
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(100);
@@ -211,99 +211,11 @@ export function AlResultsWorkspace({
     [initialSubmissions],
   );
 
-  // Filtered & sorted rows for the table.
-  const filteredStudents = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = presetStudents.filter((s) => {
-      if (shyFilter !== "all" && s.shyBucket !== shyFilter) return false;
-      if (statusFilter === "recorded" && !isResultRecorded(s)) return false;
-      if (statusFilter !== "all" && statusFilter !== "recorded" && s.checkStatus !== statusFilter) return false;
-      if (assigneeFilter === "mine" && s.assignedTo !== currentUserId) return false;
-      if (assigneeFilter === "unassigned" && s.assignedTo !== null) return false;
-      if (assigneeFilter !== "all" && assigneeFilter !== "mine" && assigneeFilter !== "unassigned" && s.assignedTo !== assigneeFilter) {
-        return false;
-      }
-      if (nicFilter === "needs_fix" && s.nicStatus === "valid") return false;
-      if (nicFilter !== "all" && nicFilter !== "needs_fix" && s.nicStatus !== nicFilter) return false;
-      if (ictFilter !== "all" && s.ictGrade !== ictFilter) return false;
-      if (districtFilter !== "all" && s.district !== districtFilter) return false;
-      if (instituteFilter !== "all" && s.institute !== instituteFilter) return false;
-      if (mergedOnly && s.mergedCount <= 1) return false;
-
-      if (q) {
-        const hay = [
-          s.fullName,
-          s.doeName,
-          s.nic,
-          s.examIndexNumber,
-          s.mobile,
-          s.whatsapp,
-          s.email,
-          s.school,
-          s.district,
-          s.institute,
-          s.stream,
-          s.lmsStudentIndex,
-          ...s.alternateEmails,
-          ...s.alternateNics,
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    const gradeScore = (g: string) => ({ A: 6, B: 5, C: 4, S: 3, F: 2, AB: 1 }[g] ?? 0);
-    return [...list].sort((a, b) => {
-      let cmp = 0;
-      switch (sortField) {
-        case "name":
-          cmp = a.fullName.localeCompare(b.fullName);
-          break;
-        case "shy":
-          cmp = SHY_META[a.shyBucket].order - SHY_META[b.shyBucket].order;
-          break;
-        case "district":
-          cmp = a.district.localeCompare(b.district);
-          break;
-        case "activity": {
-          const sa = a.enrollments * 1e6 + a.liveSessions * 1e4 + a.recordingsWatched * 10 + a.studyHours;
-          const sb = b.enrollments * 1e6 + b.liveSessions * 1e4 + b.recordingsWatched * 10 + b.studyHours;
-          cmp = sa - sb;
-          break;
-        }
-        case "status":
-          cmp = a.checkStatus.localeCompare(b.checkStatus);
-          break;
-        case "ict":
-          cmp = gradeScore(a.ictGrade) - gradeScore(b.ictGrade);
-          break;
-        case "zscore":
-          cmp = (a.zScore ?? -99) - (b.zScore ?? -99);
-          break;
-        case "island":
-          cmp = (a.islandRank ?? 9999999) - (b.islandRank ?? 9999999);
-          break;
-      }
-      if (cmp !== 0) return cmp * sortDir;
-      return a.fullName.localeCompare(b.fullName);
-    });
-  }, [
-    presetStudents,
-    search,
-    shyFilter,
-    statusFilter,
-    assigneeFilter,
-    nicFilter,
-    ictFilter,
-    districtFilter,
-    instituteFilter,
-    mergedOnly,
-    sortField,
-    sortDir,
-    currentUserId,
-  ]);
+  // Filtered & sorted rows for the table (and for stepping through students in the drawer).
+  const filteredStudents = useMemo(
+    () => sortAlStudents(filterAlStudents(presetStudents, deferredFilters, currentUserId), sortField, sortDir),
+    [presetStudents, deferredFilters, currentUserId, sortField, sortDir],
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
@@ -345,7 +257,7 @@ export function AlResultsWorkspace({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeTab, openStudentId, openIndex, filteredStudents]);
 
-  function toggleSort(field: SortField) {
+  function toggleSort(field: AlSortField) {
     if (sortField === field) {
       setSortDir((d) => (d === 1 ? -1 : 1));
     } else {
@@ -355,29 +267,17 @@ export function AlResultsWorkspace({
     setPage(0);
   }
 
-  function resetFilters() {
-    setSearch("");
-    setShyFilter("all");
-    setStatusFilter("all");
-    setAssigneeFilter("all");
-    setNicFilter("all");
-    setIctFilter("all");
-    setDistrictFilter("all");
-    setInstituteFilter("all");
-    setMergedOnly(false);
+  function setFilter<K extends keyof AlStudentFilters>(key: K, value: AlStudentFilters[K]) {
+    setFilters((prev) => ({ ...prev, [key]: value }));
     setPage(0);
   }
 
-  const hasActiveFilters =
-    Boolean(search.trim()) ||
-    shyFilter !== "all" ||
-    statusFilter !== "all" ||
-    assigneeFilter !== "all" ||
-    nicFilter !== "all" ||
-    ictFilter !== "all" ||
-    districtFilter !== "all" ||
-    instituteFilter !== "all" ||
-    mergedOnly;
+  function resetFilters() {
+    setFilters(DEFAULT_AL_FILTERS);
+    setPage(0);
+  }
+
+  const anyFilterOn = hasActiveFilters(filters);
 
   function handleClaimNext() {
     if (!campaignState || !canEdit) return;
@@ -599,12 +499,12 @@ export function AlResultsWorkspace({
               type="button"
               onClick={() => {
                 setActiveTab("students");
-                setStatusFilter(statusFilter === "recorded" ? "all" : "recorded");
+                setFilter("status", filters.status === "recorded" ? "all" : "recorded");
                 setPage(0);
               }}
               className={cn(
                 "bg-card hover:border-primary/40 rounded-xl border p-3.5 text-left transition",
-                statusFilter === "recorded" ? "border-primary ring-primary/20 ring-2" : "border-border",
+                filters.status === "recorded" ? "border-primary ring-primary/20 ring-2" : "border-border",
               )}
             >
               <p className="text-muted-foreground text-xs font-medium">Results collected</p>
@@ -621,12 +521,12 @@ export function AlResultsWorkspace({
               type="button"
               onClick={() => {
                 setActiveTab("students");
-                setIctFilter(ictFilter === "A" ? "all" : "A");
+                setFilter("ict", filters.ict === "A" ? "all" : "A");
                 setPage(0);
               }}
               className={cn(
                 "bg-card hover:border-primary/40 rounded-xl border p-3.5 text-left transition",
-                ictFilter === "A" ? "border-primary ring-primary/20 ring-2" : "border-border",
+                filters.ict === "A" ? "border-primary ring-primary/20 ring-2" : "border-border",
               )}
             >
               <p className="text-muted-foreground text-xs font-medium">ICT &ldquo;A&rdquo; Grades</p>
@@ -642,12 +542,12 @@ export function AlResultsWorkspace({
               type="button"
               onClick={() => {
                 setActiveTab("students");
-                setAssigneeFilter(assigneeFilter === "mine" ? "all" : "mine");
+                setFilter("assignee", filters.assignee === "mine" ? "all" : "mine");
                 setPage(0);
               }}
               className={cn(
                 "bg-card hover:border-primary/40 rounded-xl border p-3.5 text-left transition",
-                assigneeFilter === "mine" ? "border-primary ring-primary/20 ring-2" : "border-border",
+                filters.assignee === "mine" ? "border-primary ring-primary/20 ring-2" : "border-border",
               )}
             >
               <p className="text-muted-foreground text-xs font-medium">My pending queue</p>
@@ -774,9 +674,9 @@ export function AlResultsWorkspace({
                           <SearchIcon className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-4" />
                           <Input
                             ref={searchInputRef}
-                            value={search}
+                            value={filters.search}
                             onChange={(e) => {
-                              setSearch(e.target.value);
+                              setFilter("search", e.target.value);
                               setPage(0);
                             }}
                             placeholder="Search name, NIC, index, phone, school, district, email… ( / )"
@@ -785,9 +685,9 @@ export function AlResultsWorkspace({
                         </div>
 
                         <Select
-                          value={shyFilter}
+                          value={filters.shy}
                           onValueChange={(v) => {
-                            setShyFilter(v as AlShyBucket | "all");
+                            setFilter("shy", v as AlShyBucket | "all");
                             setPage(0);
                           }}
                         >
@@ -805,9 +705,9 @@ export function AlResultsWorkspace({
                         </Select>
 
                         <Select
-                          value={statusFilter}
+                          value={filters.status}
                           onValueChange={(v) => {
-                            setStatusFilter(v as AlCheckStatus | "all" | "recorded");
+                            setFilter("status", v as AlCheckStatus | "all" | "recorded");
                             setPage(0);
                           }}
                         >
@@ -826,9 +726,9 @@ export function AlResultsWorkspace({
                         </Select>
 
                         <Select
-                          value={assigneeFilter}
+                          value={filters.assignee}
                           onValueChange={(v) => {
-                            setAssigneeFilter(v);
+                            setFilter("assignee", v);
                             setPage(0);
                           }}
                         >
@@ -848,9 +748,9 @@ export function AlResultsWorkspace({
                         </Select>
 
                         <Select
-                          value={nicFilter}
+                          value={filters.nic}
                           onValueChange={(v) => {
-                            setNicFilter(v as AlNicStatus | "all" | "needs_fix");
+                            setFilter("nic", v as AlNicStatus | "all" | "needs_fix");
                             setPage(0);
                           }}
                         >
@@ -868,9 +768,9 @@ export function AlResultsWorkspace({
                         </Select>
 
                         <Select
-                          value={ictFilter}
+                          value={filters.ict}
                           onValueChange={(v) => {
-                            setIctFilter(v);
+                            setFilter("ict", v);
                             setPage(0);
                           }}
                         >
@@ -888,9 +788,9 @@ export function AlResultsWorkspace({
                         </Select>
 
                         <Select
-                          value={districtFilter}
+                          value={filters.district}
                           onValueChange={(v) => {
-                            setDistrictFilter(v);
+                            setFilter("district", v);
                             setPage(0);
                           }}
                         >
@@ -909,9 +809,9 @@ export function AlResultsWorkspace({
 
                         {distinctInstitutes.length > 1 && (
                           <Select
-                            value={instituteFilter}
+                            value={filters.institute}
                             onValueChange={(v) => {
-                              setInstituteFilter(v);
+                              setFilter("institute", v);
                               setPage(0);
                             }}
                           >
@@ -931,16 +831,16 @@ export function AlResultsWorkspace({
 
                         <label className="border-border inline-flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-xs">
                           <Checkbox
-                            checked={mergedOnly}
+                            checked={filters.mergedOnly}
                             onCheckedChange={(v) => {
-                              setMergedOnly(Boolean(v));
+                              setFilter("mergedOnly", Boolean(v));
                               setPage(0);
                             }}
                           />
                           <span>Merged duplicates</span>
                         </label>
 
-                        {hasActiveFilters && (
+                        {anyFilterOn && (
                           <Button type="button" size="sm" variant="ghost" onClick={resetFilters}>
                             <RotateCcwIcon className="mr-1 size-3.5" />
                             Reset
@@ -1327,7 +1227,7 @@ export function AlResultsWorkspace({
                 canEdit={canEdit}
                 onOpenDistribute={() => setDistributeOpen(true)}
                 onFilterByMember={(memberId) => {
-                  setAssigneeFilter(memberId);
+                  setFilter("assignee", memberId);
                   setActiveTab("students");
                   setPage(0);
                 }}
