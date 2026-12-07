@@ -1,66 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
 import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
-
-function makeStudent(overrides: Partial<AlStudent>): AlStudent {
-  return {
-    id: overrides.id ?? "s1",
-    campaignId: "c1",
-    studentKey: "k1",
-    fullName: "Student One",
-    email: "one@example.com",
-    alternateEmails: [],
-    nic: "200709805432",
-    nicStatus: "valid",
-    alternateNics: [],
-    mobile: "0771234567",
-    mobileNorm: "94771234567",
-    whatsapp: "0771234567",
-    whatsappNorm: "94771234567",
-    dateOfBirth: "2007-04-08",
-    gender: "Male",
-    district: "Colombo",
-    school: "Royal College",
-    institute: "Online",
-    address: "",
-    lmsStudentIndex: "",
-    joinedDate: "2025-01-01",
-    shyBucket: "1st",
-    birthYear: 2007,
-    enrollments: 5,
-    liveSessions: 10,
-    recordingsWatched: 20,
-    studyHours: 40,
-    papersWritten: 5,
-    mergedCount: 1,
-    sourceExamYear: "2026 A/L",
-    assignedTo: "m1",
-    assignedAt: null,
-    checkStatus: "pending",
-    followupNotes: "",
-    lastContactedAt: null,
-    messagedAt: null,
-    consentAt: null,
-    resultSource: null,
-    examIndexNumber: "",
-    doeName: "",
-    stream: "",
-    ictGrade: "",
-    subjects: [],
-    generalEnglishGrade: "",
-    commonGeneralTest: "",
-    zScore: null,
-    districtRank: null,
-    islandRank: null,
-    resultSummary: "",
-    rawResultPaste: "",
-    resultVerified: false,
-    checkedBy: null,
-    checkedAt: null,
-    updatedAt: "2026-12-05T00:00:00Z",
-    ...overrides,
-  };
-}
+import { makeStudent } from "./al-fixtures";
 
 describe("A/L results analytics & CSV export", () => {
   const team: AlTeamMember[] = [
@@ -130,6 +71,32 @@ describe("A/L results analytics & CSV export", () => {
     expect(nimal.assigned).toBe(2);
     expect(nimal.found).toBe(2);
     expect(nimal.checkedByCount).toBe(1);
+  });
+
+  test("counts results collected per day, in the last 7 days, and students in each status", () => {
+    const now = new Date("2026-12-07T10:00:00+05:30");
+    const students: AlStudent[] = [
+      makeStudent({ id: "a", checkStatus: "found", ictGrade: "A", checkedAt: "2026-10-01T09:00:00+05:30" }),
+      makeStudent({ id: "b", checkStatus: "found", ictGrade: "B", checkedAt: "2026-12-05T09:00:00+05:30" }),
+      makeStudent({ id: "c", checkStatus: "found", ictGrade: "C", checkedAt: "2026-12-07T08:00:00+05:30" }),
+      makeStudent({ id: "d", checkStatus: "found", ictGrade: "S", checkedAt: null, updatedAt: "2026-12-07T01:00:00+05:30" }),
+      makeStudent({ id: "e", checkStatus: "pending" }),
+      makeStudent({ id: "f", checkStatus: "no_answer" }),
+    ];
+    const summary = computeAlAnalytics(students, team, now);
+
+    expect(summary.collectionByDay).toHaveLength(30);
+    expect(summary.collectionByDay.at(-1)).toEqual({ date: "2026-12-07", count: 2, total: 4 });
+    expect(summary.collectionByDay.at(-3)).toEqual({ date: "2026-12-05", count: 1, total: 2 });
+    // Results from before the 30-day window start the running total.
+    expect(summary.collectionByDay[0]).toEqual({ date: "2026-11-08", count: 0, total: 1 });
+    expect(summary.collectedLast7Days).toBe(3);
+
+    expect(summary.statusCounts.find((x) => x.status === "found")?.count).toBe(4);
+    expect(summary.statusCounts.find((x) => x.status === "pending")?.count).toBe(1);
+    expect(summary.statusCounts.find((x) => x.status === "no_answer")?.count).toBe(1);
+    expect(summary.statusCounts.reduce((n, x) => n + x.count, 0)).toBe(6);
+    expect(summary.statusCounts[0].status).toBe("found");
   });
 
   test("negative Z-scores stay numbers in the CSV", () => {

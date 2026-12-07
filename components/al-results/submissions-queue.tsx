@@ -1,19 +1,10 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import {
-  CheckCircle2Icon,
-  InboxIcon,
-  Link2Icon,
-  Loader2Icon,
-  MessageSquareQuoteIcon,
-  SearchIcon,
-  UserPlusIcon,
-  XCircleIcon,
-} from "lucide-react";
+import { CheckIcon, InboxIcon, Link2Icon, Loader2Icon, SearchIcon, UserPlusIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
+import { GradeTile } from "@/components/al-results/grade-tile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,6 +13,13 @@ import { formatDateTime } from "@/lib/core/format";
 import { formatPhoneDisplay } from "@/lib/fees/phone";
 import { areStudentNamesCompatible } from "@/lib/al-results/parse-students";
 import type { AlResultSubmission, AlStudent, AlSubmissionStatus } from "@/lib/al-results/types";
+import { cn } from "@/lib/utils";
+
+const SUBMISSION_STATUS_LABEL: Record<AlSubmissionStatus, string> = {
+  pending: "Waiting to check",
+  approved: "Verified",
+  rejected: "Rejected",
+};
 
 export function SubmissionsQueue({
   submissions,
@@ -77,7 +75,7 @@ export function SubmissionsQueue({
   function handleApprove(sub: AlResultSubmission, createNew: boolean) {
     const targetId = createNew ? null : (selectedTarget[sub.id] ?? sub.matchedStudentId);
     if (!createNew && !targetId) {
-      toast.error("Link to an existing student first, or click 'Add as new student'.");
+      toast.error("Link this to a student first, or add them as a new student");
       return;
     }
     setBusyId(sub.id);
@@ -93,7 +91,7 @@ export function SubmissionsQueue({
           toast.error(res.error);
           return;
         }
-        toast.success(res.message ?? "Verified & saved");
+        toast.success(res.message ?? "Verified and saved");
         onReviewed();
       } finally {
         setBusyId(null);
@@ -123,23 +121,26 @@ export function SubmissionsQueue({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Submission status">
         {(
           [
-            ["pending", `Pending review (${counts.pending})`],
-            ["approved", `Verified (${counts.approved})`],
-            ["rejected", `Rejected (${counts.rejected})`],
-            ["all", `All (${counts.all})`],
+            ["pending", "Waiting to check", counts.pending],
+            ["approved", "Verified", counts.approved],
+            ["rejected", "Rejected", counts.rejected],
+            ["all", "All", counts.all],
           ] as const
-        ).map(([key, label]) => (
+        ).map(([key, label, count]) => (
           <Button
             key={key}
             type="button"
             size="sm"
-            variant={statusFilter === key ? "default" : "outline"}
+            role="tab"
+            aria-selected={statusFilter === key}
+            variant={statusFilter === key ? "secondary" : "ghost"}
             onClick={() => setStatusFilter(key)}
           >
             {label}
+            <span className="text-muted-foreground font-mono text-xs tabular-nums">{count}</span>
           </Button>
         ))}
       </div>
@@ -147,159 +148,141 @@ export function SubmissionsQueue({
       {visible.length === 0 ? (
         <EmptyState
           icon={InboxIcon}
-          title={statusFilter === "pending" ? "No pending student submissions" : "No submissions in this view"}
-          description="Share the public student submission link via WhatsApp so students can submit their A/L results directly for verification."
+          title={statusFilter === "pending" ? "Nothing waiting to check" : "No submissions here"}
+          description="Share the student form link on WhatsApp. Results students send land here for the team to check."
         />
       ) : (
         <div className="grid gap-4">
           {visible.map((sub) => {
             const targetId = selectedTarget[sub.id] ?? sub.matchedStudentId;
-            const matched = targetId ? studentById.get(targetId) ?? null : null;
+            const matched = targetId ? (studentById.get(targetId) ?? null) : null;
             const q = linkSearch[sub.id] ?? "";
             const candidates = findCandidates(q);
             const isBusy = pending && busyId === sub.id;
+            const ranks = [
+              sub.districtRank !== null ? `DR ${sub.districtRank.toLocaleString()}` : "",
+              sub.islandRank !== null ? `IR ${sub.islandRank.toLocaleString()}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
 
             return (
-              <Card key={sub.id}>
-                <CardHeader className="pb-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <CardTitle className="text-base">{sub.studentName}</CardTitle>
-                        <Badge
-                          variant={
-                            sub.status === "approved"
-                              ? "success"
-                              : sub.status === "rejected"
-                                ? "destructive"
-                                : "warning"
-                          }
-                        >
-                          {sub.status === "pending"
-                            ? "Pending review"
-                            : sub.status === "approved"
-                              ? "Verified"
-                              : "Rejected"}
-                        </Badge>
-                        {sub.ictGrade && <Badge variant="success">ICT: {sub.ictGrade}</Badge>}
-                        {sub.resultSummary && <Badge variant="secondary">{sub.resultSummary}</Badge>}
-                      </div>
-                      <CardDescription className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
-                        <span>Index: <strong className="font-mono text-foreground">{sub.examIndexNumber || "—"}</strong></span>
-                        <span>NIC: <strong className="font-mono text-foreground">{sub.nic || "—"}</strong></span>
-                        <span>Phone: <strong className="font-mono text-foreground">{sub.phoneNorm ? formatPhoneDisplay(sub.phoneNorm) : sub.phone || "—"}</strong></span>
-                        {sub.district && <span>· {sub.district}</span>}
-                        {sub.school && <span>· {sub.school}</span>}
-                        <span>· {formatDateTime(sub.createdAt)}</span>
-                      </CardDescription>
-                    </div>
+              <Card key={sub.id} className="gap-4 py-5">
+                <CardHeader className="gap-1 px-5">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <CardTitle className="text-base font-medium">{sub.studentName}</CardTitle>
+                    <span className="text-muted-foreground inline-flex items-center gap-2 text-xs">
+                      <span
+                        className={cn(
+                          "size-2 rounded-full",
+                          sub.status === "approved" ? "bg-success" : sub.status === "rejected" ? "bg-destructive" : "bg-warning",
+                        )}
+                      />
+                      {SUBMISSION_STATUS_LABEL[sub.status]}
+                    </span>
+                    <span className="text-muted-foreground ml-auto text-xs tabular-nums">{formatDateTime(sub.createdAt)}</span>
                   </div>
+                  <CardDescription className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                    <span className="font-mono">Index {sub.examIndexNumber || "–"}</span>
+                    <span className="font-mono">NIC {sub.nic || "–"}</span>
+                    <span className="font-mono">{sub.phoneNorm ? formatPhoneDisplay(sub.phoneNorm) : sub.phone || "No phone"}</span>
+                    {sub.district && <span>{sub.district}</span>}
+                    {sub.school && <span>{sub.school}</span>}
+                  </CardDescription>
                 </CardHeader>
 
-                <CardContent className="space-y-4">
-                  {/* Structured Result Preview */}
-                  <div className="grid gap-2 sm:grid-cols-4">
-                    <div className="bg-muted/40 rounded-lg p-2.5">
-                      <p className="text-muted-foreground text-[11px]">Stream</p>
-                      <p className="text-sm font-medium">{sub.stream || "—"}</p>
+                <CardContent className="space-y-4 px-5">
+                  <div className="bg-muted/40 rounded-xl border p-4">
+                    <div className="text-muted-foreground flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+                      <span>{sub.stream || "Stream not given"}</span>
+                      <span className="font-mono tabular-nums">
+                        {[sub.zScore !== null ? `Z ${sub.zScore.toFixed(4)}` : "", ranks].filter(Boolean).join(" · ") ||
+                          "No Z-score or ranks"}
+                      </span>
                     </div>
-                    <div className="bg-muted/40 rounded-lg p-2.5">
-                      <p className="text-muted-foreground text-[11px]">Z-Score</p>
-                      <p className="font-mono text-sm font-semibold tabular-nums">
-                        {sub.zScore !== null ? sub.zScore.toFixed(4) : "—"}
-                      </p>
-                    </div>
-                    <div className="bg-muted/40 rounded-lg p-2.5">
-                      <p className="text-muted-foreground text-[11px]">District Rank</p>
-                      <p className="font-mono text-sm font-semibold tabular-nums">
-                        {sub.districtRank !== null ? `#${sub.districtRank.toLocaleString()}` : "—"}
-                      </p>
-                    </div>
-                    <div className="bg-muted/40 rounded-lg p-2.5">
-                      <p className="text-muted-foreground text-[11px]">Island Rank</p>
-                      <p className="font-mono text-sm font-semibold tabular-nums">
-                        {sub.islandRank !== null ? `#${sub.islandRank.toLocaleString()}` : "—"}
-                      </p>
-                    </div>
+                    {(sub.subjects.length > 0 || sub.ictGrade) && (
+                      <ul className="mt-3 space-y-2">
+                        {sub.subjects.length === 0 && sub.ictGrade && (
+                          <li className="flex items-center justify-between gap-3 text-sm">
+                            <span>Information & Communication Technology</span>
+                            <GradeTile grade={sub.ictGrade} label={`ICT ${sub.ictGrade}`} />
+                          </li>
+                        )}
+                        {sub.subjects.map((subj, idx) => (
+                          <li key={idx} className="flex items-center justify-between gap-3 text-sm">
+                            <span className="truncate">{subj.name}</span>
+                            <GradeTile grade={subj.grade} label={`${subj.name} ${subj.grade}`} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {(sub.generalEnglishGrade || sub.commonGeneralTest) && (
+                      <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs">
+                        {sub.generalEnglishGrade && (
+                          <span className="inline-flex items-center gap-2">
+                            General English <GradeTile grade={sub.generalEnglishGrade} />
+                          </span>
+                        )}
+                        {sub.commonGeneralTest && <span className="font-mono tabular-nums">CGT {sub.commonGeneralTest}</span>}
+                      </div>
+                    )}
                   </div>
 
-                  {sub.subjects.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {sub.subjects.map((subj, idx) => (
-                        <Badge key={idx} variant="outline" className="gap-1.5 py-1 text-xs">
-                          <span>{subj.name}</span>
-                          <strong className="text-primary">{subj.grade}</strong>
-                        </Badge>
-                      ))}
-                      {sub.generalEnglishGrade && (
-                        <Badge variant="outline" className="gap-1.5 py-1 text-xs">
-                          <span>General English</span>
-                          <strong>{sub.generalEnglishGrade}</strong>
-                        </Badge>
-                      )}
-                      {sub.commonGeneralTest && (
-                        <Badge variant="outline" className="gap-1.5 py-1 text-xs">
-                          <span>Common Gen. Test</span>
-                          <strong>{sub.commonGeneralTest}</strong>
-                        </Badge>
-                      )}
-                    </div>
-                  )}
-
                   {sub.studentMessage && (
-                    <div className="bg-muted/30 flex items-start gap-2 rounded-lg p-3 text-xs">
-                      <MessageSquareQuoteIcon className="text-muted-foreground mt-0.5 size-4 shrink-0" />
-                      <p className="italic">&ldquo;{sub.studentMessage}&rdquo;</p>
-                    </div>
+                    <blockquote className="text-muted-foreground text-sm">
+                      <span className="text-foreground">Message from the student</span>
+                      <p className="mt-1">{sub.studentMessage}</p>
+                    </blockquote>
                   )}
 
-                  {/* Matched LMS Student Card */}
-                  <div className="border-border space-y-2 rounded-lg border p-3">
+                  <div className="space-y-2 rounded-xl border p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold">
-                        <Link2Icon className="text-primary size-3.5" />
-                        {matched ? "Matched LMS Student" : "No automatic LMS match found"}
+                      <span className="flex items-center gap-2 text-sm font-medium">
+                        <Link2Icon className="text-muted-foreground size-4" />
+                        {matched ? "Matched student" : "No matching student found"}
                       </span>
                       {matched && (
-                        <Badge variant="secondary" className="text-[11px]">
-                          {matched.enrollments} enrol · {matched.recordingsWatched} recs
-                        </Badge>
+                        <span className="text-muted-foreground font-mono text-xs tabular-nums">
+                          E{matched.enrollments} · R{matched.recordingsWatched}
+                        </span>
                       )}
                     </div>
 
                     {matched ? (
-                      <div className="text-xs">
-                        <p className="font-medium">{matched.fullName}</p>
+                      <div className="space-y-1 text-sm">
+                        <p>{matched.fullName}</p>
                         {!areStudentNamesCompatible(sub.studentName, matched.fullName) && (
-                          <p className="text-destructive font-medium">
+                          <p className="text-destructive">
                             The name doesn&apos;t match &quot;{sub.studentName}&quot;. A brother or sister may share
-                            this number, so check before saving.
+                            this number, so check before saving
                           </p>
                         )}
-                        <p className="text-muted-foreground">
-                          NIC: {matched.nic || "—"} · {matched.school || "No school"} · {matched.district || "No district"}
-                          {matched.ictGrade ? ` · Existing ICT: ${matched.ictGrade}` : ""}
+                        <p className="text-muted-foreground text-xs">
+                          <span className="font-mono">NIC {matched.nic || "–"}</span> · {matched.school || "No school"} ·{" "}
+                          {matched.district || "No district"}
+                          {matched.ictGrade ? ` · ICT ${matched.ictGrade} already saved` : ""}
                         </p>
                       </div>
                     ) : (
-                      <p className="text-muted-foreground text-xs">
-                        Search your imported LMS list below to link this submission, or add them as a new student.
+                      <p className="text-muted-foreground text-sm">
+                        Search the student list to link this result, or add them as a new student
                       </p>
                     )}
 
                     {sub.status === "pending" && canEdit && (
                       <div className="space-y-2 pt-1">
                         <div className="relative">
-                          <SearchIcon className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-3.5" />
+                          <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                           <Input
                             value={q}
                             onChange={(e) => setLinkSearch((prev) => ({ ...prev, [sub.id]: e.target.value }))}
-                            placeholder="Search LMS student by name, NIC, or phone to link/change match…"
-                            className="h-8 pl-8 text-xs"
+                            placeholder="Name, NIC or phone"
+                            aria-label="Search students to link"
+                            className="h-9 pl-9 text-sm"
                           />
                         </div>
                         {candidates.length > 0 && (
-                          <div className="border-border bg-background max-h-40 divide-y overflow-y-auto rounded-md border">
+                          <div className="bg-background max-h-48 divide-y overflow-y-auto rounded-lg border">
                             {candidates.map((cand) => (
                               <button
                                 key={cand.id}
@@ -308,13 +291,15 @@ export function SubmissionsQueue({
                                   setSelectedTarget((prev) => ({ ...prev, [sub.id]: cand.id }));
                                   setLinkSearch((prev) => ({ ...prev, [sub.id]: "" }));
                                 }}
-                                className="hover:bg-muted flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs"
+                                className="hover:bg-muted flex h-10 w-full items-center justify-between gap-3 px-3 text-left text-sm transition-colors"
                               >
-                                <span>
-                                  <strong>{cand.fullName}</strong>{" "}
-                                  <span className="text-muted-foreground">({cand.nic || cand.mobile || cand.email})</span>
+                                <span className="truncate">
+                                  {cand.fullName}{" "}
+                                  <span className="text-muted-foreground font-mono text-xs">
+                                    {cand.nic || cand.mobile || cand.email}
+                                  </span>
                                 </span>
-                                <span className="text-muted-foreground">{cand.district}</span>
+                                <span className="text-muted-foreground shrink-0 text-xs">{cand.district}</span>
                               </button>
                             ))}
                           </div>
@@ -323,63 +308,37 @@ export function SubmissionsQueue({
                     )}
                   </div>
 
-                  {/* Review actions */}
                   {sub.status === "pending" && canEdit && (
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Input
                         value={reviewNotes[sub.id] ?? ""}
                         onChange={(e) => setReviewNotes((prev) => ({ ...prev, [sub.id]: e.target.value }))}
-                        placeholder="Optional verification note…"
-                        className="h-8 max-w-xs text-xs"
+                        placeholder="Note, optional"
+                        aria-label="Review note"
+                        className="h-9 max-w-xs text-sm"
                       />
                       <div className="ml-auto flex flex-wrap gap-2">
-                        {matched && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => handleApprove(sub, false)}
-                          >
-                            {isBusy ? (
-                              <Loader2Icon className="mr-1.5 size-3.5 animate-spin" />
-                            ) : (
-                              <CheckCircle2Icon className="mr-1.5 size-3.5" />
-                            )}
-                            Verify &amp; Save to {matched.fullName.split(" ")[0]}
-                          </Button>
-                        )}
-                        {!matched && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            disabled={isBusy}
-                            onClick={() => handleApprove(sub, true)}
-                          >
-                            {isBusy ? (
-                              <Loader2Icon className="mr-1.5 size-3.5 animate-spin" />
-                            ) : (
-                              <UserPlusIcon className="mr-1.5 size-3.5" />
-                            )}
-                            Add as New Student &amp; Verify
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={isBusy}
-                          onClick={() => handleReject(sub)}
-                        >
-                          <XCircleIcon className="text-destructive mr-1.5 size-3.5" />
+                        <Button type="button" size="sm" variant="ghost" disabled={isBusy} onClick={() => handleReject(sub)}>
+                          <XIcon />
                           Reject
                         </Button>
+                        {matched ? (
+                          <Button type="button" size="sm" disabled={isBusy} onClick={() => handleApprove(sub, false)}>
+                            {isBusy ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
+                            Verify and save to {matched.fullName.split(" ")[0]}
+                          </Button>
+                        ) : (
+                          <Button type="button" size="sm" disabled={isBusy} onClick={() => handleApprove(sub, true)}>
+                            {isBusy ? <Loader2Icon className="animate-spin" /> : <UserPlusIcon />}
+                            Add as a new student
+                          </Button>
+                        )}
                       </div>
                     </div>
                   )}
 
                   {sub.status !== "pending" && sub.reviewNote && (
-                    <p className="text-muted-foreground text-xs">Review note: {sub.reviewNote}</p>
+                    <p className="text-muted-foreground text-sm">Note: {sub.reviewNote}</p>
                   )}
                 </CardContent>
               </Card>

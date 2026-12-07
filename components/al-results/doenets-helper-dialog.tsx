@@ -78,7 +78,7 @@ export function DoenetsHelperDialog({
           <li>
             Reload this page. The badge above turns green:{" "}
             <span className="inline-flex items-center gap-1 font-medium">
-              <CheckCircle2Icon className="size-3.5 text-emerald-600" /> Helper ready
+              <CheckCircle2Icon className="text-success size-3.5" /> Helper ready
             </span>
             .
           </li>

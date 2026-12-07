@@ -6,7 +6,6 @@ import {
   CheckCircle2Icon,
   FileSpreadsheetIcon,
   Loader2Icon,
-  SparklesIcon,
   UploadIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -157,7 +156,7 @@ export function UploadStudentsDialog({
                 {workbook ? workbook.fileName : "Choose Results.xlsx or Students CSV"}
               </p>
               <p className="text-muted-foreground text-xs">
-                Parsed securely in your browser before saving — zero data lost on re-upload.
+                Read in your browser before anything is saved. Uploading again keeps what the team already entered
               </p>
             </div>
             <Button
@@ -182,8 +181,8 @@ export function UploadStudentsDialog({
           {workbook && (
             <>
               <div className="space-y-2">
-                <Label className="text-xs font-semibold uppercase tracking-wide">
-                  Exam years to include from {workbook.totalRows.toLocaleString()} total rows
+                <Label className="text-sm">
+                  Exam years to include from {workbook.totalRows.toLocaleString()} rows
                 </Label>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {workbook.examYearCounts.map((yc) => {
@@ -209,9 +208,9 @@ export function UploadStudentsDialog({
               {preview && (
                 <div className="space-y-3 rounded-xl border p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-sm font-semibold">
-                      <CheckCircle2Icon className="text-success size-4" />
-                      Deduplication &amp; NIC Health Preview
+                    <span className="flex items-center gap-2 text-sm font-medium">
+                      <CheckCircle2Icon className="text-muted-foreground size-4" />
+                      Before you import
                     </span>
                     <Badge variant="secondary" className="tabular-nums">
                       {preview.uniqueCount.toLocaleString()} unique students
@@ -220,34 +219,34 @@ export function UploadStudentsDialog({
 
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div className="bg-muted/40 rounded-lg p-2.5">
-                      <p className="text-muted-foreground text-[11px]">Bought + active</p>
-                      <p className="text-lg font-semibold tabular-nums">{preview.qualityCount.toLocaleString()}</p>
+                      <p className="text-muted-foreground text-xs">Bought and active</p>
+                      <p className="text-lg font-medium tabular-nums">{preview.qualityCount.toLocaleString()}</p>
                     </div>
                     <div className="bg-muted/40 rounded-lg p-2.5">
-                      <p className="text-muted-foreground text-[11px]">Duplicates merged</p>
-                      <p className="text-lg font-semibold tabular-nums">
+                      <p className="text-muted-foreground text-xs">Duplicates merged</p>
+                      <p className="text-lg font-medium tabular-nums">
                         {preview.duplicatesMerged.toLocaleString()}
                       </p>
                     </div>
                     <div className="bg-muted/40 rounded-lg p-2.5">
-                      <p className="text-muted-foreground text-[11px]">Valid student NIC</p>
-                      <p className="text-success text-lg font-semibold tabular-nums">
+                      <p className="text-muted-foreground text-xs">Valid student NIC</p>
+                      <p className="text-lg font-medium tabular-nums">
                         {preview.validNicCount.toLocaleString()}
                       </p>
                     </div>
                     <div className="bg-muted/40 rounded-lg p-2.5">
-                      <p className="text-muted-foreground text-[11px]">Parent / Missing NIC</p>
-                      <p className="text-amber-600 dark:text-warning text-lg font-semibold tabular-nums">
+                      <p className="text-muted-foreground text-xs">Parent or missing NIC</p>
+                      <p className="text-lg font-medium tabular-nums">
                         {(preview.parentNicCount + preview.missingOrInvalidNicCount).toLocaleString()}
                       </p>
                     </div>
                   </div>
 
                   {preview.recoveredNicsCount > 0 && (
-                    <div className="bg-primary/10 text-primary flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium">
-                      <SparklesIcon className="size-4 shrink-0" />
+                    <div className="bg-muted flex items-center gap-2 rounded-lg px-3 py-2 text-xs">
+                      <CheckCircle2Icon className="text-muted-foreground size-4 shrink-0" />
                       Recovered {preview.recoveredNicsCount} real student NIC
-                      {preview.recoveredNicsCount === 1 ? "" : "s"} automatically from alternate LMS accounts!
+                      {preview.recoveredNicsCount === 1 ? "" : "s"} from the other LMS accounts of the same student
                     </div>
                   )}
 
@@ -263,7 +262,7 @@ export function UploadStudentsDialog({
 
                   {existingStudentCount > 0 && (
                     <div className="border-border space-y-2 border-t pt-3">
-                      <Label className="text-xs font-semibold uppercase tracking-wide">Import mode</Label>
+                      <Label className="text-sm">How to import</Label>
                       <div className="grid gap-2 sm:grid-cols-2">
                         <button
                           type="button"
@@ -272,7 +271,7 @@ export function UploadStudentsDialog({
                             mode === "upsert" ? "border-primary bg-primary/5" : "border-border"
                           }`}
                         >
-                          <p className="font-semibold">Safe update (Recommended)</p>
+                          <p className="font-medium">Safe update, recommended</p>
                           <p className="text-muted-foreground mt-0.5">
                             Adds new students &amp; refreshes activity. Keeps all collected results, assignments &amp;
                             notes.
@@ -285,7 +284,7 @@ export function UploadStudentsDialog({
                             mode === "replace" ? "border-destructive bg-destructive/5" : "border-border"
                           }`}
                         >
-                          <p className="text-destructive font-semibold">Replace the list</p>
+                          <p className="text-destructive font-medium">Replace the list</p>
                           <p className="text-muted-foreground mt-0.5">
                             After the import, removes students who are not in this file. Students someone has
                             assigned, messaged, noted or recorded a result for are always kept.

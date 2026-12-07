@@ -1,18 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  AwardIcon,
-  CheckCircle2Icon,
-  ClipboardPasteIcon,
-  ExternalLinkIcon,
-  Loader2Icon,
-  SparklesIcon,
-} from "lucide-react";
+import { ClipboardPasteIcon, ExternalLinkIcon, Loader2Icon, RotateCcwIcon } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
+import { GradeTile } from "@/components/al-results/grade-tile";
+import { Stamp } from "@/components/fx/stamp";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,17 +22,14 @@ import {
   isIctSubjectName,
   type AlSubjectGrade,
 } from "@/lib/al-results/types";
-import { cn } from "@/lib/utils";
 
 export function PublicSubmissionForm({
   token,
   examYear,
-  title,
   organisation,
 }: {
   token: string;
   examYear: number;
-  title: string;
   organisation: string;
 }) {
   const [rawPaste, setRawPaste] = useState("");
@@ -88,7 +78,7 @@ export function PublicSubmissionForm({
     }
     if (parsed.ictGrade) setIctGrade(parsed.ictGrade);
 
-    toast.success(`Auto-filled ${parsed.fieldsDetected} fields from your doenets.lk paste!`);
+    toast.success(`Filled ${parsed.fieldsDetected} fields from your doenets.lk result`);
   }
 
   function selectIctGrade(g: string) {
@@ -109,13 +99,13 @@ export function PublicSubmissionForm({
 
     const parsedZ = zScore.trim() === "" ? null : Number(zScore.trim());
     if (parsedZ !== null && (!Number.isFinite(parsedZ) || parsedZ < -5 || parsedZ > 5)) {
-      toast.error("Please enter a valid Z-Score (e.g. 1.8452).");
+      toast.error("Check your Z-score. It looks like 1.8452");
       return;
     }
     const parsedDr = districtRank.trim() === "" ? null : parseInt(districtRank.trim(), 10);
     const parsedIr = islandRank.trim() === "" ? null : parseInt(islandRank.trim(), 10);
     if (!consent) {
-      toast.error("Please tick the box to agree that PA ICT may keep your result.");
+      toast.error(`Tick the box to let ${organisation} keep your result`);
       return;
     }
 
@@ -152,91 +142,146 @@ export function PublicSubmissionForm({
 
   if (submitted) {
     return (
-      <Card className="w-full max-w-xl shadow-lg">
-        <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-          <div className="bg-success/15 text-success flex size-14 items-center justify-center rounded-full">
-            <CheckCircle2Icon className="size-8" />
-          </div>
-          <div className="space-y-1.5">
-            <h1 className="text-xl font-bold">Thank you, {studentName.split(" ")[0]}! 🎉</h1>
-            <p className="text-muted-foreground text-sm">
-              Your {examYear} A/L result has been submitted to <strong>{organisation}</strong> for verification.
-            </p>
-          </div>
-          <div className="bg-muted/40 flex flex-wrap justify-center gap-2 rounded-xl px-4 py-3 text-xs">
-            <Badge variant="outline">Index: {examIndex}</Badge>
-            {ictGrade && <Badge variant="success">ICT: {ictGrade}</Badge>}
-            {zScore && <Badge variant="secondary">Z-Score: {zScore}</Badge>}
-            {districtRank && <Badge variant="secondary">District Rank: #{districtRank}</Badge>}
-            {islandRank && <Badge variant="secondary">Island Rank: #{islandRank}</Badge>}
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setSubmitted(false);
-              setStudentName("");
-              setNic("");
-              setPhone("");
-              setExamIndex("");
-              setIctGrade("");
-              setZScore("");
-              setDistrictRank("");
-              setIslandRank("");
-              setRawPaste("");
-              setStudentMessage("");
-            }}
-          >
-            Submit another student&apos;s result
-          </Button>
-        </CardContent>
-      </Card>
+      <section className="bg-card w-full max-w-xl rounded-2xl border p-5 text-center shadow-sm sm:p-6">
+        <div className="flex justify-center py-4">
+          <Stamp label="Sent" animate />
+        </div>
+        <h1 className="text-xl font-medium">Thank you, {studentName.trim().split(" ")[0]}</h1>
+        <p className="text-muted-foreground mx-auto mt-2 max-w-sm text-sm">
+          Your {examYear} A/L result reached {organisation}. The team will check it against doenets.lk. You don&apos;t need
+          to send it again.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
+          <span>Index {examIndex}</span>
+          {ictGrade && <span>ICT {ictGrade}</span>}
+          {zScore && <span>Z {zScore}</span>}
+          {districtRank && <span>DR {districtRank}</span>}
+          {islandRank && <span>IR {islandRank}</span>}
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-6"
+          onClick={() => {
+            setSubmitted(false);
+            setStudentName("");
+            setNic("");
+            setPhone("");
+            setExamIndex("");
+            setIctGrade("");
+            setZScore("");
+            setDistrictRank("");
+            setIslandRank("");
+            setRawPaste("");
+            setStudentMessage("");
+          }}
+        >
+          Send another student&apos;s result
+        </Button>
+      </section>
     );
   }
 
   return (
-    <Card className="w-full max-w-2xl shadow-lg">
-      <CardHeader className="border-border space-y-2 border-b">
-        <div className="flex items-center gap-2.5">
-          <div className="bg-primary text-primary-foreground flex size-10 items-center justify-center rounded-xl">
-            <AwardIcon className="size-5" />
-          </div>
-          <div>
-            <p className="text-muted-foreground text-xs font-medium">{organisation}</p>
-            <CardTitle className="text-lg sm:text-xl">{title} — Student Submission</CardTitle>
-          </div>
-        </div>
-        <CardDescription className="text-xs sm:text-sm">
-          Share your official G.C.E. A/L result with the PA ICT team. All submissions are verified by our team before
-          being published.
-        </CardDescription>
-      </CardHeader>
+    <section className="bg-card w-full max-w-xl rounded-2xl border p-5 shadow-sm sm:p-6">
+      <header className="space-y-2">
+        <h1 className="text-xl leading-snug font-medium text-balance">
+          Share your {examYear} A/L result with {organisation}
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          We keep your result to track how our students did. The team checks every answer on doenets.lk
+        </p>
+      </header>
 
-      <CardContent className="pt-5">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Optional quick paste from doenets.lk */}
-          <div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border p-3.5">
+      <form onSubmit={handleSubmit} className="mt-6 space-y-8">
+        <Step n={1} title="Your details">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="pub-name" label="Full name" required>
+              <Input
+                id="pub-name"
+                required
+                autoComplete="name"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+              />
+            </Field>
+            <Field id="pub-phone" label="WhatsApp or mobile" required>
+              <Input
+                id="pub-phone"
+                required
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="07X XXX XXXX"
+              />
+            </Field>
+            <Field id="pub-nic" label="NIC">
+              <Input
+                id="pub-nic"
+                value={nic}
+                onChange={(e) => setNic(e.target.value.toUpperCase())}
+                placeholder="2007XXXXXXXX"
+                className="font-mono"
+              />
+            </Field>
+            <Field id="pub-email" label="LMS email" hint="Optional">
+              <Input
+                id="pub-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@gmail.com"
+              />
+            </Field>
+            <Field id="pub-school" label="School">
+              <Input id="pub-school" value={school} onChange={(e) => setSchool(e.target.value)} />
+            </Field>
+            <Field id="pub-district" label="District">
+              <Select value={district || "__none__"} onValueChange={(v) => setDistrict(v === "__none__" ? "" : v)}>
+                <SelectTrigger id="pub-district" className="w-full">
+                  <SelectValue placeholder="Choose a district" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Choose a district</SelectItem>
+                  {AL_DISTRICTS.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+        </Step>
+
+        <Step n={2} title="Your result">
+          <div className="space-y-3 rounded-xl border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label htmlFor="pub-paste" className="flex items-center gap-1.5 text-xs font-semibold">
-                <ClipboardPasteIcon className="text-primary size-3.5" />
-                Fastest way: Copy &amp; paste your result from doenets.lk (Optional)
+              <Label htmlFor="pub-paste" className="text-sm font-medium">
+                <ClipboardPasteIcon className="text-muted-foreground size-4" />
+                Paste from doenets.lk
               </Label>
               <a
                 href={DOENETS_RESULTS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                className="text-primary inline-flex items-center gap-1 text-sm hover:underline"
               >
-                Open doenets.lk <ExternalLinkIcon className="size-3" />
+                Open doenets.lk
+                <ExternalLinkIcon className="size-3.5" />
               </a>
             </div>
+            <p className="text-muted-foreground text-xs">
+              Optional and fastest. Select all on your result page, copy, and paste here to fill the form
+            </p>
             <Textarea
               id="pub-paste"
               rows={3}
               value={rawPaste}
-              placeholder="Paste your copied doenets.lk result sheet here to auto-fill Index, Stream, ICT, Subjects, Z-Score & Ranks…"
-              className="bg-background text-xs font-mono"
+              className="max-h-32 overflow-y-auto font-mono text-xs"
               onPaste={(e) => {
                 const text = e.clipboardData.getData("text");
                 if (text.trim()) {
@@ -247,231 +292,84 @@ export function PublicSubmissionForm({
               onChange={(e) => setRawPaste(e.target.value)}
             />
             {rawPaste && (
-              <Button type="button" size="sm" variant="secondary" onClick={() => handleAutoParse(rawPaste)}>
-                <SparklesIcon className="mr-1.5 size-3.5" />
-                Auto-fill form from pasted text
+              <Button type="button" size="sm" variant="outline" onClick={() => handleAutoParse(rawPaste)}>
+                <RotateCcwIcon />
+                Fill the form from this text
               </Button>
             )}
           </div>
 
-          {/* Student Details */}
-          <div className="space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wide">1. Your Details</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="pub-name">
-                  Full Name <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="pub-name"
-                  required
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="Your full name"
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="pub-idx" label="Index number" required>
+              <Input
+                id="pub-idx"
+                required
+                inputMode="numeric"
+                value={examIndex}
+                onChange={(e) => setExamIndex(e.target.value)}
+                placeholder="1234567"
+                className="font-mono"
+              />
+            </Field>
+            <Field id="pub-stream" label="Stream">
+              <Select value={stream || "__none__"} onValueChange={(v) => setStream(v === "__none__" ? "" : v)}>
+                <SelectTrigger id="pub-stream" className="w-full">
+                  <SelectValue placeholder="Choose a stream" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Choose a stream</SelectItem>
+                  {AL_STREAMS.map((st) => (
+                    <SelectItem key={st} value={st}>
+                      {st}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-sm">ICT grade</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="ICT grade">
+              {["A", "B", "C", "S", "F", "AB"].map((g) => (
+                <GradeTile
+                  key={g}
+                  grade={g}
+                  size="lg"
+                  label={`ICT ${g}`}
+                  selected={ictGrade === g}
+                  onSelect={() => selectIctGrade(g)}
                 />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="pub-phone">
-                  WhatsApp / Mobile Number <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="pub-phone"
-                  required
-                  inputMode="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="07X XXX XXXX"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="pub-nic">NIC Number</Label>
-                <Input
-                  id="pub-nic"
-                  value={nic}
-                  onChange={(e) => setNic(e.target.value.toUpperCase())}
-                  placeholder="2007XXXXXXXX"
-                  className="font-mono"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="pub-email">LMS Email (Optional)</Label>
-                <Input
-                  id="pub-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@gmail.com"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="pub-school">School</Label>
-                <Input
-                  id="pub-school"
-                  value={school}
-                  onChange={(e) => setSchool(e.target.value)}
-                  placeholder="Your school name"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label>District</Label>
-                <Select value={district || "__none__"} onValueChange={(v) => setDistrict(v === "__none__" ? "" : v)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select district" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Select district</SelectItem>
-                    {AL_DISTRICTS.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {d}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              ))}
             </div>
           </div>
 
-          {/* Exam Results */}
-          <div className="space-y-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wide">2. Official A/L Result</h2>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="pub-idx">
-                  Exam Index Number <span className="text-destructive">*</span>
-                </Label>
+          <div className="space-y-2">
+            <p className="text-sm">Your three subjects</p>
+            {subjects.map((subj, idx) => (
+              <div key={idx} className="flex items-center gap-2">
                 <Input
-                  id="pub-idx"
-                  required
-                  value={examIndex}
-                  onChange={(e) => setExamIndex(e.target.value)}
-                  placeholder="e.g. 1234567"
-                  className="font-mono"
+                  value={subj.name}
+                  aria-label={`Subject ${idx + 1}`}
+                  onChange={(e) =>
+                    setSubjects((prev) => prev.map((s, i) => (i === idx ? { ...s, name: e.target.value } : s)))
+                  }
+                  placeholder={`Subject ${idx + 1}`}
+                  className="min-w-0 flex-1"
                 />
-              </div>
-              <div className="space-y-1">
-                <Label>Subject Stream</Label>
-                <Select value={stream || "__none__"} onValueChange={(v) => setStream(v === "__none__" ? "" : v)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select stream" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Select stream</SelectItem>
-                    {AL_STREAMS.map((st) => (
-                      <SelectItem key={st} value={st}>
-                        {st}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Your ICT Grade</Label>
-              <div className="flex flex-wrap gap-2">
-                {["A", "B", "C", "S", "F", "AB"].map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => selectIctGrade(g)}
-                    className={cn(
-                      "min-w-12 rounded-lg border px-3.5 py-2 text-sm font-bold transition",
-                      ictGrade === g
-                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                        : "border-border hover:bg-muted",
-                    )}
-                  >
-                    {g}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label>All 3 Core Subjects &amp; Grades</Label>
-              {subjects.map((subj, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <Input
-                    value={subj.name}
-                    onChange={(e) =>
-                      setSubjects((prev) => prev.map((s, i) => (i === idx ? { ...s, name: e.target.value } : s)))
-                    }
-                    placeholder={`Subject ${idx + 1}`}
-                    className="flex-1"
-                  />
-                  <Select
-                    value={subj.grade || "__none__"}
-                    onValueChange={(v) => {
-                      const g = v === "__none__" ? "" : v;
-                      setSubjects((prev) => prev.map((s, i) => (i === idx ? { ...s, grade: g } : s)));
-                      if (isIctSubjectName(subj.name)) setIctGrade(g);
-                    }}
-                  >
-                    <SelectTrigger className="w-20 font-semibold">
-                      <SelectValue placeholder="—" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">—</SelectItem>
-                      {AL_GRADES.map((g) => (
-                        <SelectItem key={g} value={g}>
-                          {g}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="pub-z">Z-Score</Label>
-                <Input
-                  id="pub-z"
-                  inputMode="decimal"
-                  value={zScore}
-                  onChange={(e) => setZScore(e.target.value)}
-                  placeholder="1.8452"
-                  className="font-mono"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="pub-dr">District Rank</Label>
-                <Input
-                  id="pub-dr"
-                  inputMode="numeric"
-                  value={districtRank}
-                  onChange={(e) => setDistrictRank(e.target.value.replace(/\D/g, ""))}
-                  placeholder="14"
-                  className="font-mono"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="pub-ir">Island Rank</Label>
-                <Input
-                  id="pub-ir"
-                  inputMode="numeric"
-                  value={islandRank}
-                  onChange={(e) => setIslandRank(e.target.value.replace(/\D/g, ""))}
-                  placeholder="285"
-                  className="font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label>General English</Label>
                 <Select
-                  value={generalEnglish || "__none__"}
-                  onValueChange={(v) => setGeneralEnglish(v === "__none__" ? "" : v)}
+                  value={subj.grade || "__none__"}
+                  onValueChange={(v) => {
+                    const g = v === "__none__" ? "" : v;
+                    setSubjects((prev) => prev.map((s, i) => (i === idx ? { ...s, grade: g } : s)));
+                    if (isIctSubjectName(subj.name)) setIctGrade(g);
+                  }}
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="—" />
+                  <SelectTrigger className="w-20 font-mono" aria-label={`Subject ${idx + 1} grade`}>
+                    <SelectValue placeholder="–" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">—</SelectItem>
+                    <SelectItem value="__none__">–</SelectItem>
                     {AL_GRADES.map((g) => (
                       <SelectItem key={g} value={g}>
                         {g}
@@ -480,43 +378,134 @@ export function PublicSubmissionForm({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="pub-cgt">Common General Test</Label>
-                <Input
-                  id="pub-cgt"
-                  value={commonGeneralTest}
-                  onChange={(e) => setCommonGeneralTest(e.target.value)}
-                  placeholder="e.g. 072"
-                  className="font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="pub-msg">Message to Sir / PA ICT Team (Optional)</Label>
-              <Textarea
-                id="pub-msg"
-                rows={2}
-                value={studentMessage}
-                onChange={(e) => setStudentMessage(e.target.value)}
-                placeholder="Share a quick thank-you note or your dream university…"
-              />
-            </div>
+            ))}
           </div>
 
-          <div className="flex items-start gap-2.5">
+          <div className="grid grid-cols-3 gap-3">
+            <Field id="pub-z" label="Z-score">
+              <Input
+                id="pub-z"
+                inputMode="decimal"
+                value={zScore}
+                onChange={(e) => setZScore(e.target.value)}
+                placeholder="1.8452"
+                className="font-mono"
+              />
+            </Field>
+            <Field id="pub-dr" label="District rank">
+              <Input
+                id="pub-dr"
+                inputMode="numeric"
+                value={districtRank}
+                onChange={(e) => setDistrictRank(e.target.value.replace(/\D/g, ""))}
+                placeholder="14"
+                className="font-mono"
+              />
+            </Field>
+            <Field id="pub-ir" label="Island rank">
+              <Input
+                id="pub-ir"
+                inputMode="numeric"
+                value={islandRank}
+                onChange={(e) => setIslandRank(e.target.value.replace(/\D/g, ""))}
+                placeholder="285"
+                className="font-mono"
+              />
+            </Field>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="pub-ge" label="General English">
+              <Select value={generalEnglish || "__none__"} onValueChange={(v) => setGeneralEnglish(v === "__none__" ? "" : v)}>
+                <SelectTrigger id="pub-ge" className="w-full font-mono">
+                  <SelectValue placeholder="–" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">–</SelectItem>
+                  {AL_GRADES.map((g) => (
+                    <SelectItem key={g} value={g}>
+                      {g}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field id="pub-cgt" label="Common General Test">
+              <Input
+                id="pub-cgt"
+                inputMode="numeric"
+                value={commonGeneralTest}
+                onChange={(e) => setCommonGeneralTest(e.target.value)}
+                placeholder="072"
+                className="font-mono"
+              />
+            </Field>
+          </div>
+        </Step>
+
+        <Step n={3} title="Send">
+          <Field id="pub-msg" label="A message for the team" hint="Optional">
+            <Textarea
+              id="pub-msg"
+              rows={2}
+              value={studentMessage}
+              onChange={(e) => setStudentMessage(e.target.value)}
+              placeholder="A thank-you, or the university you hope for"
+            />
+          </Field>
+
+          <div className="flex items-start gap-3">
             <Checkbox id="pub-consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5" />
             <Label htmlFor="pub-consent" className="text-sm leading-snug font-normal">
-              I agree that {organisation} may keep my A/L result to track how its students did.
+              I agree that {organisation} may keep my A/L result to track how its students did
             </Label>
           </div>
 
-          <Button type="submit" size="lg" className="w-full" disabled={submitting || !consent}>
-            {submitting ? <Loader2Icon className="mr-2 size-4 animate-spin" /> : null}
-            Submit My A/L Result
+          <Button type="submit" size="lg" className="h-12 w-full" disabled={submitting || !consent}>
+            {submitting && <Loader2Icon className="animate-spin" />}
+            Send my result
           </Button>
-        </form>
-      </CardContent>
-    </Card>
+        </Step>
+      </form>
+    </section>
+  );
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="space-y-4">
+      <legend className="mb-4 flex items-center gap-2.5 text-base font-medium">
+        <span className="bg-muted text-muted-foreground inline-flex size-6 items-center justify-center rounded-full font-mono text-xs">
+          {n}
+        </span>
+        {title}
+      </legend>
+      {children}
+    </fieldset>
+  );
+}
+
+function Field({
+  id,
+  label,
+  hint,
+  required,
+  children,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="min-w-0 space-y-2">
+      <Label htmlFor={id} className="font-normal">
+        {label}
+        {required && <span className="text-muted-foreground text-xs">Required</span>}
+        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
+      </Label>
+      {children}
+    </div>
   );
 }

@@ -69,7 +69,7 @@ export function SlidingTabs({
           </>
         );
         const cls = cn(
-          "relative isolate inline-flex h-8 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2",
+          "relative isolate inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2",
           glass
             ? active
               ? "text-[#0838A8] focus-visible:ring-white/60"

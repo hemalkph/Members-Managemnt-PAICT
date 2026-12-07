@@ -116,6 +116,14 @@ export function accessMap(account: Account): Record<PageKey, AccessLevel> {
   return Object.fromEntries(PAGES.map((p) => [p.key, pageAccess(account, p.key)])) as Record<PageKey, AccessLevel>;
 }
 
+/** Pages members can use without the two-step login code (the database's has_page() agrees). */
+export const PAGES_WITHOUT_TWO_STEP: readonly PageKey[] = ["al_results"];
+
+/** Whether this account needs the two-step code for this page. Admins always do. */
+export function pageNeedsTwoStep(account: { is_admin: boolean }, key: PageKey): boolean {
+  return account.is_admin || !PAGES_WITHOUT_TWO_STEP.includes(key);
+}
+
 /** True when the account can open at least one admin page. */
 export function hasAnyPage(account: Account): boolean {
   return PAGES.some((p) => pageAccess(account, p.key) !== "none");

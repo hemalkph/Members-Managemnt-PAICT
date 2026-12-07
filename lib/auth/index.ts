@@ -4,7 +4,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { Profile } from "@/lib/supabase/database.types";
 import { isCurrentRequestIdleExpired } from "@/lib/auth/idle-cookie";
-import { hasAnyPage, pageAccess, type AccessLevel, type PageKey } from "@/lib/auth/page-access";
+import { hasAnyPage, pageAccess, pageNeedsTwoStep, type AccessLevel, type PageKey } from "@/lib/auth/page-access";
 import { isProfileComplete } from "@/lib/members/profile-completion";
 import { createClient } from "@/lib/supabase/server";
 
@@ -137,14 +137,15 @@ export async function requireAdmin(): Promise<Profile> {
 export async function requireAnyPage(): Promise<Profile> {
   const profile = await requireUser();
   if (!hasAnyPage(profile)) redirect("/dashboard");
-  await requireTwoStepForAdminWork();
+  // Members: each admin page checks the code itself (requirePage), since some open without it.
+  if (profile.is_admin) await requireTwoStepForAdminWork();
   return profile;
 }
 
 /**
  * For one admin page (see lib/auth/page-access). Everyone must have entered
- * their two-step login code (the database checks the same); members who were
- * given the page must also finish their profile. canEdit is false for read-only access.
+ * their two-step login code (the database checks the same), except members on
+ * pages in PAGES_WITHOUT_TWO_STEP; members must also finish their profile. canEdit is false for read-only access.
  */
 export async function requirePage(key: PageKey): Promise<{ profile: Profile; canEdit: boolean }> {
   const profile = await requireUser();
@@ -153,7 +154,7 @@ export async function requirePage(key: PageKey): Promise<{ profile: Profile; can
     redirect(key !== "overview" && pageAccess(profile, "overview") !== "none" ? "/admin" : "/dashboard");
   }
   if (!profile.is_admin && !isProfileComplete(profile)) redirect("/profile?complete=1");
-  await requireTwoStepForAdminWork();
+  if (pageNeedsTwoStep(profile, key)) await requireTwoStepForAdminWork();
   return { profile, canEdit: level === "edit" };
 }
 
@@ -212,7 +213,8 @@ export async function getActionContext(
     if (level === "none" || (options.edit && level !== "edit")) return null;
   }
   // Admin powers and page access need the two-step code (the database checks the same).
-  if ((options.admin || options.page) && !(await getAuthSession())?.twoStepVerified) return null;
+  const needsTwoStep = options.admin || (options.page !== undefined && pageNeedsTwoStep(profile, options.page));
+  if (needsTwoStep && !(await getAuthSession())?.twoStepVerified) return null;
   return { profile, supabase };
 }
 

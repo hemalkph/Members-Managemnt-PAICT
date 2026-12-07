@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { ADMIN_NAV } from "@/lib/auth/navigation";
-import { accessMap, editablePages, PAGES, pageAccess, sameStoredAccess, toStoredAccess } from "@/lib/auth/page-access";
+import {
+  accessMap,
+  editablePages,
+  PAGES,
+  pageAccess,
+  pageNeedsTwoStep,
+  sameStoredAccess,
+  toStoredAccess,
+} from "@/lib/auth/page-access";
 
 const member = { is_admin: false, is_main_admin: false };
 const admin = { is_admin: true, is_main_admin: false };
@@ -56,4 +64,14 @@ test("every page that can be given has a place in the sidebar, with the same nam
     expect(nav.get(p.key)!.section, p.key).toBeTruthy();
   }
   expect(ADMIN_NAV).toHaveLength(PAGES.length);
+});
+
+describe("pages that open without the two-step code", () => {
+  test("members can open A/L Results without the two-step code, admins can't", () => {
+    expect(pageNeedsTwoStep(member, "al_results")).toBe(false);
+    expect(pageNeedsTwoStep(member, "papers")).toBe(true);
+    expect(pageNeedsTwoStep(admin, "al_results")).toBe(true);
+    const mainAdmin = { is_admin: true, is_main_admin: true };
+    expect(pageNeedsTwoStep(mainAdmin, "al_results")).toBe(true);
+  });
 });
