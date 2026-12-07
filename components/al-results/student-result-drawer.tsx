@@ -3,9 +3,10 @@
 import { useEffect, useEffectEvent, useState, useTransition } from "react";
 import {
   AlertTriangleIcon,
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CheckCircle2Icon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
   ClipboardPasteIcon,
   CopyIcon,
   ExternalLinkIcon,
@@ -13,20 +14,22 @@ import {
   MessageCircleIcon,
   PhoneIcon,
   PlusIcon,
+  RotateCcwIcon,
   SearchCheckIcon,
-  SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
+import { GradeTile } from "@/components/al-results/grade-tile";
+import { ResultSlip } from "@/components/al-results/result-slip";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { DoenetsHelper } from "@/components/al-results/use-doenets-helper";
 import { markAlMessagedAction, saveAlStudentResultAction } from "@/lib/actions/al-results";
 import { helperNic, helperResultProblem } from "@/lib/al-results/doenets-helper";
@@ -51,7 +54,6 @@ import {
   type AlTeamMember,
 } from "@/lib/al-results/types";
 import { formatPhoneDisplay } from "@/lib/fees/phone";
-import { cn } from "@/lib/utils";
 
 const QUICK_STATUSES: AlCheckStatus[] = [
   "found",
@@ -63,15 +65,6 @@ const QUICK_STATUSES: AlCheckStatus[] = [
   "pending",
   "skipped",
 ];
-
-const GRADE_PILL_STYLES: Record<string, string> = {
-  A: "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-  B: "border-blue-500/40 bg-blue-500/15 text-blue-700 dark:text-blue-300",
-  C: "border-teal-500/40 bg-teal-500/15 text-teal-700 dark:text-teal-300",
-  S: "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300",
-  F: "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300",
-  AB: "border-border bg-muted text-muted-foreground",
-};
 
 function defaultSubjects(existing: AlSubjectGrade[]): AlSubjectGrade[] {
   if (existing.length >= 3) return existing;
@@ -172,7 +165,7 @@ export function StudentResultDrawer({
   // Results from the doenets.lk tab land only on the student they were checked for.
   const onHelperMessage = useEffectEvent((msg: Parameters<Parameters<DoenetsHelper["subscribe"]>[0]>[0]) => {
     if (!student || msg.jobId !== student.id) {
-      toast.info("A doenets.lk result came in for a student who isn't open, so it was left out.");
+      toast.info("A doenets.lk result came in for a student who isn't open, so it was left out");
       return;
     }
     if (msg.type === "notice") {
@@ -237,7 +230,7 @@ export function StudentResultDrawer({
     setCheckStatus("found");
 
     if (parsed.nicMismatch) {
-      toast.warning("Pasted NIC does not match this student's NIC — double check!");
+      toast.warning("The pasted NIC isn't this student's NIC. Check it before saving");
     } else {
       toast.success(`Filled ${parsed.fieldsDetected} fields from the pasted text`);
     }
@@ -276,17 +269,17 @@ export function StudentResultDrawer({
 
     const parsedZ = zScore.trim() === "" ? null : Number(zScore.trim());
     if (parsedZ !== null && (!Number.isFinite(parsedZ) || parsedZ < -5 || parsedZ > 5)) {
-      toast.error("Z-Score must be between -5.0000 and 5.0000.");
+      toast.error("Z-score must be between -5 and 5");
       return;
     }
     const parsedDr = districtRank.trim() === "" ? null : parseInt(districtRank.trim(), 10);
     if (parsedDr !== null && (!Number.isFinite(parsedDr) || parsedDr < 1)) {
-      toast.error("Enter a valid positive District Rank.");
+      toast.error("District rank must be a whole number above 0");
       return;
     }
     const parsedIr = islandRank.trim() === "" ? null : parseInt(islandRank.trim(), 10);
     if (parsedIr !== null && (!Number.isFinite(parsedIr) || parsedIr < 1)) {
-      toast.error("Enter a valid positive Island Rank.");
+      toast.error("Island rank must be a whole number above 0");
       return;
     }
 
@@ -324,7 +317,7 @@ export function StudentResultDrawer({
         return;
       }
 
-      toast.success("Saved!");
+      toast.success("Saved");
       onSaved(
         {
           id: student.id,
@@ -368,208 +361,449 @@ export function StudentResultDrawer({
     });
   }
 
+  const meta = [
+    student.school || "School not listed",
+    student.district,
+    SHY_META[student.shyBucket].label,
+    student.nicStatus === "valid" ? "NIC ok" : NIC_STATUS_META[student.nicStatus].label,
+    student.mergedCount > 1 ? `${student.mergedCount} accounts merged` : "",
+  ].filter(Boolean);
+  const fieldLabel = "text-muted-foreground text-xs font-normal";
+
   return (
     <Sheet open={Boolean(student)} onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
-        {/* Header */}
-        <SheetHeader className="border-border border-b px-5 py-4 pr-11">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant={student.shyBucket === "1st" ? "success" : student.shyBucket === "2nd" ? "warning" : "secondary"}>
-              {SHY_META[student.shyBucket].label}
-            </Badge>
-            <Badge
-              variant={
-                student.nicStatus === "valid"
-                  ? "outline"
-                  : student.nicStatus === "parent_nic"
-                    ? "warning"
-                    : "destructive"
-              }
-            >
-              {NIC_STATUS_META[student.nicStatus].label}
-            </Badge>
-            {student.mergedCount > 1 && (
-              <Badge variant="secondary">{student.mergedCount} accounts merged</Badge>
-            )}
-            <span className="text-muted-foreground ml-auto text-xs tabular-nums">{positionLabel}</span>
+        <SheetHeader className="border-b px-5 py-4 pr-12">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <SheetTitle className="text-lg leading-snug font-medium">{student.fullName}</SheetTitle>
+              <SheetDescription className="text-xs">{meta.join(" · ")}</SheetDescription>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <span className="text-muted-foreground mr-1 text-xs tabular-nums">{positionLabel}</span>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-8"
+                aria-label="Previous student"
+                disabled={!hasPrev || saving}
+                onClick={onPrev}
+              >
+                <ChevronUpIcon />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-8"
+                aria-label={hasNext ? "Next student" : "Claim the next student"}
+                title={hasNext ? "Next student" : "Claim the next student"}
+                disabled={saving || (!hasNext && !canEdit)}
+                onClick={hasNext ? onNext : onClaimNext}
+              >
+                <ChevronDownIcon />
+              </Button>
+            </div>
           </div>
-          <SheetTitle className="text-lg leading-snug">{student.fullName}</SheetTitle>
-          <SheetDescription className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-            <span>{student.school || "School not listed"}</span>
-            {student.district && <span>· {student.district}</span>}
-            {student.institute && <span>· {student.institute}</span>}
-          </SheetDescription>
         </SheetHeader>
 
-        {/* Scrollable body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-          {/* Quick operator actions */}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={nic && !helper.version ? "default" : "outline"}
-              disabled={!nic}
-              onClick={() => {
-                void navigator.clipboard?.writeText(nic);
-                toast.success(`Copied NIC: ${nic}`);
-              }}
-            >
-              <CopyIcon className="mr-1.5 size-3.5" />
-              Copy NIC {nic ? `(${nic})` : "(Missing)"}
-            </Button>
-
-            {helper.version ? (
+        <div className="flex-1 space-y-8 overflow-y-auto px-5 py-5">
+          <Step n={1} title="Look up">
+            <div className="flex flex-wrap gap-2">
+              {helper.version ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!helperJob}
+                  title={helperJob ? "Fills in the doenets.lk tab for this student" : "This student has no usable NIC"}
+                  onClick={() => helperJob && helper.check(helperJob)}
+                >
+                  <SearchCheckIcon />
+                  Check on doenets.lk
+                </Button>
+              ) : (
+                <Button type="button" size="sm" asChild>
+                  <a href={DOENETS_RESULTS_URL} target="_blank" rel="noopener noreferrer">
+                    <ExternalLinkIcon />
+                    Open doenets.lk
+                  </a>
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
-                disabled={!helperJob}
-                title={helperJob ? "Fills in the doenets.lk tab for this student" : "This student has no usable NIC"}
-                onClick={() => helperJob && helper.check(helperJob)}
+                variant="outline"
+                disabled={!nic}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(nic);
+                  toast.success("NIC copied");
+                }}
               >
-                <SearchCheckIcon className="mr-1.5 size-3.5" />
-                Check on doenets.lk
+                <CopyIcon />
+                Copy NIC
               </Button>
-            ) : (
-              <Button type="button" size="sm" variant="outline" asChild>
-                <a href={DOENETS_RESULTS_URL} target="_blank" rel="noopener noreferrer">
-                  <ExternalLinkIcon className="mr-1.5 size-3.5" />
-                  Open doenets.lk
-                </a>
-              </Button>
-            )}
+              {contactWa && (
+                <Button type="button" size="sm" variant="outline" asChild>
+                  <a href={alWhatsAppUrl(contactWa, waMessage)} target="_blank" rel="noopener noreferrer" onClick={markMessaged}>
+                    <MessageCircleIcon />
+                    {congrats ? "Send congrats" : student.messagedAt ? "Message again" : "Ask for results"}
+                  </a>
+                </Button>
+              )}
+              {(student.mobile || student.whatsapp) && (
+                <Button type="button" size="sm" variant="outline" asChild>
+                  <a href={`tel:${(student.mobile || student.whatsapp).replace(/\D/g, "")}`}>
+                    <PhoneIcon />
+                    Call
+                  </a>
+                </Button>
+              )}
+            </div>
 
-            {contactWa && (
-              <Button type="button" size="sm" variant="outline" asChild>
-                <a href={alWhatsAppUrl(contactWa, waMessage)} target="_blank" rel="noopener noreferrer" onClick={markMessaged}>
-                  <MessageCircleIcon className="mr-1.5 size-3.5 text-emerald-600" />
-                  {congrats ? "Send congrats" : student.messagedAt ? "Message again" : "Ask for results"}
-                </a>
-              </Button>
-            )}
-
-            {(student.mobile || student.whatsapp) && (
-              <Button type="button" size="sm" variant="outline" asChild>
-                <a href={`tel:${(student.mobile || student.whatsapp).replace(/\D/g, "")}`}>
-                  <PhoneIcon className="mr-1.5 size-3.5" />
-                  Call
-                </a>
-              </Button>
-            )}
-          </div>
-
-          {/* Paste from doenets.lk auto-parser */}
-          {canEdit && (
-            <div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="doenets-paste" className="flex items-center gap-1.5 text-xs font-semibold">
-                  <ClipboardPasteIcon className="text-primary size-3.5" />
-                  Paste a result
-                </Label>
-                {rawPaste && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-6 px-2 text-xs"
-                    onClick={() => applyParsedText(rawPaste)}
-                  >
-                    <SparklesIcon className="mr-1 size-3" />
-                    Re-parse
-                  </Button>
+            {canEdit && (
+              <div className="space-y-3 rounded-xl border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="doenets-paste" className="text-sm font-medium">
+                    <ClipboardPasteIcon className="text-muted-foreground size-4" />
+                    Paste a result
+                  </Label>
+                  {rawPaste && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => applyParsedText(rawPaste)}
+                    >
+                      <RotateCcwIcon />
+                      Read again
+                    </Button>
+                  )}
+                </div>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  value={pasteFrom}
+                  onValueChange={(v) => v && setPasteFrom(v as typeof pasteFrom)}
+                  aria-label="Where the pasted text is from"
+                >
+                  <ToggleGroupItem value="doenets_paste" className="px-3">
+                    From doenets.lk
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="whatsapp_reply" className="px-3">
+                    Student&apos;s WhatsApp reply
+                  </ToggleGroupItem>
+                </ToggleGroup>
+                <Textarea
+                  id="doenets-paste"
+                  rows={3}
+                  value={rawPaste}
+                  placeholder={
+                    pasteFrom === "whatsapp_reply"
+                      ? "Copy the student's reply from WhatsApp and paste it here"
+                      : "On doenets.lk press Ctrl+A, then Ctrl+C, then paste here"
+                  }
+                  className="max-h-32 overflow-y-auto font-mono text-xs"
+                  onPaste={(e) => {
+                    const text = e.clipboardData.getData("text");
+                    if (text.trim()) {
+                      e.preventDefault();
+                      applyParsedText(text);
+                    }
+                  }}
+                  onChange={(e) => setRawPaste(e.target.value)}
+                />
+                {lastParse?.nicMismatch && (
+                  <p className="bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg p-3 text-sm">
+                    <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
+                    The pasted NIC{lastParse.nic ? ` (${lastParse.nic})` : ""} isn&apos;t this student&apos;s NIC. Check it
+                    before saving
+                  </p>
+                )}
+                {lastParse && lastParse.fieldsDetected > 0 && !lastParse.nicMismatch && (
+                  <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                    <CheckIcon className="text-success size-4" />
+                    <span className="text-foreground">Filled in</span>
+                    <span className="font-mono tabular-nums">
+                      {[
+                        lastParse.examIndexNumber && `Index ${lastParse.examIndexNumber}`,
+                        lastParse.ictGrade && `ICT ${lastParse.ictGrade}`,
+                        lastParse.zScore !== null && `Z ${lastParse.zScore.toFixed(4)}`,
+                        lastParse.districtRank !== null && `DR ${lastParse.districtRank}`,
+                        lastParse.islandRank !== null && `IR ${lastParse.islandRank}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </p>
                 )}
               </div>
-              <div className="flex gap-1.5" role="radiogroup" aria-label="Where the pasted text is from">
-                {(
-                  [
-                    ["doenets_paste", "From doenets.lk"],
-                    ["whatsapp_reply", "Student's WhatsApp reply"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <Button
-                    key={key}
-                    type="button"
-                    size="sm"
-                    role="radio"
-                    aria-checked={pasteFrom === key}
-                    variant={pasteFrom === key ? "default" : "outline"}
-                    className="h-7 px-2.5 text-xs"
-                    onClick={() => setPasteFrom(key)}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-              <Textarea
-                id="doenets-paste"
-                rows={3}
-                value={rawPaste}
-                placeholder={
-                  pasteFrom === "whatsapp_reply"
-                    ? "Copy the student's reply from WhatsApp and paste it here. Index, Stream, ICT, Subjects, Z-Score and Ranks fill in."
-                    : "On doenets.lk press Ctrl+A then Ctrl+C, then paste here. Index, Stream, ICT, Subjects, Z-Score and Ranks fill in."
-                }
-                className="bg-background text-xs font-mono"
-                onPaste={(e) => {
-                  const text = e.clipboardData.getData("text");
-                  if (text.trim()) {
-                    e.preventDefault();
-                    applyParsedText(text);
-                  }
-                }}
-                onChange={(e) => setRawPaste(e.target.value)}
-              />
-              {lastParse && lastParse.nicMismatch && (
-                <div className="bg-destructive/15 text-destructive flex items-start gap-2 rounded-lg p-2 text-xs font-medium">
-                  <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
-                  <span>{lastParse.warnings[0]}</span>
-                </div>
-              )}
-              {lastParse && lastParse.fieldsDetected > 0 && !lastParse.nicMismatch && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <CheckCircle2Icon className="text-success size-3.5" />
-                  <span className="text-success font-medium">Auto-parsed:</span>
-                  {lastParse.examIndexNumber && <Badge variant="secondary">Index {lastParse.examIndexNumber}</Badge>}
-                  {lastParse.ictGrade && <Badge variant="success">ICT: {lastParse.ictGrade}</Badge>}
-                  {lastParse.zScore !== null && <Badge variant="secondary">Z: {lastParse.zScore.toFixed(4)}</Badge>}
-                  {lastParse.districtRank !== null && <Badge variant="secondary">DR #{lastParse.districtRank}</Badge>}
-                  {lastParse.islandRank !== null && <Badge variant="secondary">IR #{lastParse.islandRank}</Badge>}
-                </div>
-              )}
-            </div>
-          )}
+            )}
+          </Step>
 
-          {/* Check Status + Assignee + Editable NIC */}
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold uppercase tracking-wide">Checking Status</Label>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                {QUICK_STATUSES.map((stKey) => {
-                  const active = checkStatus === stKey;
-                  return (
-                    <button
-                      key={stKey}
-                      type="button"
+          <Step n={2} title="Result slip">
+            <ResultSlip
+              indexNumber={examIndex.trim()}
+              stream={stream}
+              ictGrade={ictGrade}
+              subjects={subjects}
+              generalEnglishGrade={generalEnglish}
+              commonGeneralTest={commonGeneralTest.trim()}
+              zScore={zScore.trim()}
+              districtRank={districtRank.trim()}
+              islandRank={islandRank.trim()}
+            />
+
+            <Collapsible key={student.id} defaultOpen={canEdit && !isResultRecorded(student)} className="group/edit">
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" size="sm" className="text-muted-foreground -ml-2 h-8 px-2">
+                  <ChevronRightIcon className="transition-transform group-data-[state=open]/edit:rotate-90" />
+                  {canEdit ? "Edit the result by hand" : "Result details"}
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-4 pt-3">
+                <div className="space-y-2">
+                  <Label className={fieldLabel}>ICT grade</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {["A", "B", "C", "S", "F", "AB"].map((g) => (
+                      <GradeTile
+                        key={g}
+                        grade={g}
+                        size="md"
+                        label={`ICT ${g}`}
+                        selected={ictGrade === g}
+                        disabled={!canEdit}
+                        onSelect={() => handleIctGradeSelect(g)}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="al-index" className={fieldLabel}>
+                      Index number
+                    </Label>
+                    <Input
+                      id="al-index"
+                      value={examIndex}
                       disabled={!canEdit}
-                      onClick={() => setCheckStatus(stKey)}
-                      className={cn(
-                        "rounded-lg border px-2 py-1.5 text-xs font-medium transition",
-                        active
-                          ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                          : "border-border hover:bg-muted/60 text-foreground",
-                      )}
+                      onChange={(e) => setExamIndex(e.target.value)}
+                      placeholder="1234567"
+                      className="font-mono"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className={fieldLabel}>Stream</Label>
+                    <Select
+                      value={AL_STREAMS.includes(stream as (typeof AL_STREAMS)[number]) ? stream : stream ? "__custom__" : "__none__"}
+                      onValueChange={(v) => {
+                        if (v === "__none__") setStream("");
+                        else if (v !== "__custom__") setStream(v);
+                      }}
+                      disabled={!canEdit}
                     >
-                      {CHECK_STATUS_META[stKey].shortLabel}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Choose a stream" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">Not set</SelectItem>
+                        {AL_STREAMS.map((st) => (
+                          <SelectItem key={st} value={st}>
+                            {st}
+                          </SelectItem>
+                        ))}
+                        {stream && !AL_STREAMS.includes(stream as (typeof AL_STREAMS)[number]) && (
+                          <SelectItem value="__custom__">{stream}</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="al-zscore" className={fieldLabel}>
+                      Z-score
+                    </Label>
+                    <Input
+                      id="al-zscore"
+                      inputMode="decimal"
+                      value={zScore}
+                      disabled={!canEdit}
+                      onChange={(e) => setZScore(e.target.value)}
+                      placeholder="1.8452"
+                      className="font-mono tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="al-dr" className={fieldLabel}>
+                      District rank
+                    </Label>
+                    <Input
+                      id="al-dr"
+                      inputMode="numeric"
+                      value={districtRank}
+                      disabled={!canEdit}
+                      onChange={(e) => setDistrictRank(e.target.value.replace(/\D/g, ""))}
+                      placeholder="14"
+                      className="font-mono tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="al-ir" className={fieldLabel}>
+                      Island rank
+                    </Label>
+                    <Input
+                      id="al-ir"
+                      inputMode="numeric"
+                      value={islandRank}
+                      disabled={!canEdit}
+                      onChange={(e) => setIslandRank(e.target.value.replace(/\D/g, ""))}
+                      placeholder="285"
+                      className="font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className={fieldLabel}>Subjects</Label>
+                    {canEdit && subjects.length < 6 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setSubjects((prev) => [...prev, { name: "", grade: "" }])}
+                      >
+                        <PlusIcon />
+                        Add subject
+                      </Button>
+                    )}
+                  </div>
+                  {subjects.map((subj, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <Input
+                        value={subj.name}
+                        disabled={!canEdit}
+                        onChange={(e) => updateSubject(idx, { name: e.target.value })}
+                        placeholder={`Subject ${idx + 1}`}
+                        aria-label={`Subject ${idx + 1}`}
+                        className="flex-1 text-sm"
+                      />
+                      <Select
+                        value={subj.grade || "__none__"}
+                        onValueChange={(v) => updateSubject(idx, { grade: v === "__none__" ? "" : v })}
+                        disabled={!canEdit}
+                      >
+                        <SelectTrigger className="w-20 font-mono" aria-label={`Subject ${idx + 1} grade`}>
+                          <SelectValue placeholder="–" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">–</SelectItem>
+                          {AL_GRADES.map((g) => (
+                            <SelectItem key={g} value={g}>
+                              {g}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {canEdit && subjects.length > 3 && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="size-8 shrink-0"
+                          aria-label={`Remove subject ${idx + 1}`}
+                          onClick={() => setSubjects((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-2">
+                    <Label className={fieldLabel}>General English</Label>
+                    <Select
+                      value={generalEnglish || "__none__"}
+                      onValueChange={(v) => setGeneralEnglish(v === "__none__" ? "" : v)}
+                      disabled={!canEdit}
+                    >
+                      <SelectTrigger className="w-full font-mono">
+                        <SelectValue placeholder="–" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">–</SelectItem>
+                        {AL_GRADES.map((g) => (
+                          <SelectItem key={g} value={g}>
+                            {g}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="al-cgt" className={fieldLabel}>
+                      Common General Test
+                    </Label>
+                    <Input
+                      id="al-cgt"
+                      value={commonGeneralTest}
+                      disabled={!canEdit}
+                      onChange={(e) => setCommonGeneralTest(e.target.value)}
+                      placeholder="072"
+                      className="font-mono"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="al-doename" className={fieldLabel}>
+                      Name on the result sheet
+                    </Label>
+                    <Input
+                      id="al-doename"
+                      value={doeName}
+                      disabled={!canEdit}
+                      onChange={(e) => setDoeName(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          </Step>
+
+          <Step n={3} title="Status and notes">
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={checkStatus}
+              disabled={!canEdit}
+              onValueChange={(v) => v && setCheckStatus(v as AlCheckStatus)}
+              aria-label="Checking status"
+              className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4"
+            >
+              {QUICK_STATUSES.map((key) => (
+                <ToggleGroupItem
+                  key={key}
+                  value={key}
+                  title={CHECK_STATUS_META[key].label}
+                  className="data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-primary w-full rounded-md first:rounded-md last:rounded-md data-[variant=outline]:border-l"
+                >
+                  {CHECK_STATUS_META[key].shortLabel}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="al-nic" className="text-xs">
-                  Student NIC (editable if parent/typo NIC)
+              <div className="space-y-2">
+                <Label htmlFor="al-nic" className={fieldLabel}>
+                  NIC
                 </Label>
                 <Input
                   id="al-nic"
@@ -580,14 +814,14 @@ export function StudentResultDrawer({
                   className="font-mono text-sm"
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Assigned Member</Label>
+              <div className="space-y-2">
+                <Label className={fieldLabel}>Assigned to</Label>
                 <Select value={assignedTo} onValueChange={setAssignedTo} disabled={!canEdit}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Unassigned" />
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Not assigned" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">Unassigned</SelectItem>
+                    <SelectItem value="__none__">Not assigned</SelectItem>
                     {team.map((m) => (
                       <SelectItem key={m.id} value={m.id}>
                         {m.fullName}
@@ -597,245 +831,10 @@ export function StudentResultDrawer({
                 </Select>
               </div>
             </div>
-          </div>
 
-          <Separator />
-
-          {/* Structured DoE A/L Results */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wide">Structured A/L Result</h3>
-              {formatResultSummary(subjects.filter((s) => s.name && s.grade)) && (
-                <Badge variant="default" className="tabular-nums">
-                  {formatResultSummary(subjects.filter((s) => s.name && s.grade))}
-                </Badge>
-              )}
-            </div>
-
-            {/* Prominent ICT Grade Picker */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">ICT Result</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {["A", "B", "C", "S", "F", "AB"].map((g) => {
-                  const active = ictGrade === g;
-                  return (
-                    <button
-                      key={g}
-                      type="button"
-                      disabled={!canEdit}
-                      onClick={() => handleIctGradeSelect(g)}
-                      className={cn(
-                        "min-w-11 rounded-lg border px-3 py-1.5 text-sm font-bold transition",
-                        active
-                          ? cn(GRADE_PILL_STYLES[g], "ring-primary/40 ring-2")
-                          : "border-border hover:bg-muted/60 text-muted-foreground",
-                      )}
-                    >
-                      {g}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="al-index" className="text-xs">
-                  DoE Exam Index Number
-                </Label>
-                <Input
-                  id="al-index"
-                  value={examIndex}
-                  disabled={!canEdit}
-                  onChange={(e) => setExamIndex(e.target.value)}
-                  placeholder="e.g. 1234567"
-                  className="font-mono"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Subject Stream</Label>
-                <Select
-                  value={AL_STREAMS.includes(stream as (typeof AL_STREAMS)[number]) ? stream : stream ? "__custom__" : "__none__"}
-                  onValueChange={(v) => {
-                    if (v === "__none__") setStream("");
-                    else if (v !== "__custom__") setStream(v);
-                  }}
-                  disabled={!canEdit}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select stream" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Not set</SelectItem>
-                    {AL_STREAMS.map((st) => (
-                      <SelectItem key={st} value={st}>
-                        {st}
-                      </SelectItem>
-                    ))}
-                    {stream && !AL_STREAMS.includes(stream as (typeof AL_STREAMS)[number]) && (
-                      <SelectItem value="__custom__">{stream}</SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="al-zscore" className="text-xs">
-                  Z-Score
-                </Label>
-                <Input
-                  id="al-zscore"
-                  inputMode="decimal"
-                  value={zScore}
-                  disabled={!canEdit}
-                  onChange={(e) => setZScore(e.target.value)}
-                  placeholder="1.8452"
-                  className="font-mono tabular-nums"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="al-dr" className="text-xs">
-                  District Rank
-                </Label>
-                <Input
-                  id="al-dr"
-                  inputMode="numeric"
-                  value={districtRank}
-                  disabled={!canEdit}
-                  onChange={(e) => setDistrictRank(e.target.value.replace(/\D/g, ""))}
-                  placeholder="14"
-                  className="font-mono tabular-nums"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="al-ir" className="text-xs">
-                  Island Rank
-                </Label>
-                <Input
-                  id="al-ir"
-                  inputMode="numeric"
-                  value={islandRank}
-                  disabled={!canEdit}
-                  onChange={(e) => setIslandRank(e.target.value.replace(/\D/g, ""))}
-                  placeholder="285"
-                  className="font-mono tabular-nums"
-                />
-              </div>
-            </div>
-
-            {/* Subject Rows */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs">Core Subjects &amp; Grades</Label>
-                {canEdit && subjects.length < 6 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-6 px-2 text-xs"
-                    onClick={() => setSubjects((prev) => [...prev, { name: "", grade: "" }])}
-                  >
-                    <PlusIcon className="mr-1 size-3" />
-                    Add subject
-                  </Button>
-                )}
-              </div>
-              <div className="space-y-2">
-                {subjects.map((subj, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <Input
-                      value={subj.name}
-                      disabled={!canEdit}
-                      onChange={(e) => updateSubject(idx, { name: e.target.value })}
-                      placeholder={`Subject ${idx + 1}`}
-                      className="flex-1 text-sm"
-                    />
-                    <Select
-                      value={subj.grade || "__none__"}
-                      onValueChange={(v) => updateSubject(idx, { grade: v === "__none__" ? "" : v })}
-                      disabled={!canEdit}
-                    >
-                      <SelectTrigger className="w-20 font-semibold">
-                        <SelectValue placeholder="—" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">—</SelectItem>
-                        {AL_GRADES.map((g) => (
-                          <SelectItem key={g} value={g}>
-                            {g}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {canEdit && subjects.length > 3 && (
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="size-8 shrink-0"
-                        onClick={() => setSubjects((prev) => prev.filter((_, i) => i !== idx))}
-                      >
-                        <Trash2Icon className="size-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-1">
-                <Label className="text-xs">General English</Label>
-                <Select
-                  value={generalEnglish || "__none__"}
-                  onValueChange={(v) => setGeneralEnglish(v === "__none__" ? "" : v)}
-                  disabled={!canEdit}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="—" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">—</SelectItem>
-                    {AL_GRADES.map((g) => (
-                      <SelectItem key={g} value={g}>
-                        {g}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="al-cgt" className="text-xs">
-                  Common General Test
-                </Label>
-                <Input
-                  id="al-cgt"
-                  value={commonGeneralTest}
-                  disabled={!canEdit}
-                  onChange={(e) => setCommonGeneralTest(e.target.value)}
-                  placeholder="e.g. 072"
-                  className="font-mono"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="al-doename" className="text-xs">
-                  DoE Official Name
-                </Label>
-                <Input
-                  id="al-doename"
-                  value={doeName}
-                  disabled={!canEdit}
-                  onChange={(e) => setDoeName(e.target.value)}
-                  placeholder="From result sheet"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="al-notes" className="text-xs">
-                Follow-up Notes
+              <Label htmlFor="al-notes" className={fieldLabel}>
+                Notes
               </Label>
               <Textarea
                 id="al-notes"
@@ -843,111 +842,117 @@ export function StudentResultDrawer({
                 value={notes}
                 disabled={!canEdit}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Called on…, university preference, wrong NIC, remarks…"
+                placeholder="When you called, university plans, a wrong NIC"
               />
             </div>
+          </Step>
 
-            <div className="flex items-start gap-2.5">
+          <Collapsible className="group/details border-t pt-4">
+            <CollapsibleTrigger asChild>
+              <Button type="button" variant="ghost" size="sm" className="text-muted-foreground -ml-2 h-8 px-2">
+                <ChevronRightIcon className="transition-transform group-data-[state=open]/details:rotate-90" />
+                Student details
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="space-y-4 pt-3">
+              <dl className="grid grid-cols-5 gap-2">
+                {(
+                  [
+                    ["Enrolments", student.enrollments],
+                    ["Live", student.liveSessions],
+                    ["Recordings", student.recordingsWatched],
+                    ["Hours", student.studyHours],
+                    ["Papers", student.papersWritten],
+                  ] as const
+                ).map(([label, val]) => (
+                  <div key={label} className="bg-muted/50 rounded-lg px-2 py-2">
+                    <dd className="font-mono text-base tabular-nums">{val}</dd>
+                    <dt className="text-muted-foreground truncate text-xs">{label}</dt>
+                  </div>
+                ))}
+              </dl>
+              <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-2 text-sm">
+                <dt className="text-muted-foreground">Mobile</dt>
+                <dd className="font-mono">
+                  {student.mobileNorm ? formatPhoneDisplay(student.mobileNorm) : student.mobile || "Not given"}
+                </dd>
+                <dt className="text-muted-foreground">WhatsApp</dt>
+                <dd className="font-mono">
+                  {student.whatsappNorm ? formatPhoneDisplay(student.whatsappNorm) : student.whatsapp || "Not given"}
+                </dd>
+                <dt className="text-muted-foreground">Email</dt>
+                <dd className="break-all">{student.email || "Not given"}</dd>
+                {student.alternateEmails.length > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">Merged emails</dt>
+                    <dd className="break-all">{student.alternateEmails.join(", ")}</dd>
+                  </>
+                )}
+                {student.alternateNics.length > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">Other NICs</dt>
+                    <dd className="font-mono">{student.alternateNics.join(", ")}</dd>
+                  </>
+                )}
+                <dt className="text-muted-foreground">Date of birth</dt>
+                <dd>{student.dateOfBirth || (student.birthYear ? `Born ${student.birthYear}` : "Not given")}</dd>
+                <dt className="text-muted-foreground">LMS index</dt>
+                <dd className="font-mono">{student.lmsStudentIndex || "Not given"}</dd>
+                {student.institute && (
+                  <>
+                    <dt className="text-muted-foreground">Institute</dt>
+                    <dd>{student.institute}</dd>
+                  </>
+                )}
+                <dt className="text-muted-foreground">Address</dt>
+                <dd>{student.address || "Not given"}</dd>
+              </dl>
+            </CollapsibleContent>
+          </Collapsible>
+        </div>
+
+        {canEdit && (
+          <div className="bg-background flex flex-wrap items-center justify-between gap-3 border-t p-4">
+            <div className="flex min-w-0 flex-1 items-start gap-2">
               <Checkbox
                 id="al-consent"
                 checked={consent}
-                disabled={!canEdit || Boolean(student.consentAt)}
+                disabled={Boolean(student.consentAt)}
                 onCheckedChange={(v) => setConsent(v === true)}
                 className="mt-0.5"
               />
               <Label htmlFor="al-consent" className="text-xs leading-snug font-normal">
-                The student agreed that PA ICT may keep this result
-                {student.consentAt ? ` (since ${new Date(student.consentAt).toLocaleDateString()})` : ""}. Needed before a
-                result can be saved.
+                The student agreed we may keep this result
+                {student.consentAt ? `, since ${new Date(student.consentAt).toLocaleDateString()}` : ""}
               </Label>
             </div>
-          </div>
-
-          <Separator />
-
-          {/* LMS Class Activity & Student Details */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide">LMS Activity &amp; Profile</h3>
-            <div className="grid grid-cols-5 gap-2 text-center">
-              {[
-                ["Enrol", student.enrollments],
-                ["Live", student.liveSessions],
-                ["Recs", student.recordingsWatched],
-                ["Hours", student.studyHours],
-                ["Papers", student.papersWritten],
-              ].map(([label, val]) => (
-                <div key={String(label)} className="bg-muted/50 rounded-lg py-2">
-                  <p className="text-base font-semibold tabular-nums">{val}</p>
-                  <p className="text-muted-foreground text-[11px]">{label}</p>
-                </div>
-              ))}
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" disabled={saving} onClick={() => handleSave(false)}>
+                Save
+              </Button>
+              <Button type="button" disabled={saving} onClick={() => handleSave(true)}>
+                {saving && <Loader2Icon className="animate-spin" />}
+                {hasNext ? "Save & next" : "Save & claim next"}
+              </Button>
             </div>
-            <dl className="grid grid-cols-[105px_1fr] gap-x-3 gap-y-1.5 text-xs">
-              <dt className="text-muted-foreground">Mobile</dt>
-              <dd className="font-mono">{student.mobileNorm ? formatPhoneDisplay(student.mobileNorm) : student.mobile || "—"}</dd>
-              <dt className="text-muted-foreground">WhatsApp</dt>
-              <dd className="font-mono">{student.whatsappNorm ? formatPhoneDisplay(student.whatsappNorm) : student.whatsapp || "—"}</dd>
-              <dt className="text-muted-foreground">Email</dt>
-              <dd className="break-all">{student.email || "—"}</dd>
-              {student.alternateEmails.length > 0 && (
-                <>
-                  <dt className="text-muted-foreground">Merged emails</dt>
-                  <dd className="break-all">{student.alternateEmails.join(", ")}</dd>
-                </>
-              )}
-              {student.alternateNics.length > 0 && (
-                <>
-                  <dt className="text-muted-foreground">Other NICs</dt>
-                  <dd className="font-mono">{student.alternateNics.join(", ")}</dd>
-                </>
-              )}
-              <dt className="text-muted-foreground">Date of birth</dt>
-              <dd>{student.dateOfBirth || (student.birthYear ? `Born ${student.birthYear}` : "—")}</dd>
-              <dt className="text-muted-foreground">LMS Index</dt>
-              <dd className="font-mono">{student.lmsStudentIndex || "—"}</dd>
-              <dt className="text-muted-foreground">Address</dt>
-              <dd>{student.address || "—"}</dd>
-            </dl>
           </div>
-        </div>
-
-        {/* Sticky Footer */}
-        <div className="border-border bg-background flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3">
-          <div className="flex items-center gap-1.5">
-            <Button type="button" size="sm" variant="outline" disabled={!hasPrev || saving} onClick={onPrev}>
-              <ArrowUpIcon className="mr-1 size-3.5" />
-              Prev
-            </Button>
-            <Button type="button" size="sm" variant="outline" disabled={!hasNext || saving} onClick={onNext}>
-              Next
-              <ArrowDownIcon className="ml-1 size-3.5" />
-            </Button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {canEdit && (
-              <>
-                <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => handleSave(false)}>
-                  {saving ? <Loader2Icon className="mr-1.5 size-3.5 animate-spin" /> : null}
-                  Save
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={saving}
-                  onClick={() => handleSave(hasNext)}
-                >
-                  {saving ? <Loader2Icon className="mr-1.5 size-3.5 animate-spin" /> : null}
-                  {hasNext ? "Save & Next" : "Save & Claim Next"}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={onClaimNext} title="Claim next unassigned pending student">
-                  Claim next
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
+        )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** One numbered step of the panel. */
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4" aria-labelledby={`al-step-${n}`}>
+      <h3 id={`al-step-${n}`} className="flex items-center gap-2.5 text-sm font-medium">
+        <span className="bg-muted text-muted-foreground inline-flex size-6 items-center justify-center rounded-full font-mono text-xs">
+          {n}
+        </span>
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }
