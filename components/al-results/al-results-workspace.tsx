@@ -519,7 +519,9 @@ export function AlResultsWorkspace({
           />
         ) : (
           <div className="space-y-4">
-            <SlidingTabs aria-label="A/L Results views" tabs={viewTabs} value={activeTab} />
+            <div className="max-w-full overflow-x-auto">
+              <SlidingTabs aria-label="A/L Results views" tabs={viewTabs} value={activeTab} />
+            </div>
 
             {activeTab === "students" && (
               <div className="space-y-4">
@@ -539,7 +541,9 @@ export function AlResultsWorkspace({
                 />
               ) : (
                 <>
-                  <SlidingTabs aria-label="Which students" tabs={cohortTabs} value={preset} />
+                  <div className="max-w-full overflow-x-auto">
+                    <SlidingTabs aria-label="Which students" tabs={cohortTabs} value={preset} />
+                  </div>
 
                   <StudentFilterBar
                     filters={filters}

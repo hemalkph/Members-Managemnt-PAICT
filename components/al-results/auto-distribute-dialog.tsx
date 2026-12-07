@@ -111,7 +111,7 @@ export function AutoDistributeDialog({
               <SelectContent>
                 {QUALITY_PRESETS.map((p) => (
                   <SelectItem key={p.key} value={p.key}>
-                    {p.label} — {p.description}
+                    {p.label}
                   </SelectItem>
                 ))}
               </SelectContent>
