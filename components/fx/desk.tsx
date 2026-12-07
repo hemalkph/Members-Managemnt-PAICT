@@ -38,7 +38,7 @@ export function Desk({ children, className, sheets = "right" }: { children: Reac
   return (
     <section
       className={cn(
-        "relative isolate overflow-hidden rounded-3xl text-white",
+        "relative isolate overflow-clip rounded-3xl text-white",
         "bg-[radial-gradient(120%_140%_at_0%_0%,#0a47c4_0%,#0838A8_38%,#062a80_100%)]",
         "dark:bg-[radial-gradient(120%_140%_at_0%_0%,#0b3a9a_0%,#072a78_45%,#041a4f_100%)]",
         className,

@@ -1,0 +1,115 @@
+"use client";
+
+import {
+  ChevronDownIcon,
+  DownloadIcon,
+  FileUpIcon,
+  Link2Icon,
+  MessageSquareTextIcon,
+  PlusIcon,
+  SendIcon,
+  ShuffleIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+/** Every batch-level action in one menu, so the page has a single main action (Claim next student). */
+export function BatchToolsMenu({
+  canEdit,
+  hasCampaign,
+  hasStudents,
+  onNewBatch,
+  onUpload,
+  onShareLink,
+  onAutoSplit,
+  onMessage,
+  onAskForResults,
+  onExportCsv,
+}: {
+  canEdit: boolean;
+  hasCampaign: boolean;
+  hasStudents: boolean;
+  onNewBatch: () => void;
+  onUpload: () => void;
+  onShareLink: () => void;
+  onAutoSplit: () => void;
+  onMessage: () => void;
+  onAskForResults: () => void;
+  onExportCsv: () => void;
+}) {
+  const editCampaign = canEdit && hasCampaign;
+  if (!canEdit && !(hasCampaign && hasStudents)) return null;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button className="h-10 rounded-full bg-white px-5 text-[#0838A8] shadow-md hover:bg-white/90">
+          Batch tools
+          <ChevronDownIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        {canEdit && (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Batch</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={onNewBatch}>
+              <PlusIcon />
+              New batch
+            </DropdownMenuItem>
+            {editCampaign && (
+              <DropdownMenuItem onSelect={onUpload}>
+                <FileUpIcon />
+                Upload Results.xlsx
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+        )}
+        {editCampaign && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Students</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={onAutoSplit}>
+                <ShuffleIcon />
+                Auto-split between the team
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onShareLink}>
+                <Link2Icon />
+                Student form link
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>WhatsApp</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={onMessage}>
+                <MessageSquareTextIcon />
+                Edit the message
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onAskForResults}>
+                <SendIcon />
+                Ask for results
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
+        {hasCampaign && hasStudents && (
+          <>
+            {canEdit && <DropdownMenuSeparator />}
+            <DropdownMenuItem onSelect={onExportCsv}>
+              <DownloadIcon />
+              Export CSV
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

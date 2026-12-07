@@ -85,14 +85,14 @@ export const SHY_META: Record<AlShyBucket, { label: string; shortLabel: string; 
 
 export const NIC_STATUS_META: Record<AlNicStatus, { label: string; hint: string }> = {
   valid: { label: "Valid NIC", hint: "Student-age NIC ready to check on doenets.lk" },
-  parent_nic: { label: "Parent NIC", hint: "Birth year looks like a parent's NIC — verify student NIC or Index" },
+  parent_nic: { label: "Parent NIC", hint: "Birth year looks like a parent's NIC, check the student's NIC or index" },
   invalid: { label: "Invalid NIC", hint: "NIC format has a typo or wrong length" },
-  missing: { label: "No NIC", hint: "No NIC on LMS profile — request Index/NIC via WhatsApp" },
+  missing: { label: "No NIC", hint: "No NIC on the LMS profile, ask for the index or NIC on WhatsApp" },
 };
 
 export const QUALITY_PRESETS: { key: AlQualityPreset; label: string; description: string }[] = [
   { key: "quality", label: "Bought + came to class", description: "Enrolled & joined live / watched recordings / study hours" },
-  { key: "strict", label: "Strict — joined live", description: "Enrolled & at least 1 live session" },
+  { key: "strict", label: "Joined a live class", description: "Enrolled & at least 1 live session" },
   { key: "enrolled", label: "Bought a class", description: "Enrollments ≥ 1" },
   { key: "all", label: "All students", description: "Everyone imported in this campaign" },
 ];

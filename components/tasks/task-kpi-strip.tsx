@@ -16,9 +16,9 @@ export type TaskKpiItem = {
 };
 
 /** Glass figure tiles for the desk: label, a number that counts up, one line of context. Clicking one filters the list. */
-export function TaskKpiStrip({ items }: { items: TaskKpiItem[] }) {
+export function TaskKpiStrip({ items, className }: { items: TaskKpiItem[]; className?: string }) {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className={cn("grid grid-cols-2 gap-3 lg:grid-cols-4", className)}>
       {items.map((item, i) => {
         const interactive = Boolean(item.onClick);
         const warn = item.tone === "destructive" && item.value > 0;
