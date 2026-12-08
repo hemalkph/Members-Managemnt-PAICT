@@ -31,3 +31,17 @@ export function periodRuler(month: string, todayIso: string): PeriodRuler {
     state,
   };
 }
+
+/** One entry per day of a pay month, for the day ticks on the ruler. `newMonth` names the month on its 1st. */
+export function periodTicks(month: string): { label: string; newMonth: string | null }[] {
+  const { first, last } = periodDays(month);
+  const days = dayNo(last) - dayNo(first) + 1;
+  return Array.from({ length: days }, (_, i) => {
+    const d = new Date(Date.parse(`${first}T00:00:00Z`) + i * 86_400_000);
+    const iso = d.toISOString().slice(0, 10);
+    return {
+      label: label(iso),
+      newMonth: d.getUTCDate() === 1 ? d.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) : null,
+    };
+  });
+}
