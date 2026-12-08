@@ -17,6 +17,8 @@ import { getPayMonth } from "@/lib/payments";
 import { getStructure } from "@/lib/organisation/structure";
 import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/lib/core/validation";
+import { matchesSearch } from "@/lib/review/preview";
+import { findRepeat } from "@/lib/review/repeats";
 import { waitingHours, waitingText } from "@/lib/review/waiting";
 
 export const metadata: Metadata = { title: "Work review" };
@@ -35,6 +37,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
   const member = uuid.safeParse(param(sp.member)).success ? param(sp.member) : null;
   const role = uuid.safeParse(param(sp.role)).success ? param(sp.role) : null;
   const section = uuid.safeParse(param(sp.section)).success ? param(sp.section) : null;
+  const q = param(sp.q).slice(0, 100);
 
   const supabase = await createClient();
   const [structure, { data: members }, payMonth, { data: limitData }, { data: waitingData }] = await Promise.all([
@@ -53,7 +56,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
   let query = supabase
     .from("submissions")
     .select(
-      "id, title, description, quantity, date_done, links, status, admin_comment, resubmitted_at, reviewed_at, created_at, updated_at, work_month, member:profiles!submissions_user_id_fkey(full_name, email), reviewer:profiles!submissions_reviewed_by_fkey(full_name), roles(name, sections(name)), rate_items(name, unit), exam:exams(name, batch:batches(name)), centre:centres(name), unit_price, amount, task_id, submission_attachments(id, file_name, size_bytes), submission_videos(drive_file_id, name, source, folder_name, duration_ms)",
+      "id, user_id, title, description, quantity, date_done, links, status, admin_comment, resubmitted_at, reviewed_at, created_at, updated_at, work_month, member:profiles!submissions_user_id_fkey(full_name, email), reviewer:profiles!submissions_reviewed_by_fkey(full_name), roles(name, sections(name)), rate_items(name, unit), exam:exams(name, batch:batches(name)), centre:centres(name), unit_price, amount, task_id, submission_attachments(id, file_name, size_bytes), submission_videos(drive_file_id, name, source, folder_name, duration_ms)",
     )
     .eq("work_month", monthKeyToDate(month))
     .order("created_at", { ascending: false });
@@ -66,44 +69,51 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
   }
 
   const { data } = await query;
-  // The tabs count every status in the month; the list shows the chosen one.
   const all = data ?? [];
+  const monthRows: ReviewRow[] = all.map((s) => ({
+    id: s.id,
+    title: s.title,
+    description: s.description,
+    quantity: s.quantity,
+    date_done: s.date_done,
+    links: s.links,
+    status: s.status,
+    admin_comment: s.admin_comment,
+    resubmittedAt: s.resubmitted_at,
+    reviewed_at: s.reviewed_at,
+    created_at: s.created_at,
+    updatedAt: s.updated_at,
+    month: dateToMonthKey(s.work_month),
+    userId: s.user_id,
+    memberName: s.member?.full_name || s.member?.email || "Unknown",
+    memberEmail: s.member?.email ?? "",
+    roleName: s.roles?.name ?? "—",
+    sectionName: s.roles?.sections?.name ?? "—",
+    reviewerName: s.reviewer?.full_name ?? null,
+    workType: s.rate_items?.name ?? null,
+    examLabel: s.exam ? `${s.exam.batch?.name ? `${s.exam.batch.name} – ` : ""}${s.exam.name}` : null,
+    centreName: s.centre?.name ?? null,
+    unit: s.rate_items?.unit ?? null,
+    unitPrice: s.unit_price === null ? null : Number(s.unit_price),
+    amount: s.amount === null ? null : Number(s.amount),
+    attachments: s.submission_attachments,
+    videos: s.submission_videos,
+    fromPaper: Boolean(s.task_id) && /page/i.test(s.rate_items?.unit ?? ""),
+  }));
+  // The tabs count every status among the search matches; the list shows the chosen one.
+  const found = monthRows.filter((r) => matchesSearch(r, q));
   const counts = {
-    pending: all.filter((s) => s.status === "pending").length,
-    approved: all.filter((s) => s.status === "approved").length,
-    rejected: all.filter((s) => s.status === "rejected").length,
+    pending: found.filter((r) => r.status === "pending").length,
+    approved: found.filter((r) => r.status === "approved").length,
+    rejected: found.filter((r) => r.status === "rejected").length,
   };
-  const rows: ReviewRow[] = all
-    .filter((s) => !status || s.status === status)
-    .map((s) => ({
-      id: s.id,
-      title: s.title,
-      description: s.description,
-      quantity: s.quantity,
-      date_done: s.date_done,
-      links: s.links,
-      status: s.status,
-      admin_comment: s.admin_comment,
-      resubmittedAt: s.resubmitted_at,
-      reviewed_at: s.reviewed_at,
-      created_at: s.created_at,
-      updatedAt: s.updated_at,
-      month: dateToMonthKey(s.work_month),
-      memberName: s.member?.full_name || s.member?.email || "Unknown",
-      memberEmail: s.member?.email ?? "",
-      roleName: s.roles?.name ?? "—",
-      sectionName: s.roles?.sections?.name ?? "—",
-      reviewerName: s.reviewer?.full_name ?? null,
-      workType: s.rate_items?.name ?? null,
-      examLabel: s.exam ? `${s.exam.batch?.name ? `${s.exam.batch.name} – ` : ""}${s.exam.name}` : null,
-      centreName: s.centre?.name ?? null,
-      unit: s.rate_items?.unit ?? null,
-      unitPrice: s.unit_price === null ? null : Number(s.unit_price),
-      amount: s.amount === null ? null : Number(s.amount),
-      attachments: s.submission_attachments,
-      videos: s.submission_videos,
-      fromPaper: Boolean(s.task_id) && /page/i.test(s.rate_items?.unit ?? ""),
-    }));
+  // Repeats are checked across the whole month, so an approved twin still shows on waiting work.
+  const rows = found
+    .filter((r) => !status || r.status === status)
+    .map((r) => {
+      const twin = findRepeat(monthRows, r);
+      return { ...r, repeat: twin && { id: twin.id, createdAt: twin.created_at } };
+    });
 
   return (
     <div className="space-y-6">
@@ -111,9 +121,13 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
         <PageHeader
           title="Work review"
           description="Open a submission to see it, then approve it or send it back"
-          actions={canEdit ? <ReviewTimePopover hours={limitHours} /> : undefined}
+          actions={
+            <>
+              <PeriodRuler month={month} className="w-full sm:w-72" />
+              {canEdit && <ReviewTimePopover hours={limitHours} />}
+            </>
+          }
         />
-        <PeriodRuler month={month} className="max-w-xl" />
         {waiting && waiting.over_limit > 0 && waiting.oldest_at && (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <span className="text-amber-700 tabular-nums dark:text-amber-300">
@@ -132,16 +146,18 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
         )}
       </div>
       {!canEdit && <ReadOnlyNotice />}
-      <ReviewStatusTabs counts={counts} active={status ?? "all"} />
-      <ReviewFilters
-        month={month}
-        sections={structure.map((s) => ({
-          id: s.id,
-          name: s.name,
-          roles: s.roles.map((r) => ({ id: r.id, name: r.name })),
-        }))}
-        members={(members ?? []).map((m) => ({ id: m.id, name: m.full_name || m.email }))}
-      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <ReviewStatusTabs counts={counts} active={status ?? "all"} />
+        <ReviewFilters
+          month={month}
+          sections={structure.map((s) => ({
+            id: s.id,
+            name: s.name,
+            roles: s.roles.map((r) => ({ id: r.id, name: r.name })),
+          }))}
+          members={(members ?? []).map((m) => ({ id: m.id, name: m.full_name || m.email }))}
+        />
+      </div>
       {payMonth && (
         <Alert>
           <LockIcon />
@@ -155,11 +171,11 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
       {rows.length === 0 ? (
         <EmptyState
           icon={InboxIcon}
-          title={status === "pending" ? "All reviewed" : "Nothing to show"}
+          title={status === "pending" && !q ? "All reviewed" : "Nothing to show"}
           description={
-            status === "pending"
+            status === "pending" && !q
               ? `Nothing is waiting for ${monthLabel(month)}`
-              : `No submissions match these filters for ${monthLabel(month)}`
+              : `No submissions match ${q ? `"${q}"` : "these filters"} for ${monthLabel(month)}`
           }
         />
       ) : (

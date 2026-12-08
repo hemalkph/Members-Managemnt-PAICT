@@ -22,8 +22,10 @@ export function OwnerSelect({
   const [pending, startTransition] = useTransition();
   const change = (value: string) =>
     startTransition(async () => {
-      const res = await setCallOwnerAction({ class_id: classId, owner_id: value === NONE ? null : value });
-      if (!res.ok) return void toast.error(res.error);
+      const res = await setCallOwnerAction({ class_id: classId, owner_id: value === NONE ? null : value }).catch(
+        () => null,
+      );
+      if (!res?.ok) return void toast.error(res ? res.error : "Could not save. Check the connection and try again");
       toast.success(res.message);
       router.refresh();
     });

@@ -16,6 +16,7 @@ import { formatDate, formatLKR } from "@/lib/core/format";
 import { focusAfterClose } from "@/lib/review/navigation";
 import { waitingSince } from "@/lib/review/waiting";
 import { ReviewCards } from "./review-cards";
+import { ReviewInbox, useWideReview } from "./review-inbox";
 import { ReviewSheet, SentAgainBadge, type ReviewRow } from "./review-sheet";
 import { WaitingChip } from "./waiting-chip";
 
@@ -32,6 +33,7 @@ export function ReviewTable({
   nowMs: number;
 }) {
   const router = useRouter();
+  const wide = useWideReview();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openId, setOpenIdState] = useState<string | null>(null);
   // The row last viewed and where it sat, so closing the panel can hand focus back to it.
@@ -108,9 +110,13 @@ export function ReviewTable({
         )}
       </div>
 
-      <ReviewCards rows={rows} readOnly={readOnly} limitHours={limitHours} nowMs={nowMs} onOpen={setOpenId} />
+      {wide && <ReviewInbox rows={rows} readOnly={readOnly} selected={selected} onToggle={toggle} />}
 
-      <Card className="hidden py-0 md:flex">
+      <div className="min-[1280px]:hidden">
+        <ReviewCards rows={rows} readOnly={readOnly} limitHours={limitHours} nowMs={nowMs} onOpen={setOpenId} />
+      </div>
+
+      <Card className="hidden py-0 md:flex min-[1280px]:hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -215,7 +221,7 @@ export function ReviewTable({
       </Card>
 
       {!readOnly && selectedPending.length > 0 && (
-        <div className="bg-background/95 sticky bottom-4 z-20 hidden items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-lg backdrop-blur md:flex">
+        <div className="glass-bar sticky bottom-4 z-20 hidden items-center justify-between gap-3 rounded-xl border px-4 py-3 md:flex">
           <span className="text-sm tabular-nums">
             {selectedPending.length} selected
             {selectedValue > 0 && (

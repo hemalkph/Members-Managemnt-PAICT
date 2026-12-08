@@ -163,7 +163,7 @@ export function PrintPlan({
                     {/* Scannable 3-part math breakdown */}
                     <div className="bg-muted/35 space-y-2 rounded-lg border p-3 text-xs">
                       <div className="space-y-1">
-                        <p className="text-muted-foreground font-medium tracking-wide uppercase text-[10px]">Need</p>
+                        <p className="text-muted-foreground text-xs">Need</p>
                         {stillThis > 0 && (
                           <p>
                             <span className="font-medium tabular-nums">{stillThis}</span> still to give in{" "}

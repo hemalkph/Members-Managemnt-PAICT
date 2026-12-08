@@ -123,7 +123,7 @@ export function BookletEmblem({
         {line1}
       </span>
       {line2 && (
-        <span className={cn("mt-0.5 font-bold tracking-tight", size === "lg" ? "text-xs" : "text-[10.5px]")}>
+        <span className={cn("mt-0.5 font-medium tracking-tight", size === "lg" ? "text-xs" : "text-[10.5px]")}>
           {line2}
         </span>
       )}
@@ -145,7 +145,7 @@ export function BookletEmblem({
 /**
  * 10-block physical stack supply gauge: each block represents 10% of the copies
  * still needed this month. Solid = on shelf, tinted = at press, hollow = gap,
- * dashed = shelf not counted yet.
+ * a shelf not counted yet reads "Not counted".
  */
 export function SupplyGauge({
   row,
@@ -156,14 +156,14 @@ export function SupplyGauge({
 }) {
   const blocks = 10;
   const left = leftThisMonth(row);
+  if (row.status === "not_counted") {
+    return <span className={cn("text-muted-foreground text-xs", className)}>Not counted</span>;
+  }
 
   let tooltipText = "";
-  let cells: { kind: "solid" | "print" | "empty" | "dashed"; tone?: "destructive" | "warning" | "success" }[] = [];
+  let cells: { kind: "solid" | "print" | "empty"; tone?: "destructive" | "warning" | "success" }[] = [];
 
-  if (row.status === "not_counted") {
-    tooltipText = "Shelf not counted yet";
-    cells = Array.from({ length: blocks }, () => ({ kind: "dashed" }));
-  } else if (row.status === "not_scheduled") {
+  if (row.status === "not_scheduled") {
     const filled = row.on_hand > 0 ? Math.min(blocks, Math.max(2, Math.ceil(row.on_hand / 25))) : 0;
     tooltipText = `${row.on_hand} on shelf · not scheduled this month`;
     cells = Array.from({ length: blocks }, (_, i) =>
@@ -199,7 +199,6 @@ export function SupplyGauge({
                 key={idx}
                 className={cn(
                   "h-3.5 w-2 rounded-[2px] transition-colors",
-                  c.kind === "dashed" && "border border-dashed border-muted-foreground/35 bg-transparent",
                   c.kind === "solid" && c.tone === "success" && "bg-success",
                   c.kind === "solid" && c.tone === "warning" && "bg-amber-500 dark:bg-warning",
                   c.kind === "solid" && c.tone === "destructive" && "bg-destructive",

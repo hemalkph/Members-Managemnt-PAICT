@@ -143,9 +143,9 @@ export function TemplateEditor({
         name: name.trim(),
         body: body.trim(),
         is_default: isDefault,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
+      }).catch(() => null);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not save. Check the connection and try again");
         return;
       }
       toast.success(res.message);
@@ -158,9 +158,9 @@ export function TemplateEditor({
   const remove = () => {
     if (selectedId === "new") return;
     startTransition(async () => {
-      const res = await deleteFeeTemplateAction(selectedId);
-      if (!res.ok) {
-        toast.error(res.error);
+      const res = await deleteFeeTemplateAction(selectedId).catch(() => null);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not remove. Check the connection and try again");
         return;
       }
       toast.success(res.message);
@@ -262,12 +262,7 @@ export function TemplateEditor({
                   />
                 </div>
                 <div className="flex items-center gap-2 pb-2">
-                  <Switch
-                    id="tpl-default"
-                    checked={isDefault}
-                    onCheckedChange={setIsDefault}
-                    disabled={!canEdit}
-                  />
+                  <Switch id="tpl-default" checked={isDefault} onCheckedChange={setIsDefault} disabled={!canEdit} />
                   <Label htmlFor="tpl-default" className="cursor-pointer text-xs font-medium">
                     Default template
                   </Label>

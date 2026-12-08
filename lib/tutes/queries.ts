@@ -58,6 +58,24 @@ export async function getTuteBatches(supabase: Client) {
   return (data ?? []).map((b) => ({ id: b.id, name: b.name, isActive: b.is_active }));
 }
 
+/** Signed cover links by tute id, chained onto its query so signing runs alongside the other queries. */
+export async function coverUrlsFor(
+  supabase: Client,
+  query: PromiseLike<{ data: { id: string; cover_path: string | null }[] | null }>,
+): Promise<Record<string, string>> {
+  const { data } = await query;
+  const signed = await signedTuteCoverUrls(
+    supabase,
+    (data ?? []).map((c) => c.cover_path),
+  );
+  const urls: Record<string, string> = {};
+  for (const c of data ?? []) {
+    const url = c.cover_path ? signed.get(c.cover_path) : undefined;
+    if (url) urls[c.id] = url;
+  }
+  return urls;
+}
+
 /** Everything the Tute stock page shows for one month (one shelf for every batch). */
 export async function getTuteWorkspace(supabase: Client, month: string) {
   const [stock, jobs, printers, moves, directory, report, held, pace, papers, classes, covers] = await Promise.all([
@@ -79,21 +97,10 @@ export async function getTuteWorkspace(supabase: Client, month: string) {
     supabase.rpc("tute_pace_status"),
     supabase.rpc("tute_paper_options"),
     supabase.from("fee_classes").select("id, name, batches(name)").eq("is_active", true).order("name"),
-    supabase.from("class_tutes").select("id, cover_path").not("cover_path", "is", null),
+    coverUrlsFor(supabase, supabase.from("class_tutes").select("id, cover_path").not("cover_path", "is", null)),
   ]);
   if (stock.error) throw new Error(stock.error.message);
-
-  const signedCovers = await signedTuteCoverUrls(
-    supabase,
-    (covers.data ?? []).map((c) => c.cover_path),
-  );
-  const coverUrls: Record<string, string> = {};
-  for (const c of covers.data ?? []) {
-    if (c.cover_path) {
-      const url = signedCovers.get(c.cover_path);
-      if (url) coverUrls[c.id] = url;
-    }
-  }
+  const coverUrls = covers;
 
   const nameById = new Map((directory.data ?? []).map((p) => [p.id, p.name]));
   // Copies held for Speed Post rounds that aren't handed over yet.

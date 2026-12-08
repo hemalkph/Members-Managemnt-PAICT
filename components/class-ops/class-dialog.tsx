@@ -34,7 +34,11 @@ import type { ClassMode } from "@/lib/supabase/database.types";
 
 export type ClassItem = { id: string; batchId: string; name: string; mode: ClassMode; isActive: boolean };
 
-export const MODE_LABEL: Record<ClassMode, string> = { physical: "Physical", online: "Online", both: "Physical + Online" };
+export const MODE_LABEL: Record<ClassMode, string> = {
+  physical: "Physical",
+  online: "Online",
+  both: "Physical + Online",
+};
 
 // Who is posted comes from the Speed Post upload; the mode only guides Tute stock until a list is in.
 const MODE_HINT: Record<ClassMode, string> = {
@@ -83,9 +87,9 @@ export function ClassDialog({
         name: name.trim(),
         is_active: active,
         mode,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
+      }).catch(() => null);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not save. Check the connection and try again");
         return;
       }
       toast.success(res.message);
@@ -98,9 +102,9 @@ export function ClassDialog({
   const remove = () => {
     if (!editing) return;
     startTransition(async () => {
-      const res = await deleteClassAction(editing.id);
-      if (!res.ok) {
-        toast.error(res.error);
+      const res = await deleteClassAction(editing.id).catch(() => null);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not remove. Check the connection and try again");
         return;
       }
       toast.success(res.message);
@@ -198,7 +202,10 @@ export function ClassDialog({
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={remove} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                    <AlertDialogAction
+                      onClick={remove}
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
                       Delete class
                     </AlertDialogAction>
                   </AlertDialogFooter>

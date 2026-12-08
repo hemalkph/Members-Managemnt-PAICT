@@ -296,7 +296,7 @@ export async function reviewSubmissionsAction(
 
   const parsed = reviewSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error), fieldErrors: fieldErrorsOf(parsed.error) };
-  const { items, decision, comment } = parsed.data;
+  const { items, decision, comment, quantity } = parsed.data;
 
   // Ordinary admins don't review their own work (the database refuses it too).
   const ownOnly = !(await mainAdminUnlocked(ctx.profile));
@@ -317,7 +317,7 @@ export async function reviewSubmissionsAction(
       .map((i) =>
         ctx.supabase
           .from("submissions")
-          .update({ status: decision, admin_comment: comment || null })
+          .update({ status: decision, admin_comment: comment || null, ...(quantity !== undefined && { quantity }) })
           .eq("id", i.id)
           .eq("updated_at", i.seen)
           .select("id, updated_at"),

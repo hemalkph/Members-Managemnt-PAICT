@@ -68,7 +68,7 @@ describe("the database decides the month", () => {
     expect(await monthOf(id)).toBe(current);
     // Later edits by an admin don't move approved work.
     await actAs(db, main);
-    await q("update public.submissions set quantity = 2, work_month = '2026-07-01' where id = $1", [id]);
+    await q("update public.submissions set title = 'Renamed', work_month = '2026-07-01' where id = $1", [id]);
     expect(await monthOf(id)).toBe(current);
   });
 });

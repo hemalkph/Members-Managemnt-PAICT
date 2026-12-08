@@ -1,3 +1,4 @@
+import type { ShelfGroup } from "@/lib/tutes/desk";
 import type { TuteMoveKind, TuteStockRow, TuteStockStatus } from "@/lib/supabase/database.types";
 import type { TutePrinter, TutePrintJob } from "@/lib/tutes/queries";
 import { MOVE_KIND_LABEL } from "@/lib/tutes/helpers";
@@ -5,7 +6,7 @@ import { MOVE_KIND_LABEL } from "@/lib/tutes/helpers";
 export type PaperOption = { id: string; title: string; medium: string };
 export type ClassOption = { id: string; name: string; batch: string };
 export type TuteTab = "stock" | "plan" | "jobs" | "history";
-export type StockFilter = "all" | "out" | "low" | "action" | "not_counted" | "scheduled" | "printing" | "ok";
+export type StockFilter = "all" | ShelfGroup;
 
 export type DialogState =
   | { kind: "count" | "issue" | "damaged"; row: TuteStockRow }

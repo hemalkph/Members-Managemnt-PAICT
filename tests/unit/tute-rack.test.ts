@@ -1,0 +1,209 @@
+import { describe, expect, it } from "vitest";
+import type { TuteClassNeed, TuteStockRow } from "@/lib/supabase/database.types";
+import {
+  bayHeight,
+  STOCK_VIEW_COOKIE,
+  nextRackFocus,
+  prefCookie,
+  rackShelves,
+  readRackGroup,
+  readStockView,
+  settleDelay,
+  shelfCopies,
+  shelfGrid,
+  stackMetrics,
+} from "@/lib/tutes/rack";
+
+const row = (o: Partial<TuteStockRow> = {}): TuteStockRow => ({
+  tute_id: "t",
+  code: "T1",
+  name: "Theory",
+  is_active: true,
+  pages: null,
+  print_batch: 50,
+  reorder_level: null,
+  paper_id: null,
+  paper_ready: false,
+  on_hand: 50,
+  in_print: 0,
+  open_jobs: 0,
+  need_this: 40,
+  given_this: 0,
+  need_next: 10,
+  need_after: 0,
+  safety: 0,
+  loss_extra: 0,
+  print_now: 0,
+  lead_days: 0,
+  print_by: null,
+  status: "ok",
+  classes: [],
+  classes_next: [],
+  ...o,
+});
+const cls = (id: string, name: string): TuteClassNeed => ({
+  id,
+  name,
+  expected: 10,
+  online: 0,
+  uploaded: true,
+  paid: null,
+  pace: null,
+  low: 0,
+  high: 0,
+  method: "none",
+  given: 0,
+});
+
+const ids = (rs: { rows: TuteStockRow[] }[]) => rs.map((s) => s.rows.map((r) => r.tute_id));
+
+describe("rackShelves", () => {
+  const rows = [
+    row({ tute_id: "a", status: "ok", name: "Unit 1 tute" }),
+    row({ tute_id: "b", status: "out", name: "2024 paper pack" }),
+    row({ tute_id: "c", status: "not_scheduled" }),
+    row({ tute_id: "d", status: "low", name: "Short note 3" }),
+  ];
+  it("groups by status in order, storage apart", () => {
+    const g = rackShelves(rows, "status");
+    expect(g.shelves.map((s) => s.key)).toEqual(["urgent", "ready"]);
+    expect(ids(g.shelves)).toEqual([["b", "d"], ["a"]]);
+    expect(g.storage.map((r) => r.tute_id)).toEqual(["c"]);
+  });
+  it("groups by type", () =>
+    expect(rackShelves(rows, "type").shelves.map((s) => [s.key, s.title])).toEqual([
+      ["paper", "Paper packs"],
+      ["tute", "Tutes"],
+      ["note", "Short notes"],
+    ]));
+  it("puts each booklet on one class shelf", () => {
+    const g = rackShelves(
+      [
+        row({ tute_id: "x", status: "ok", classes: [cls("2", "Theory 10")] }),
+        row({ tute_id: "y", status: "ok", classes: [cls("1", "Theory 9")] }),
+        row({ tute_id: "z", status: "ok", classes: [cls("1", "Theory 9"), cls("2", "Theory 10")] }),
+        row({ tute_id: "w", status: "low", classes: [] }),
+      ],
+      "class",
+    );
+    expect(g.shelves.map((s) => s.title)).toEqual(["Theory 9", "Theory 10", "Several classes", "No class this month"]);
+    expect(ids(g.shelves)).toEqual([["y"], ["x"], ["z"], ["w"]]);
+  });
+});
+
+describe("shelfGrid", () => {
+  const g = rackShelves(
+    [row({ tute_id: "a", status: "ok" }), row({ tute_id: "c", status: "not_scheduled" })],
+    "status",
+  );
+  it("adds storage only when shown", () => {
+    expect(shelfGrid(g.shelves, g.storage, false)).toEqual([["a"]]);
+    expect(shelfGrid(g.shelves, g.storage, true)).toEqual([["a"], ["c"]]);
+  });
+});
+
+describe("stackMetrics", () => {
+  const m = (on_hand: number, held = 0, in_print = 0) => stackMetrics(row({ on_hand, in_print }), held);
+  it("counts layers of 25 up to 12", () => {
+    expect(m(0)).toMatchObject({ kind: "empty", layers: 0 });
+    expect(m(1).layers).toBe(1);
+    expect(m(25).layers).toBe(1);
+    expect(m(26).layers).toBe(2);
+    expect(m(300).layers).toBe(12);
+    expect(m(5000)).toMatchObject({ kind: "stack", layers: 12 });
+  });
+  it("bands only the layers that exist", () => {
+    expect(m(100, 30).heldLayers).toBe(2);
+    expect(m(40, 500).heldLayers).toBe(2);
+    expect(m(0, 10).heldLayers).toBe(0);
+  });
+  it("caps the press ghost at 4", () => {
+    expect(m(0, 0, 10).pressLayers).toBe(1);
+    expect(m(0, 0, 1000).pressLayers).toBe(4);
+  });
+  it("draws no stack when not counted", () =>
+    expect(stackMetrics(row({ status: "not_counted", on_hand: 80, in_print: 30 }), 0)).toEqual({
+      kind: "uncounted",
+      layers: 0,
+      heldLayers: 0,
+      pressLayers: 2,
+    }));
+});
+
+describe("nextRackFocus", () => {
+  const grid = [["a", "b", "c"], [], ["d"], ["e", "f"]];
+  it("starts at the first bay", () => {
+    expect(nextRackFocus(grid, null, "ArrowRight")).toBe("a");
+    expect(nextRackFocus(grid, "gone", "ArrowDown")).toBe("a");
+    expect(nextRackFocus([], null, "ArrowDown")).toBeNull();
+  });
+  it("moves along and across shelves", () => {
+    expect(nextRackFocus(grid, "a", "ArrowRight")).toBe("b");
+    expect(nextRackFocus(grid, "c", "ArrowRight")).toBe("d");
+    expect(nextRackFocus(grid, "d", "ArrowLeft")).toBe("c");
+  });
+  it("keeps the position between shelves, clamped", () => {
+    expect(nextRackFocus(grid, "c", "ArrowDown")).toBe("d");
+    expect(nextRackFocus(grid, "d", "ArrowDown")).toBe("e");
+    expect(nextRackFocus(grid, "f", "ArrowUp")).toBe("d");
+  });
+  it("stays put at the outer edges", () => {
+    expect(nextRackFocus(grid, "a", "ArrowLeft")).toBe("a");
+    expect(nextRackFocus(grid, "b", "ArrowUp")).toBe("b");
+    expect(nextRackFocus(grid, "f", "ArrowRight")).toBe("f");
+    expect(nextRackFocus(grid, "e", "ArrowDown")).toBe("e");
+  });
+});
+
+describe("settleDelay", () => {
+  it("staggers and stops growing after 12", () => {
+    expect(settleDelay(0, 10)).toBe(0);
+    expect(settleDelay(3, 10)).toBeCloseTo(0.075);
+    expect(settleDelay(40, 50)).toBeCloseTo(0.3);
+  });
+  it("is off above 60 bays", () => expect(settleDelay(0, 61)).toBeNull());
+});
+
+describe("saved choices", () => {
+  it("reads the view, else list", () => {
+    expect(readStockView("rack")).toBe("rack");
+    expect(readStockView(undefined)).toBe("list");
+    expect(readStockView("shelves")).toBe("list");
+  });
+  it("reads the grouping, else status", () => {
+    expect(readRackGroup("class")).toBe("class");
+    expect(readRackGroup("place")).toBe("status");
+    expect(readRackGroup(null)).toBe("status");
+  });
+  it("writes a year-long cookie for the page only", () =>
+    expect(prefCookie(STOCK_VIEW_COOKIE, "rack")).toBe(
+      "tute-stock-view=rack; path=/admin/tutes; max-age=31536000; samesite=lax",
+    ));
+});
+
+describe("bayHeight", () => {
+  it("fits the tallest pile on the shelf", () => {
+    expect(bayHeight([])).toBe(84);
+    expect(bayHeight([{ layers: 0, pressLayers: 0 }])).toBe(84);
+    expect(bayHeight([{ layers: 12, pressLayers: 4 }])).toBe(184);
+    expect(
+      bayHeight([
+        { layers: 2, pressLayers: 0 },
+        { layers: 0, pressLayers: 1 },
+      ]),
+    ).toBe(106);
+  });
+});
+
+describe("shelfCopies", () => {
+  it("adds the counted copies and leaves out shelves nobody has counted", () => {
+    expect(
+      shelfCopies([
+        row({ on_hand: 120 }),
+        row({ on_hand: 30, status: "low" }),
+        row({ on_hand: 500, status: "not_counted" }),
+        row({ on_hand: -4, status: "out" }),
+      ]),
+    ).toBe(150);
+  });
+});

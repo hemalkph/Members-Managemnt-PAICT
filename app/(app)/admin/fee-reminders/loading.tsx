@@ -1,5 +1,5 @@
-import { PageSkeleton } from "@/components/page-skeleton";
+import { FeeSkeleton } from "@/components/fees/fee-skeleton";
 
 export default function Loading() {
-  return <PageSkeleton stats={4} cards={6} layout="list" />;
+  return <FeeSkeleton />;
 }

@@ -1,19 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
-import {
-  AlertTriangleIcon,
-  CheckCircle2Icon,
-  FileSpreadsheetIcon,
-  FileUpIcon,
-  InfoIcon,
-  Loader2Icon,
-  LayersIcon,
-  UploadIcon,
-  XIcon,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangleIcon, FileUpIcon, InfoIcon, XIcon } from "lucide-react";
+import { motion } from "motion/react";
 import { toast } from "sonner";
+import { FileUpload } from "@/components/aceternity/file-upload";
+import { StatefulButton } from "@/components/aceternity/stateful-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,6 +33,7 @@ import {
 } from "@/lib/fees/parse-sheet";
 import { formatPhoneDisplay, pickContactPhone } from "@/lib/fees/phone";
 import type { FeeClassItem } from "@/lib/fees/queries";
+import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -131,7 +125,6 @@ export function UploadMonthDialog({
   children?: React.ReactNode;
 }) {
   const router = useRouter();
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const [open, setOpen] = useState(false);
   const [batchId, setBatchId] = useState(defaultBatchId || batches[0]?.id || "");
@@ -139,7 +132,8 @@ export function UploadMonthDialog({
   const [parsed, setParsed] = useState<ParsedUploadFile | null>(null);
   const [mappings, setMappings] = useState<GroupMapping[]>([]);
   const [reading, setReading] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [picked, setPicked] = useState<{ name: string; size: number } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const monthOptions = useMemo(() => {
     const list = buildMonthOptions(defaultMonth);
@@ -157,6 +151,7 @@ export function UploadMonthDialog({
       setBatchId(b);
       setMonth(defaultMonth);
       setParsed(null);
+      setPicked(null);
       setMappings([]);
     }
   };
@@ -169,16 +164,9 @@ export function UploadMonthDialog({
     }
   };
 
-  const chooseFile = async (list: FileList | null) => {
-    const f = list?.[0];
-    if (inputRef.current) inputRef.current.value = "";
-    if (!f) return;
-    if (!/\.(xlsx|csv)$/i.test(f.name)) {
-      toast.error("Choose an Excel (.xlsx) or CSV (.csv) file.");
-      return;
-    }
+  const chooseFile = async (f: File) => {
     if (f.size > MAX_FILE_BYTES) {
-      toast.error("File is larger than 10 MB.");
+      toast.error("The file is larger than 10 MB");
       return;
     }
 
@@ -195,6 +183,7 @@ export function UploadMonthDialog({
       setBatchId(guessedBatch);
       setMonth(guessedMonth);
       setParsed(result);
+      setPicked({ name: f.name, size: f.size });
       setMappings(initialMappings(result.groups, nextBatchClasses, activeClassId));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not read this file.");
@@ -247,9 +236,10 @@ export function UploadMonthDialog({
     return `This file looks like "${detected}", not "${activeClass.name}". We kept it separate so "${activeClass.name}" is not overwritten.`;
   }, [parsed, activeClass]);
 
-  const runImport = () => {
-    if (!parsed || selectedEntries.length === 0 || conflictReason) return;
-    startTransition(async () => {
+  const runImport = async (): Promise<boolean> => {
+    if (!parsed || selectedEntries.length === 0 || conflictReason) return false;
+    setSaving(true);
+    {
       const res = await importFeeMonthAction({
         batch_id: batchId,
         month,
@@ -276,11 +266,11 @@ export function UploadMonthDialog({
             raw_classes: s.raw_classes,
           })),
         })),
-      });
-
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      }).catch(() => null);
+      setSaving(false);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not save. Check the connection and try again");
+        return false;
       }
       toast.success(res.message);
       setOpen(false);
@@ -288,7 +278,8 @@ export function UploadMonthDialog({
         onImported({ batchId, classId: res.data.primaryClassId, month });
       }
       router.refresh();
-    });
+      return true;
+    }
   };
 
   return (
@@ -296,19 +287,16 @@ export function UploadMonthDialog({
       <DialogTrigger asChild>
         {children ?? (
           <Button>
-            <FileUpIcon /> Upload month (.xlsx / .csv)
+            <FileUpIcon /> Upload month
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileSpreadsheetIcon className="size-5 text-emerald-600 dark:text-emerald-400" />
-            Upload monthly paid list
-          </DialogTitle>
+          <DialogTitle>Upload a month&apos;s paid list</DialogTitle>
           <DialogDescription>
-            Supports standard Paid Student exports and Enrollment exports (.xlsx or .csv). Multi-class files are split
-            automatically with zero overlap, and rejected/failed/revoked attempts are excluded before counting.
+            A Paid Students or Enrollment export. Each class in the file is found and kept apart, and rows that were not
+            paid are left out
           </DialogDescription>
         </DialogHeader>
 
@@ -347,73 +335,50 @@ export function UploadMonthDialog({
             </div>
           </div>
 
-          {/* File chooser */}
-          <div className="rounded-xl border border-dashed p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium">Choose monthly export file</p>
-                <p className="text-muted-foreground text-xs">
-                  Excel (.xlsx) or CSV (.csv). Extra &ldquo;New Students&rdquo;, &ldquo;Summary&rdquo;, report footers,
-                  and rejected/failed/revoked payment rows are skipped automatically.
-                </p>
-              </div>
-              <Button type="button" variant="outline" size="sm" disabled={reading} onClick={() => inputRef.current?.click()}>
-                {reading ? <Loader2Icon className="animate-spin" /> : <FileUpIcon />}
-                {parsed ? "Choose another file" : "Choose file"}
-              </Button>
-              <input
-                ref={inputRef}
-                type="file"
-                accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                className="hidden"
-                aria-label="Monthly paid student file"
-                onChange={(e) => void chooseFile(e.target.files)}
-              />
-            </div>
-
+          <div className="grid gap-2">
+            <FileUpload
+              accept=".csv,.xlsx"
+              onFile={(f) => void chooseFile(f)}
+              file={picked}
+              disabled={reading}
+              label={reading ? "Reading the file" : "Drop the paid list here, or choose it"}
+              hint="Excel or CSV, up to 10 MB"
+            />
             {parsed && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3 text-xs">
-                <Badge variant="secondary" className="gap-1">
-                  <FileSpreadsheetIcon className="size-3" />
-                  {parsed.fileName}
-                  <button
-                    type="button"
-                    aria-label="Clear selected file"
-                    className="ml-1 hover:opacity-75"
-                    onClick={() => {
-                      setParsed(null);
-                      setMappings([]);
-                    }}
-                  >
-                    <XIcon className="size-3" />
-                  </button>
-                </Badge>
-                {parsed.sheetName && <Badge variant="outline">Sheet: {parsed.sheetName}</Badge>}
-                {parsed.skippedExtraSections && (
-                  <Badge variant="outline" className="text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2Icon className="size-3" /> Ignored extra sections / report footer
-                  </Badge>
-                )}
-                {parsed.excludedRows.total > 0 && (
-                  <Badge
-                    variant="outline"
-                    className="border-amber-500/40 text-amber-800 dark:text-amber-300"
-                    title={
-                      parsed.excludedRows.sampleNames.length > 0
-                        ? `Excluded rows for: ${parsed.excludedRows.sampleNames.join(", ")}`
-                        : undefined
-                    }
-                  >
-                    Filtered out {parsed.excludedRows.total} non-paid row{parsed.excludedRows.total === 1 ? "" : "s"} (
-                    {formatExcludedSummary(parsed.excludedRows)})
-                  </Badge>
-                )}
-                {parsed.groups.length > 1 && (
-                  <Badge variant="warning">
-                    <LayersIcon className="size-3" /> {parsed.groups.length} classes detected in one file
-                  </Badge>
-                )}
-              </div>
+              <motion.p
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={tween("move")}
+                className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm"
+              >
+                <span>
+                  <span className="text-foreground font-mono tabular-nums">
+                    {parsed.groups.reduce((n, g) => n + g.students.length, 0)}
+                  </span>{" "}
+                  students read
+                  {parsed.excludedRows.total > 0 && (
+                    <>
+                      {" · "}
+                      <span className="font-mono tabular-nums">{parsed.excludedRows.total}</span> left out (
+                      {formatExcludedSummary(parsed.excludedRows)})
+                    </>
+                  )}
+                  {parsed.groups.length > 1 && ` · ${parsed.groups.length} classes in one file`}
+                  {parsed.sheetName && ` · sheet ${parsed.sheetName}`}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setParsed(null);
+                    setPicked(null);
+                    setMappings([]);
+                  }}
+                >
+                  <XIcon /> Clear
+                </Button>
+              </motion.p>
             )}
           </div>
 
@@ -450,10 +415,7 @@ export function UploadMonthDialog({
                 return (
                   <div
                     key={`${group.detectedName || "default"}-${idx}`}
-                    className={cn(
-                      "space-y-3 rounded-xl border p-3.5 transition-opacity",
-                      !map.include && "opacity-55",
-                    )}
+                    className={cn("space-y-3 rounded-xl border p-3.5 transition-opacity", !map.include && "opacity-55")}
                   >
                     <div className="flex items-start gap-2.5">
                       <Checkbox
@@ -514,10 +476,7 @@ export function UploadMonthDialog({
                       <div className="grid gap-2.5 pl-6 sm:grid-cols-2">
                         <div className="space-y-1">
                           <Label className="text-xs">Save into class</Label>
-                          <Select
-                            value={map.target}
-                            onValueChange={(v) => updateMapping(idx, { target: v })}
-                          >
+                          <Select value={map.target} onValueChange={(v) => updateMapping(idx, { target: v })}>
                             <SelectTrigger className="h-8 text-xs">
                               <SelectValue />
                             </SelectTrigger>
@@ -556,7 +515,12 @@ export function UploadMonthDialog({
 
                     {/* Mini preview of first 4 students */}
                     {map.include && group.students.length > 0 && (
-                      <div className="overflow-x-auto pl-6">
+                      <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={tween("move")}
+                        className="overflow-x-auto pl-6"
+                      >
                         <table className="w-full text-xs">
                           <thead className="text-muted-foreground border-b text-left">
                             <tr>
@@ -566,7 +530,7 @@ export function UploadMonthDialog({
                             </tr>
                           </thead>
                           <tbody>
-                            {group.students.slice(0, 4).map((s) => {
+                            {group.students.slice(0, 8).map((s) => {
                               const phone = pickContactPhone(s.whatsapp_norm);
                               return (
                                 <tr key={s.student_key} className="border-b last:border-0">
@@ -583,7 +547,7 @@ export function UploadMonthDialog({
                                       formatPhoneDisplay(phone.number)
                                     ) : (
                                       <span className="text-muted-foreground">
-                                        —{s.mobile_norm ? ` (mobile: ${formatPhoneDisplay(s.mobile_norm)})` : ""}
+                                        {s.mobile_norm ? `Mobile ${formatPhoneDisplay(s.mobile_norm)}` : ""}
                                       </span>
                                     )}
                                   </td>
@@ -596,21 +560,19 @@ export function UploadMonthDialog({
                                       <span className="text-muted-foreground tabular-nums">
                                         Rs. {s.amount.toLocaleString("en-LK")}
                                       </span>
-                                    ) : (
-                                      "—"
-                                    )}
+                                    ) : null}
                                   </td>
                                 </tr>
                               );
                             })}
                           </tbody>
                         </table>
-                        {group.students.length > 4 && (
-                          <p className="text-muted-foreground mt-1 text-[11px]">
-                            + {group.students.length - 4} more students in {group.detectedName || "this class"}
+                        {group.students.length > 8 && (
+                          <p className="text-muted-foreground mt-1 text-xs">
+                            and {group.students.length - 8} more in {group.detectedName || "this class"}
                           </p>
                         )}
-                      </div>
+                      </motion.div>
                     )}
                   </div>
                 );
@@ -627,17 +589,16 @@ export function UploadMonthDialog({
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            disabled={pending || !batchId || !parsed || selectedEntries.length === 0 || Boolean(conflictReason)}
+          <StatefulButton
+            disabled={!batchId || !parsed || selectedEntries.length === 0 || Boolean(conflictReason)}
             onClick={runImport}
+            doneLabel="Saved"
           >
-            {pending ? <Loader2Icon className="animate-spin" /> : <UploadIcon />}
-            Import {selectedEntries.reduce((n, e) => n + e.group.students.length, 0)} students
-          </Button>
+            Save {selectedEntries.reduce((n, e) => n + e.group.students.length, 0)} students
+          </StatefulButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -63,12 +63,7 @@ export function WhatsAppPreview({
   const lines = text.split("\n");
 
   return (
-    <div
-      className={cn(
-        "rounded-xl border bg-[#efeae2] p-3.5 dark:bg-[#0b141a]",
-        className,
-      )}
-    >
+    <div className={cn("rounded-xl border bg-[#efeae2] p-3.5 dark:bg-[#0b141a]", className)}>
       {recipientLabel && (
         <p className="mb-2 text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
           Preview for <span className="text-neutral-900 dark:text-neutral-100">{recipientLabel}</span>

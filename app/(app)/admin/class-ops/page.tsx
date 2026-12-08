@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { ClassOpsSkeleton } from "@/components/class-ops/class-ops-skeleton";
 import { ClassOpsWorkspace } from "@/components/class-ops/class-ops-workspace";
 import { MonthSelect } from "@/components/month-select";
 import { PageHeader } from "@/components/page-header";
@@ -16,17 +18,24 @@ export default async function ClassOpsPage({ searchParams }: PageProps<"/admin/c
   const raw = Array.isArray(sp.month) ? sp.month[0] : sp.month;
   const month = raw && isMonthKey(raw) ? raw : todayISO().slice(0, 7);
   const tab = (Array.isArray(sp.tab) ? sp.tab[0] : sp.tab) === "plan" ? "plan" : "classes";
-  const data = await getClassOps(await createClient(), month);
 
   return (
     <div className="space-y-4">
       <PageHeader
         title="Classes"
-        description="Every batch's classes, the tutes each one gets month by month, and how many have paid so far."
+        description="How many have paid in each class, and the tutes each one gets"
         actions={<MonthSelect value={month} calendar />}
       />
       {!canEdit && <ReadOnlyNotice />}
-      <ClassOpsWorkspace {...data} month={month} tab={tab} canEdit={canEdit} />
+      <Suspense fallback={<ClassOpsSkeleton />}>
+        <ClassOpsData month={month} tab={tab} canEdit={canEdit} />
+      </Suspense>
     </div>
   );
+}
+
+/** The data part of the page, streamed in after the header. */
+async function ClassOpsData({ month, tab, canEdit }: { month: string; tab: "classes" | "plan"; canEdit: boolean }) {
+  const data = await getClassOps(await createClient(), month);
+  return <ClassOpsWorkspace {...data} month={month} tab={tab} canEdit={canEdit} />;
 }

@@ -51,7 +51,7 @@ export function SlidingTabs({
                 transition={{ type: "spring", stiffness: 420, damping: 34 }}
                 className={cn(
                   "absolute inset-0 -z-10 rounded-full",
-                  glass ? "bg-white shadow-sm" : "bg-background shadow-sm ring-1 ring-black/5 dark:ring-white/10",
+                  glass ? "bg-white shadow-sm" : "glass-pill border",
                 )}
               />
             )}
@@ -60,7 +60,13 @@ export function SlidingTabs({
               <span
                 className={cn(
                   "font-mono text-xs tabular-nums",
-                  glass ? (active ? "text-[#0838A8]/70" : "text-white/70") : "text-muted-foreground",
+                  glass
+                    ? active
+                      ? "text-[#0838A8]/70"
+                      : "text-white/70"
+                    : t.count === 0
+                      ? "text-muted-foreground/60"
+                      : "text-muted-foreground",
                 )}
               >
                 {t.count}

@@ -27,11 +27,15 @@ import { cn } from "@/lib/utils";
 import { DeleteSubmissionButton } from "./delete-submission-button";
 import { DriveVideoList, type SavedVideo } from "./drive-video-list";
 
+const units = (n: number, unit: string | undefined) => (unit ? `${n} ${unit}${n === 1 ? "" : "s"}` : String(n));
+
 export type MemberSubmission = {
   id: string;
   title: string;
   description: string | null;
   quantity: number;
+  /** What the member logged, when a reviewer approved a different quantity. */
+  claimed_quantity?: number | null;
   date_done: string;
   links: string[];
   status: SubmissionStatus;
@@ -67,6 +71,8 @@ export function SubmissionCard({
   const canEdit = editable && s.status === "pending";
   const rejected = s.status === "rejected";
   const resent = s.status === "pending" && Boolean(s.resubmitted_at);
+  // Approved with a changed quantity: the reason shows with the change, not again as a comment.
+  const changed = s.status === "approved" && s.claimed_quantity != null && s.claimed_quantity !== s.quantity;
   const waited =
     review && s.status === "pending" && s.created_at
       ? waitingText(waitingHours(waitingSince({ created_at: s.created_at, resubmitted_at: s.resubmitted_at }), review.nowMs))
@@ -157,6 +163,17 @@ export function SubmissionCard({
         )}
       </div>
 
+      {changed && (
+        <div className="bg-muted/60 rounded-lg p-3 text-sm">
+          <p className="font-medium">
+            You logged {units(s.claimed_quantity!, s.rate_items?.unit)}, approved as {s.quantity}
+          </p>
+          {s.admin_comment && (
+            <p className="text-muted-foreground mt-1 break-words whitespace-pre-line">{s.admin_comment}</p>
+          )}
+        </div>
+      )}
+
       {waited && review && (
         <p className="text-muted-foreground inline-flex items-center gap-1 text-sm">
           <HourglassIcon className="size-3.5" /> Waiting {waited} · reviews usually within {review.limitHours} h
@@ -197,7 +214,7 @@ export function SubmissionCard({
         </div>
       )}
 
-      {!rejected && comment}
+      {!rejected && !changed && comment}
 
       {editable && (
         <div className="flex flex-wrap justify-end gap-1 border-t pt-3">

@@ -4,6 +4,8 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { IdleTimeoutGuard } from "@/components/auth/idle-timeout-guard";
 import { BirthdayCelebration } from "@/components/birthday-celebration";
 import { CommandMenu } from "@/components/command-menu";
+import { LiquidRim } from "@/components/class-desk/liquid-rim";
+import { MotionRoot } from "@/components/fx/motion-root";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { PushSessionSync } from "@/components/pwa/push-session-sync";
 import { RouteTransition } from "@/components/route-transition";
@@ -50,7 +52,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         tuteAlerts={(tutes.data?.low ?? 0) + (tutes.data?.out ?? 0)}
       />
       <SidebarInset>
-        <header className="print:hidden bg-background/80 sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b px-3 backdrop-blur sm:px-5">
+        <header className="print:hidden glass-bar sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b px-3 sm:px-5">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
           <span className="text-muted-foreground truncate text-xs sm:text-sm">
@@ -63,7 +65,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <ThemeToggle />
           </div>
         </header>
-        <div className="mx-auto w-full max-w-[88rem] flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+        <div className="mx-auto w-full max-w-[88rem] flex-1 px-4 py-4 sm:px-6 sm:py-5">
+          <MotionRoot>{children}</MotionRoot>
+          <LiquidRim />
+        </div>
       </SidebarInset>
       <Suspense fallback={null}>
         <RouteTransition />

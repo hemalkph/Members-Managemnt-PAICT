@@ -113,7 +113,11 @@ export default async function DashboardPage() {
   const figures = [
     { label: "Logged", value: summary.total },
     { label: "Waiting for review", value: summary.pending },
-    { label: "Sent back", value: summary.rejected },
+    {
+      label: "Sent back",
+      value: summary.rejected,
+      href: summary.rejected > 0 ? `/work?status=rejected&month=${month}` : undefined,
+    },
   ];
 
   return (
@@ -156,7 +160,17 @@ export default async function DashboardPage() {
                   <div key={f.label} className="min-w-0">
                     <dt className="truncate text-xs text-white/70">{f.label}</dt>
                     <dd className="mt-1 font-mono text-2xl font-medium tabular-nums">
-                      <CountUp to={f.value} duration={0.6} />
+                      {f.href ? (
+                        <Link
+                          href={f.href}
+                          className="underline decoration-white/40 underline-offset-4 hover:decoration-white"
+                          aria-label={`${f.value} sent back, show them`}
+                        >
+                          <CountUp to={f.value} duration={0.6} />
+                        </Link>
+                      ) : (
+                        <CountUp to={f.value} duration={0.6} />
+                      )}
                     </dd>
                   </div>
                 ))}

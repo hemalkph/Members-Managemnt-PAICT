@@ -167,7 +167,7 @@ export function PrintJobsTab({
                               j.qty
                             )}
                           </TableCell>
-                          <TableCell>{(j.printerId && printerName.get(j.printerId)) || "—"}</TableCell>
+                          <TableCell>{(j.printerId && printerName.get(j.printerId)) || "No printer"}</TableCell>
                           <TableCell className="whitespace-nowrap">
                             {formatDate(j.dueDate)}
                             {late && (
@@ -177,7 +177,7 @@ export function PrintJobsTab({
                             )}
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap tabular-nums">
-                            {j.cost !== null ? formatLKR(j.cost) : "—"}
+                            {j.cost !== null ? formatLKR(j.cost) : "Not set"}
                           </TableCell>
                           <TableCell>
                             <Badge variant={JOB_STATUS[j.status].variant}>{JOB_STATUS[j.status].label}</Badge>
