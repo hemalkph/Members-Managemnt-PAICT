@@ -178,7 +178,7 @@ export function FeeList({
   bucket,
   selectedKey,
   canMessage,
-  busyKey,
+  busyKeys,
   onOpen,
   onWhatsApp,
 }: {
@@ -187,7 +187,7 @@ export function FeeList({
   selectedKey: string | null;
   /** A template exists, so a message can be written. */
   canMessage: boolean;
-  busyKey: string | null;
+  busyKeys: ReadonlySet<string>;
   onOpen: (s: ComparedStudent) => void;
   onWhatsApp: (s: ComparedStudent) => void;
 }) {
@@ -256,11 +256,11 @@ export function FeeList({
                       size="icon"
                       aria-label={`WhatsApp ${s.fullName}`}
                       title="Open WhatsApp"
-                      disabled={busyKey === s.studentKey}
+                      disabled={busyKeys.has(s.studentKey)}
                       onClick={() => onWhatsApp(s)}
                       className={cn("shrink-0", next ? "text-success hover:text-success" : "text-muted-foreground")}
                     >
-                      {busyKey === s.studentKey ? <Loader2Icon className="animate-spin" /> : <MessageCircleIcon />}
+                      {busyKeys.has(s.studentKey) ? <Loader2Icon className="animate-spin" /> : <MessageCircleIcon />}
                     </Button>
                   ) : (
                     <span className="size-9 shrink-0" aria-hidden />

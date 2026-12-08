@@ -16,7 +16,7 @@ import { parseCount } from "@/lib/class-desk/count";
 import { monthLabel } from "@/lib/core/month";
 import { DURATION, tween } from "@/lib/motion";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
-import { stockAfterHandOut } from "@/lib/tutes/desk";
+import { savedSome, stockAfterHandOut } from "@/lib/tutes/desk";
 import { cn } from "@/lib/utils";
 
 type Step = "class" | "tutes" | "check" | "done";
@@ -92,6 +92,11 @@ export function HandOutSteps({
       const res = await handOutTutesAction({ class_id: classId, month, items }).catch(() => null);
       if (!res?.ok) {
         toast.error(res ? res.error : "Could not save. Check the connection and try again");
+        // Part of the list is saved: close and reload rather than offer a retry that gives those twice.
+        if (res && savedSome(res.error)) {
+          onOpenChange(false);
+          onDone(true);
+        }
         return;
       }
       goTo("done");

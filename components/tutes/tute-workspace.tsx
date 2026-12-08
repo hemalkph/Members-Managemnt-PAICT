@@ -211,7 +211,6 @@ export function TuteWorkspace({
       router.refresh();
     });
 
-
   const startCount = (tuteId?: string) => setCounting({ startId: tuteId });
 
   const todos = tuteTodos({
@@ -415,7 +414,7 @@ export function TuteWorkspace({
         <CountMode
           open
           onOpenChange={(v) => !v && setCounting(null)}
-          rows={activeRows}
+          rows={rows}
           coverUrls={effectiveCoverUrls}
           startId={counting.startId}
           onDone={(saved) => saved && router.refresh()}

@@ -3,6 +3,7 @@ import type { TuteStockRow } from "@/lib/supabase/database.types";
 import {
   SHELF_GROUPS,
   countQueue,
+  savedSome,
   stockAfterHandOut,
   fillRatio,
   inShelfGroup,
@@ -90,6 +91,18 @@ describe("countQueue", () => {
     expect(countQueue(rows).map((r) => r.tute_id)).toEqual(["b", "d", "e", "c", "a"]));
   it("starts at the booklet asked for and wraps round", () =>
     expect(countQueue(rows, "c").map((r) => r.tute_id)).toEqual(["c", "a", "b", "d", "e"]));
+  it("starts at an archived booklet when that is the one asked for", () =>
+    expect(countQueue(rows, "z")[0].tute_id).toBe("z"));
+  it("leaves other archived booklets out", () =>
+    expect(countQueue(rows, "c").map((r) => r.tute_id)).not.toContain("z"));
+});
+
+describe("savedSome", () => {
+  it("spots a hand-out that saved part of the list", () => {
+    expect(savedSome("2 tutes saved, then: duplicate key")).toBe(true);
+    expect(savedSome("1 tute saved, then: timeout")).toBe(true);
+    expect(savedSome("Not allowed")).toBe(false);
+  });
 });
 
 describe("stockAfterHandOut", () => {

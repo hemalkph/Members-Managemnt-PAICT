@@ -28,6 +28,7 @@ import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { setFeeFollowupAction } from "@/lib/actions/fees";
+import { inFlight } from "@/lib/core/in-flight";
 import { monthLabel, shiftMonth } from "@/lib/core/month";
 import { bucketCounts, feeTodos, flowSegments, type FeeBucket } from "@/lib/fees/buckets";
 import { comparedRowsToCsv, type ComparedStudent, type FeeComparisonSummary } from "@/lib/fees/compare";
@@ -85,7 +86,8 @@ export function FeeWorkspace({
   if (queueOpen && !queueUsed) setQueueUsed(true);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
+  const [sendGuard] = useState(inFlight);
 
   const selectedClass = useMemo(
     () => classes.find((c) => c.id === selectedClassId) ?? null,
@@ -188,34 +190,41 @@ export function FeeWorkspace({
       : "";
 
   // Opens the chat with the message filled in, then marks the student messaged.
-  const sendWhatsAppOne = async (s: ComparedStudent) => {
-    if (!s.contactPhone || !selectedClass || !currMonth) return;
-    window.open(feeWhatsAppUrl(s.contactPhone, renderMessageForStudent(s)), "_blank", "noopener,noreferrer");
-    if (!canEdit || s.kind !== "due") return;
-    setBusyKey(s.studentKey);
-    const res = await setFeeFollowupAction({
-      class_id: selectedClass.id,
-      due_month: currMonth,
-      student_key: s.studentKey,
-      student_name: s.fullName,
-      email_norm: s.emailNorm,
-      whatsapp_norm: s.contactPhone,
-      status: "messaged",
-      template_id: activeTemplate?.id ?? null,
-      increment_message: true,
-    }).catch(() => null);
-    setBusyKey(null);
-    if (!res?.ok) {
-      toast.error(res ? res.error : "Could not mark as messaged. Check the connection and try again");
-      return;
-    }
-    patchRowLocal({
-      studentKey: s.studentKey,
-      status: "messaged",
-      messageCount: res.data?.messageCount,
-      lastMessagedAt: res.data?.lastMessagedAt,
+  // One send per student at a time, so a double tap cannot count two messages.
+  const sendWhatsAppOne = (s: ComparedStudent) =>
+    sendGuard.run(s.studentKey, async () => {
+      if (!s.contactPhone || !selectedClass || !currMonth) return;
+      window.open(feeWhatsAppUrl(s.contactPhone, renderMessageForStudent(s)), "_blank", "noopener,noreferrer");
+      if (!canEdit || s.kind !== "due") return;
+      const key = s.studentKey;
+      setBusyKeys((b) => new Set(b).add(key));
+      const res = await setFeeFollowupAction({
+        class_id: selectedClass.id,
+        due_month: currMonth,
+        student_key: s.studentKey,
+        student_name: s.fullName,
+        email_norm: s.emailNorm,
+        whatsapp_norm: s.contactPhone,
+        status: "messaged",
+        template_id: activeTemplate?.id ?? null,
+        increment_message: true,
+      }).catch(() => null);
+      setBusyKeys((b) => {
+        const next = new Set(b);
+        next.delete(key);
+        return next;
+      });
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not mark as messaged. Check the connection and try again");
+        return;
+      }
+      patchRowLocal({
+        studentKey: s.studentKey,
+        status: "messaged",
+        messageCount: res.data?.messageCount,
+        lastMessagedAt: res.data?.lastMessagedAt,
+      });
     });
-  };
 
   const downloadCsv = () => {
     const csv = comparedRowsToCsv(filters.filtered, activeClassName, currMonthLabelStr);
@@ -370,7 +379,7 @@ export function FeeWorkspace({
                     bucket={filters.bucket}
                     selectedKey={sheetOpen ? (openStudent?.studentKey ?? null) : null}
                     canMessage={Boolean(activeTemplate)}
-                    busyKey={busyKey}
+                    busyKeys={busyKeys}
                     onOpen={(s) => {
                       setOpenKey(`${s.kind}-${s.studentKey}`);
                       setSheetOpen(true);
@@ -385,7 +394,7 @@ export function FeeWorkspace({
                     dueMonth={currMonth}
                     canEdit={canEdit}
                     canMessage={Boolean(activeTemplate)}
-                    sending={busyKey === openStudent?.studentKey}
+                    sending={Boolean(openStudent && busyKeys.has(openStudent.studentKey))}
                     onWhatsApp={(s) => void sendWhatsAppOne(s)}
                     onSaved={patchRowLocal}
                   />

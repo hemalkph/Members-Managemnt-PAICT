@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { setFeeFollowupAction } from "@/lib/actions/fees";
+import { inFlight } from "@/lib/core/in-flight";
 import type { ComparedStudent } from "@/lib/fees/compare";
 import { formatPhoneDisplay } from "@/lib/fees/phone";
 import type { FeeTemplateItem } from "@/lib/fees/queries";
@@ -77,6 +78,8 @@ export function WhatsAppQueueDialog({
   const [dir, setDir] = useState(1);
   const [customDraft, setCustomDraft] = useState<{ key: string; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  // Enter, a click and a held key all reach openAndMarkSent: only one send runs at a time.
+  const [sendGuard] = useState(inFlight);
 
   // Start from the top with the page's template whenever the queue opens or the class or month changes.
   const [prevOpen, setPrevOpen] = useState(open);
@@ -156,7 +159,8 @@ export function WhatsAppQueueDialog({
   };
 
   /** Opens the chat with the message, then marks the student sent; resolves whether that worked. */
-  const openAndMarkSent = async (): Promise<boolean> => {
+  const openAndMarkSent = async (): Promise<boolean> => (await sendGuard.run("send", sendCurrent)) ?? false;
+  const sendCurrent = async (): Promise<boolean> => {
     if (!current?.contactPhone || pending) return false;
     window.open(feeWhatsAppUrl(current.contactPhone, messageText), "_blank", "noopener,noreferrer");
     if (!canEdit) return true;
@@ -236,7 +240,7 @@ export function WhatsAppQueueDialog({
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
         e.preventDefault();
         keys.current.go(e.key === "ArrowRight" ? 1 : -1);
-      } else if (e.key === "Enter" && !t?.closest("button,a")) {
+      } else if (e.key === "Enter" && !e.repeat && !t?.closest("button,a")) {
         e.preventDefault();
         void keys.current.send();
       }

@@ -64,10 +64,10 @@ export function tuteTodos({
 
 const COUNT_ORDER: Record<string, number> = { not_counted: 0, out: 1, low: 2 };
 
-/** The booklets in use, in the order to count them: uncounted, out, low, then the rest. */
+/** The booklets in use (plus an archived one asked for by id), in the order to count them: uncounted, out, low, then the rest. */
 export function countQueue(rows: TuteStockRow[], startId?: string): TuteStockRow[] {
   const queue = rows
-    .filter((r) => r.is_active)
+    .filter((r) => r.is_active || r.tute_id === startId)
     .map((r, i) => ({ r, i }))
     .sort((a, b) => (COUNT_ORDER[a.r.status] ?? 3) - (COUNT_ORDER[b.r.status] ?? 3) || a.i - b.i)
     .map(({ r }) => r);
@@ -86,3 +86,6 @@ export function stockAfterHandOut(
     return { tute_id: it.tute_id, left: have - it.qty, short: it.qty > have };
   });
 }
+
+/** A hand-out error after some tutes were already saved ("2 tutes saved, then: …"), so retrying would give them twice. */
+export const savedSome = (error: string) => /^\d+ tutes? saved, then:/.test(error);
