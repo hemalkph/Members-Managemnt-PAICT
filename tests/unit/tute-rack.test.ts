@@ -9,6 +9,7 @@ import {
   readRackGroup,
   readStockView,
   settleDelay,
+  shelfCopies,
   shelfGrid,
   stackMetrics,
 } from "@/lib/tutes/rack";
@@ -191,5 +192,18 @@ describe("bayHeight", () => {
         { layers: 0, pressLayers: 1 },
       ]),
     ).toBe(106);
+  });
+});
+
+describe("shelfCopies", () => {
+  it("adds the counted copies and leaves out shelves nobody has counted", () => {
+    expect(
+      shelfCopies([
+        row({ on_hand: 120 }),
+        row({ on_hand: 30, status: "low" }),
+        row({ on_hand: 500, status: "not_counted" }),
+        row({ on_hand: -4, status: "out" }),
+      ]),
+    ).toBe(150);
   });
 });

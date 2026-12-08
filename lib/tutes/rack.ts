@@ -139,6 +139,11 @@ export function nextRackFocus(grid: string[][], currentId: string | null, key: R
   }
 }
 
+/** Copies standing on a shelf: counted booklets only, since an uncounted shelf's number is not known yet. */
+export function shelfCopies(rows: TuteStockRow[]): number {
+  return rows.reduce((sum, r) => (r.status === "not_counted" ? sum : sum + Math.max(0, r.on_hand)), 0);
+}
+
 /** Settle delay for the bay at `index`: a short stagger that stops growing after 12, and none above 60 bays. */
 export function settleDelay(index: number, total: number): number | null {
   if (total > 60) return null;
