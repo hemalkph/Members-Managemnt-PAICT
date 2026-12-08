@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangleIcon, ArrowLeftIcon, UsersIcon } from "lucide-react";
+import { AlertTriangleIcon, UsersIcon } from "lucide-react";
+import { MoreMenu } from "@/components/class-desk/more-menu";
 import { EmptyState } from "@/components/empty-state";
 import { RenewalCardView } from "@/components/fees/renewals/renewal-card";
 import { RenewalSettings } from "@/components/fees/renewals/renewal-settings";
 import { MonthSelect } from "@/components/month-select";
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { mainAdminUnlocked, requirePage } from "@/lib/auth";
 import { dateToMonthKey, isMonthKey, todayISO } from "@/lib/core/month";
 import { getRenewalsPage } from "@/lib/fees/renewals-queries";
@@ -30,16 +31,19 @@ export default async function RenewalsPage({ searchParams }: PageProps<"/admin/f
     <div className="space-y-6">
       <PageHeader
         title="Renewals"
-        description={`Last month's students who have paid this month, against the target of ${targetPct}% by the ${ordinal(dueDay)}. Students with two unanswered reminders go on the call list.`}
+        description={`Last month's students who paid again, against ${targetPct}% by the ${ordinal(dueDay)}. Two unanswered reminders put a student on the call list`}
         actions={
           <>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/admin/fee-reminders">
-                <ArrowLeftIcon /> Fee reminders
-              </Link>
-            </Button>
-            {canEdit && !data.error && <RenewalSettings dueDay={dueDay} targetPct={targetPct} />}
             <MonthSelect value={month} calendar />
+            {canEdit && !data.error && <RenewalSettings dueDay={dueDay} targetPct={targetPct} />}
+            <MoreMenu>
+              <DropdownMenuItem asChild>
+                <Link href="/admin/fee-reminders">Fee reminders</Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/admin/class-ops">Manage classes</Link>
+              </DropdownMenuItem>
+            </MoreMenu>
           </>
         }
       />

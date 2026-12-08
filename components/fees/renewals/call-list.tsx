@@ -36,7 +36,7 @@ type Outcome = FollowupOutcomeInput["outcome"];
 type Moved = { student: ComparedStudent; to: { classId: string; className: string } };
 
 const shortDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Colombo" }) : "–";
+  iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Colombo" }) : "";
 
 /** Students to phone today, plus unpaid students found on another class's list. A row leaves once handled. */
 export function CallList({
@@ -163,7 +163,8 @@ export function CallList({
                     )}
                   </div>
                   <p className="text-muted-foreground text-xs">
-                    {s.messageCount} reminder{s.messageCount === 1 ? "" : "s"} · last {shortDate(s.lastMessagedAt)}
+                    {s.messageCount} reminder{s.messageCount === 1 ? "" : "s"}
+                    {s.lastMessagedAt && ` · last ${shortDate(s.lastMessagedAt)}`}
                     {s.callCount > 0 && ` · called ${s.callCount}×`}
                     {s.followupStatus === "promised" && s.promisedBy && ` · promised by ${shortDate(s.promisedBy)}`}
                   </p>

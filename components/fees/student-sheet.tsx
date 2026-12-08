@@ -5,6 +5,7 @@ import { Loader2Icon, MessageCircleIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Inspector } from "@/components/class-desk/inspector";
 import { StatusDot, type DotTone } from "@/components/fx/status-dot";
+import { DUE_STATUS } from "@/lib/fees/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,16 +17,6 @@ import type { ComparedStudent } from "@/lib/fees/compare";
 import { formatPhoneDisplay } from "@/lib/fees/phone";
 import { QUICK_LABELS } from "@/lib/fees/templates";
 import type { FeeFollowupStatus } from "@/lib/supabase/database.types";
-
-const DUE_STATUS: Record<FeeFollowupStatus, { label: string; tone: DotTone }> = {
-  pending: { label: "To message", tone: "warning" },
-  messaged: { label: "Messaged", tone: "info" },
-  promised: { label: "Promised to pay", tone: "success" },
-  excused: { label: "Excused", tone: "muted" },
-  dropped: { label: "Left class", tone: "muted" },
-  cant_afford: { label: "Can't afford", tone: "muted" },
-  moved_class: { label: "Moved class", tone: "muted" },
-};
 
 // Outcomes set on the Renewals page: offered only for a row that already has one, so saving keeps it.
 const RENEWAL_OUTCOMES: FeeFollowupStatus[] = ["promised", "cant_afford", "moved_class"];

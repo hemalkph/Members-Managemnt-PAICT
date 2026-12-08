@@ -44,7 +44,15 @@ export function RenewalChart({
       <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid {...GRID} />
         <XAxis dataKey="day" tickLine={false} axisLine={false} tick={AXIS_TICK} tickMargin={6} interval={4} />
-        <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickLine={false} axisLine={false} tick={AXIS_TICK} width={44} unit="%" />
+        <YAxis
+          domain={[0, 100]}
+          ticks={[0, 50, 100]}
+          tickLine={false}
+          axisLine={false}
+          tick={AXIS_TICK}
+          width={44}
+          unit="%"
+        />
         <ChartTooltip
           cursor={{ stroke: "var(--border)" }}
           content={

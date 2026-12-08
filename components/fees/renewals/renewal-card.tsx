@@ -1,22 +1,13 @@
 import { CallList } from "@/components/fees/renewals/call-list";
 import { OwnerSelect } from "@/components/fees/renewals/owner-select";
 import { RenewalChart } from "@/components/fees/renewals/renewal-chart";
-import { Badge } from "@/components/ui/badge";
+import { StatusDot } from "@/components/fx/status-dot";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatLKR } from "@/lib/core/format";
 import { monthLabel, shiftMonth } from "@/lib/core/month";
+import { DUE_STATUS } from "@/lib/fees/status";
 import type { RenewalsCard } from "@/lib/fees/renewals-queries";
 import type { FeeFollowupStatus } from "@/lib/supabase/database.types";
-
-const OUTCOME_LABEL: Record<FeeFollowupStatus, string> = {
-  pending: "Not messaged",
-  messaged: "Messaged",
-  promised: "Promised",
-  excused: "Excused",
-  dropped: "Left",
-  cant_afford: "Can't afford",
-  moved_class: "Moved class",
-};
 
 /** One class: who renewed, who is unpaid and what they said, and who to call today. */
 export function RenewalCardView({
@@ -70,7 +61,7 @@ export function RenewalCardView({
       <CardContent className="space-y-5">
         {!card.hasPrevList ? (
           <p className="text-muted-foreground text-sm">
-            No paid list for {monthLabel(shiftMonth(month, -1))}, so renewals can&apos;t be counted yet.
+            No paid list for {monthLabel(shiftMonth(month, -1))}, so renewals can&apos;t be counted yet
           </p>
         ) : (
           <>
@@ -78,25 +69,29 @@ export function RenewalCardView({
               {stats.map((s) => (
                 <div key={s.label} className="rounded-lg border p-2.5">
                   <dt className="text-muted-foreground text-xs">{s.label}</dt>
-                  <dd className="text-lg font-semibold tabular-nums">{s.value}</dd>
+                  <dd className="font-mono text-lg tabular-nums">{s.value}</dd>
                 </div>
               ))}
             </dl>
 
             {card.unpaid > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <ul className="flex flex-wrap gap-x-4 gap-y-1.5" aria-label="Unpaid students by status">
                 {(Object.entries(card.outcomes) as [FeeFollowupStatus, number][]).map(([status, n]) => (
-                  <Badge key={status} variant="secondary" className="tabular-nums">
-                    {OUTCOME_LABEL[status]} · {n}
-                  </Badge>
+                  <li key={status}>
+                    <StatusDot
+                      tone={DUE_STATUS[status].tone}
+                      label={`${DUE_STATUS[status].label} ${n}`}
+                      className="tabular-nums"
+                    />
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
 
             <RenewalChart month={month} history={card.history} dueDay={dueDay} targetPct={targetPct} />
 
             <div className="space-y-2">
-              <h3 className="text-sm font-semibold">To call today</h3>
+              <h3 className="text-sm font-medium">To call today</h3>
               <CallList
                 classId={card.classId}
                 month={month}
