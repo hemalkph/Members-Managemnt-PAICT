@@ -51,7 +51,7 @@ export function Inspector({
           <motion.aside
             initial={{ opacity: 0, x: 16 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 16 }}
+            // No exit: the list takes the full width as soon as this closes, so a fading panel would drop under it.
             transition={tween("sheet")}
             className={cn(
               "glass-panel sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-2xl border",
