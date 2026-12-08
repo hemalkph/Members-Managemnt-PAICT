@@ -56,6 +56,7 @@
 3. **Repeats.** "RFP 01" and "RFP 02" from the same member must not be flagged. "RFP 01" and "rfp-01" must be. The same title in another month or from another member must not be. (Test in Task 5.)
 4. **A quantity change slipped in without approving, or by someone without review edit access.** The database must refuse it, including bulk approve and members editing after approval. (Test in Task 3.)
 5. **Glass with transparency turned off, and in browsers without `backdrop-filter`.** Every surface must fall back to a solid fill, with text still readable in light and dark. (Browser check in Task 2, with the class list guarded by a test.)
+6. **Stepping fast through the list.** Holding J through 20 items must fetch no files until the reviewer stops on one. Coming back to an item within 50 seconds must not ask the server for its links again. (Tests in Task 6.)
 
 ---
 
@@ -228,7 +229,61 @@ Steps:
 - [ ] **Step 4: Run them.** Expected: PASS. `npm test` green.
 - [ ] **Step 5: Commit** "Add helpers for repeats, review keys and previews".
 
-### Task 6: The item view
+### Task 6: Preview links, loaded lightly
+
+Today each `/files/[id]` hit runs an auth check, a query and a signing call, and returns `no-store`. Previews would multiply that. This task makes one cheap request per item, reused for 50 seconds, and only for the item the reviewer stops on.
+
+**Files:**
+- Create: `app/files/links/[submissionId]/route.ts`
+- Create: `lib/review/file-links.ts` (pure cache and dwell helpers, plus the client hook `useFileLinks`)
+- Test: `tests/unit/file-links-route.test.ts`, `tests/unit/file-links.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `GET /files/links/[submissionId]` returns JSON `{ files: { id: string; url: string; kind: "image" | "pdf" | "file" }[]; expiresAt: number }`.
+    - It runs one `getActionContext()`.
+    - It makes one query on `submission_attachments` (`id, storage_path, file_name`, filtered by `submission_id`), so RLS decides who can read it, as `/files/[id]` does.
+    - It makes one `storage.from(ATTACHMENTS_BUCKET).createSignedUrls(paths, 60)` call.
+    - It returns `Cache-Control: private, max-age=50`.
+    - A bad uuid gives 404. Not signed in gives 401 JSON. No rows gives `{ files: [] }`.
+  - `fresh(entry: { expiresAt: number } | undefined, now: number): boolean` is true while at least 10 000 ms remain.
+  - `autoLoads(kind): boolean`. Images are true. PDFs and other files are false, so a PDF loads when clicked.
+  - `useFileLinks(submissionId: string | null, dwellMs = 250): { files, loading }`.
+    - It waits until `submissionId` has not changed for `dwellMs` before fetching.
+    - It keeps a module-level `Map` of results and reuses an entry while `fresh()`.
+    - It aborts its fetch when the id changes.
+    - The same signed URL is reused, so the browser's own image cache serves a revisit too.
+
+- [ ] **Step 1: Write the failing tests.**
+  - The route test follows `tests/unit/receipt-image-route.test.ts`, mocking `@/lib/auth` and the Supabase client:
+    ```ts
+    expect((await get("abc")).status).toBe(404);
+    // signed out
+    expect((await get(ID)).status).toBe(401);
+    // three files, one signing call
+    const res = await get(ID);
+    expect(createSignedUrls).toHaveBeenCalledTimes(1);
+    expect(createSignedUrls).toHaveBeenCalledWith(["a.png", "b.pdf", "c.docx"], 60);
+    expect(res.headers.get("Cache-Control")).toBe("private, max-age=50");
+    expect((await res.json()).files.map((f) => f.kind)).toEqual(["image", "pdf", "file"]);
+    ```
+  - `file-links.test.ts`:
+    ```ts
+    expect(fresh({ expiresAt: 100_000 }, 89_000)).toBe(true);
+    expect(fresh({ expiresAt: 100_000 }, 91_000)).toBe(false);
+    expect(fresh(undefined, 0)).toBe(false);
+    expect(autoLoads("image")).toBe(true); expect(autoLoads("pdf")).toBe(false); expect(autoLoads("file")).toBe(false);
+    ```
+- [ ] **Step 2: Run them.** `npx vitest run tests/unit/file-links-route.test.ts tests/unit/file-links.test.ts`. Expected: FAIL, the module is not found.
+- [ ] **Step 3: Implement the route and the helpers.**
+  - `kind` comes from `previewKind` (Task 5).
+  - `expiresAt` is `Date.now() + 60_000`.
+  - `useFileLinks` uses `setTimeout` for the dwell and `AbortController` for cancelling.
+  - `/files/[id]` stays as it is, for downloads and the "Open" link.
+- [ ] **Step 4: Run them.** Expected: PASS. `npm test` green.
+- [ ] **Step 5: Commit** "Fetch preview links once per item and reuse them".
+
+### Task 7: The item view
 
 **Files:**
 - Create: `components/admin/review-preview.tsx` (attachment previews and lightbox), `components/admin/review-decision.tsx` (decision bar)
@@ -236,16 +291,16 @@ Steps:
 - Modify: `app/(app)/admin/review/page.tsx` (adds `userId` and `month` to each row if they aren't already there, for `findRepeat`)
 
 **Interfaces:**
-- Consumes: Task 5 helpers, Task 4 action, `glass-bar` from Task 1, and `Kbd` from `components/ui/kbd.tsx`.
+- Consumes: Task 5 helpers, Task 4 action, `useFileLinks` and `autoLoads` from Task 6, `glass-bar` from Task 1, and `Kbd` from `components/ui/kbd.tsx`.
 - Produces:
-  - `ReviewPreview({ attachments, links })`
+  - `ReviewPreview({ submissionId, attachments, links })`, which calls `useFileLinks(submissionId)` once for the whole item
   - `ReviewDecision({ row, onDone, readOnly })`, where `onDone(next: string | null)` is the same callback `ReviewBody` uses today.
-  - `ReviewBody` is exported for Task 7.
+  - `ReviewBody` is exported for Task 8.
 
 What it does:
 - **Preview:**
-  - Images: `<img src={`/files/${id}`} loading="lazy">`, at most 320 px tall. Clicking opens a full-screen `Dialog` lightbox.
-  - PDFs: `<iframe src={`/files/${id}#view=FitH`} className="h-[360px] w-full">`, with an "Open" link.
+  - Images: `<img src={signed url} loading="lazy" decoding="async">`, at most 320 px tall, with a skeleton while `loading`. Clicking opens a full-screen `Dialog` lightbox that reuses the same URL, so nothing downloads twice.
+  - PDFs: a row with name and size and a `Show PDF` button. Only the click mounts `<iframe src={signed url + "#view=FitH"} className="h-[360px] w-full">`. An "Open" link goes to `/files/${id}`.
   - Other files: the current row with name, size and download.
   - Links: cards showing the hostname.
 - **Repeat line,** when `findRepeat` finds one: `Same title as another item from {first name} this month ({date})`. The date links to that row and is muted text, not an alert.
@@ -264,13 +319,14 @@ What it does:
 - [ ] **Step 4: Check.** `npm test`, `npx tsc --noEmit` (ignore `.next/types`) and `npx eslint` on the changed files are all clean.
 - [ ] **Step 5: Check in Chrome, read-only actions only.**
   - An image item shows its picture inline.
+  - In the Network panel, holding J across 10 items makes no `/files/links` requests until you stop. Then there is exactly one. Going back to the previous item within 50 seconds makes none.
   - A PDF item shows its first page.
   - The keycaps show.
   - Typing `a` inside the comment box types an "a" and does not approve.
   - Do not approve or send back.
 - [ ] **Step 6: Commit** "Show the work and the decision in the review panel".
 
-### Task 7: The review inbox and one line of controls
+### Task 8: The review inbox and one line of controls
 
 **Files:**
 - Modify: `components/admin/review-table.tsx` (split layout at `min-[1280px]`)
@@ -279,7 +335,7 @@ What it does:
 - Test: `tests/unit/review-helpers.test.ts` (`filterChips`)
 
 **Interfaces:**
-- Consumes: `ReviewBody` (Task 6), `matchesSearch` and `reviewKey` (Task 5), `focusAfterClose` (`lib/review/navigation.ts`).
+- Consumes: `ReviewBody` (Task 7), `matchesSearch` and `reviewKey` (Task 5), `focusAfterClose` (`lib/review/navigation.ts`).
 - Produces: `filterChips(params: { section?: string; role?: string; member?: string }, names: Record<string, string>): { key: "section" | "role" | "member"; label: string }[]`, in `lib/review/navigation.ts`.
 
 What it does:
@@ -311,7 +367,7 @@ What it does:
   - At 390 px the cards and sheet work as before. There is no horizontal overflow.
 - [ ] **Step 6: Commit** "Turn Work review into an inbox with one line of controls".
 
-### Task 8: Members get to their sent-back work
+### Task 9: Members get to their sent-back work
 
 **Files:**
 - Modify: `app/(app)/work/page.tsx` (supports `?status=rejected`, with a "Sent back" heading and a "Show all" link)
@@ -329,7 +385,7 @@ What it does:
 - [ ] **Step 5: Check in Chrome** as the signed-in user: Dashboard, then the Sent back link, then the filtered list. Do not edit or send anything.
 - [ ] **Step 6: Commit** "Lead members to the work that was sent back".
 
-### Task 9: Final checks
+### Task 10: Final checks
 
 - [ ] `npm run build` exits 0. `npm test` and `test:db` are green.
 - [ ] Browser pass on Dashboard, Overview, Analytics, Work review, Income & profit and My work, at 1414 px and 390 px, in light and dark, with transparency turned off once.

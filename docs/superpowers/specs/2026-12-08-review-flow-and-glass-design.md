@@ -48,6 +48,17 @@ I walked through the page as a reviewer on 2026-12-08: November, 40 submissions.
    - **Send back** opens quick reasons as chips: Missing file, Wrong role, Wrong quantity, Not finished, Repeat. A chip fills the comment and can be edited. Pressing `S` focuses the reasons.
    - Small keycaps show the keys: `A` approve, `S` send back, `J` and `K` move, `Esc` close.
 
+### Keeping previews light on the server
+
+Showing files in the panel is the only part of this design that adds real server and Supabase load. Four rules keep it small:
+
+1. **Load only for the item the reviewer stops on,** after about 250 ms. Pressing J or K quickly through the list fetches nothing.
+2. **One request per item,** not one per file. A `/files/links/[submissionId]` route checks access once and signs every file of that item in one call.
+3. **Reuse the links for 50 seconds,** both in the browser's memory and through `Cache-Control: private, max-age=50`. A revisit asks the server for nothing, and the browser reuses the image it already downloaded.
+4. **PDFs load on click,** because a PDF preview downloads the whole file.
+
+Rough load at today's size: about 40 items a month with roughly 2 files each comes to around 120 MB of downloads a month, even if every item is opened. Glass, search, filters and the repeat check all run in the browser and add no server load.
+
 ### Above the list: one line of controls
 
 - Status tabs stay: Waiting, Approved, Sent back, All, with counts.
