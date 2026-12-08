@@ -155,9 +155,28 @@ export const reviewSchema = z
       .max(200),
     decision: z.enum(["approved", "rejected", "pending"]),
     comment: optionalText(1000, "Comment"),
+    /** Approve with a change: the corrected quantity for a single item. */
+    quantity: z
+      .number()
+      .int("Use a whole number")
+      .min(1, "Quantity must be more than 0")
+      .max(100000, "That quantity is too large")
+      .optional(),
   })
   .refine((v) => v.decision !== "rejected" || v.comment.length > 0, {
     message: "Please add a comment explaining why it was rejected",
+    path: ["comment"],
+  })
+  .refine((v) => v.quantity === undefined || v.items.length === 1, {
+    message: "Change one item at a time",
+    path: ["quantity"],
+  })
+  .refine((v) => v.quantity === undefined || v.decision === "approved", {
+    message: "Change the quantity only while approving",
+    path: ["quantity"],
+  })
+  .refine((v) => v.quantity === undefined || v.decision !== "approved" || v.comment.length > 0, {
+    message: "Say why the quantity changed",
     path: ["comment"],
   });
 export type ReviewInput = z.input<typeof reviewSchema>;
