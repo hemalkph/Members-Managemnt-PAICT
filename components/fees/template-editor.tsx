@@ -262,12 +262,7 @@ export function TemplateEditor({
                   />
                 </div>
                 <div className="flex items-center gap-2 pb-2">
-                  <Switch
-                    id="tpl-default"
-                    checked={isDefault}
-                    onCheckedChange={setIsDefault}
-                    disabled={!canEdit}
-                  />
+                  <Switch id="tpl-default" checked={isDefault} onCheckedChange={setIsDefault} disabled={!canEdit} />
                   <Label htmlFor="tpl-default" className="cursor-pointer text-xs font-medium">
                     Default template
                   </Label>

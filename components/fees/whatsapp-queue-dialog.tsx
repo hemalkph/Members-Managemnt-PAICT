@@ -19,13 +19,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
@@ -131,7 +125,9 @@ export function WhatsAppQueueDialog({
     });
   }, [current, activeTemplate, className, dueMonthLabel, prevMonthLabel, currMonthTutes, nextMonthTutes]);
 
-  const missingTutesWarning = Boolean(activeTemplate && templateUsesTutes(activeTemplate.body) && currMonthTutes.length === 0);
+  const missingTutesWarning = Boolean(
+    activeTemplate && templateUsesTutes(activeTemplate.body) && currMonthTutes.length === 0,
+  );
 
   const draftKey = current ? `${current.studentKey}:${activeTemplate?.id ?? ""}` : "";
   const messageText = customDraft && customDraft.key === draftKey ? customDraft.text : renderedDefault;
@@ -303,8 +299,9 @@ export function WhatsAppQueueDialog({
           <div className="bg-warning/15 flex items-start gap-2 rounded-lg p-2.5 text-xs text-amber-800 dark:text-amber-300">
             <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
             <span>
-              This template includes a tutes placeholder, but no tutes are scheduled for <strong>{dueMonthLabel}</strong>{" "}
-              yet. Add them in the <strong>Tutes</strong> tab so their names appear automatically.
+              This template includes a tutes placeholder, but no tutes are scheduled for{" "}
+              <strong>{dueMonthLabel}</strong> yet. Add them in the <strong>Tutes</strong> tab so their names appear
+              automatically.
             </span>
           </div>
         )}
@@ -312,7 +309,7 @@ export function WhatsAppQueueDialog({
         {!current ? (
           <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
             <CheckCircle2Icon className="size-10 text-emerald-600 dark:text-emerald-400" />
-            <p className="text-base font-semibold">Everyone in this queue has been messaged!</p>
+            <p className="text-base font-semibold">Everyone in this queue has been messaged</p>
             <p className="text-muted-foreground max-w-sm text-sm">
               Turn on &ldquo;Include already messaged&rdquo; above if you want to send a second reminder round.
             </p>

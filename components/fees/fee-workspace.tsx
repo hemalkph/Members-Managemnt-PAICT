@@ -4,23 +4,37 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { FileSpreadsheetIcon, RepeatIcon, SchoolIcon, SparklesIcon } from "lucide-react";
-import { EmptyState } from "@/components/empty-state";
+import { motion, useReducedMotion } from "motion/react";
+import { FileSpreadsheetIcon, FileUpIcon } from "lucide-react";
+import { toast } from "sonner";
+import { MoreMenu } from "@/components/class-desk/more-menu";
+import { TodoStrip } from "@/components/class-desk/todo-strip";
 import { FeeHeader, type FeeNav } from "@/components/fees/fee-header";
-import { FeeCompareEmpty, FeeList, type FeePatch } from "@/components/fees/fee-list";
+import {
+  BUCKET_TITLE,
+  FeeCompareEmpty,
+  FeeFilterMenu,
+  FeeList,
+  useFeeFilters,
+  type FeePatch,
+} from "@/components/fees/fee-list";
 import { FeeSetupSheet } from "@/components/fees/fee-setup-sheet";
-import { FollowupDialog } from "@/components/fees/followup-dialog";
+import { FlowBar } from "@/components/fees/flow-bar";
+import { StudentSheet } from "@/components/fees/student-sheet";
 import { UploadMonthDialog } from "@/components/fees/upload-month-dialog";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { setFeeFollowupAction } from "@/lib/actions/fees";
 import { monthLabel, shiftMonth } from "@/lib/core/month";
-import { bucketCounts } from "@/lib/fees/buckets";
-import type { ComparedStudent, FeeComparisonSummary } from "@/lib/fees/compare";
+import { bucketCounts, feeTodos, flowSegments, type FeeBucket } from "@/lib/fees/buckets";
+import { comparedRowsToCsv, type ComparedStudent, type FeeComparisonSummary } from "@/lib/fees/compare";
 import type { FeeClassItem, FeeTemplateItem, ScheduledMonthTute } from "@/lib/fees/queries";
-import { renderFeeMessage, templateUsesTutes } from "@/lib/fees/templates";
+import { feeWhatsAppUrl, renderFeeMessage, templateUsesTutes } from "@/lib/fees/templates";
+import { enterDelay, tween } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
 // Large and rarely opened: load it the first time it is needed.
 const WhatsAppQueueDialog = dynamic(
@@ -56,6 +70,7 @@ export function FeeWorkspace({
   canEdit: boolean;
 }) {
   const router = useRouter();
+  const reduce = useReducedMotion();
   const [rows, setRows] = useState<ComparedStudent[]>(initialRows);
   const [prevInitialRows, setPrevInitialRows] = useState(initialRows);
   if (initialRows !== prevInitialRows) {
@@ -63,25 +78,25 @@ export function FeeWorkspace({
     setRows(initialRows);
   }
 
-  const [activeTab, setActiveTab] = useState("compare");
-  const defaultTemplateId = templates.find((t) => t.isDefault)?.id ?? templates[0]?.id ?? "";
-  const [activeTemplateId, setActiveTemplateId] = useState(defaultTemplateId);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   // Mounted from the first open on, so later closes still animate.
   const [queueUsed, setQueueUsed] = useState(false);
   if (queueOpen && !queueUsed) setQueueUsed(true);
-  const [editingFollowup, setEditingFollowup] = useState<ComparedStudent | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const selectedClass = useMemo(
     () => classes.find((c) => c.id === selectedClassId) ?? null,
     [classes, selectedClassId],
   );
-  const activeTemplate = useMemo(
-    () => templates.find((t) => t.id === activeTemplateId) ?? templates[0] ?? null,
-    [templates, activeTemplateId],
-  );
-  // Counted from local rows so a sent message shows at once in the numbers and pills.
+  // Rows and the sheet write with the default template; the send queue has its own choice.
+  const activeTemplate = templates.find((t) => t.isDefault) ?? templates[0] ?? null;
+  // Counted from local rows so a sent message moves the bar at once.
   const counts = useMemo(() => bucketCounts(rows), [rows]);
+  const filters = useFeeFilters(rows);
+  const openStudent = rows.find((r) => `${r.kind}-${r.studentKey}` === openKey) ?? null;
 
   const navigate = (params: FeeNav, options?: { refresh?: boolean }) => {
     const q = new URLSearchParams();
@@ -136,19 +151,16 @@ export function FeeWorkspace({
     );
   };
 
-  const currMonthLabelStr = currMonth ? monthLabel(currMonth) : "Current Month";
-  const prevMonthLabelStr = prevMonth ? monthLabel(prevMonth) : "Previous Month";
+  const currMonthLabelStr = currMonth ? monthLabel(currMonth) : "This month";
+  const prevMonthLabelStr = prevMonth ? monthLabel(prevMonth) : "Last month";
   const activeClassName = selectedClass?.name ?? "Class";
 
   const activeTuteMonth = currMonth ?? defaultUploadMonth;
-  const currMonthTutes = useMemo(
-    () =>
-      scheduledTutes
-        .filter((t) => t.month === activeTuteMonth)
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map((t) => t.tuteName),
+  const currTutes = useMemo(
+    () => scheduledTutes.filter((t) => t.month === activeTuteMonth).sort((a, b) => a.sortOrder - b.sortOrder),
     [scheduledTutes, activeTuteMonth],
   );
+  const currMonthTutes = currTutes.map((t) => t.tuteName);
   const nextMonthTutes = useMemo(() => {
     const nextKey = shiftMonth(activeTuteMonth, 1);
     return scheduledTutes
@@ -156,25 +168,77 @@ export function FeeWorkspace({
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((t) => t.tuteName);
   }, [scheduledTutes, activeTuteMonth]);
-
   const missingTutesForTemplate = Boolean(
     activeTemplate && templateUsesTutes(activeTemplate.body) && currMonthTutes.length === 0,
   );
 
-  const renderMessageForStudent = (s: ComparedStudent) => {
-    if (!activeTemplate) return "";
-    return renderFeeMessage(activeTemplate.body, {
-      fullName: s.fullName,
-      className: activeClassName,
-      monthLabel: currMonthLabelStr,
-      prevMonthLabel: prevMonthLabelStr,
-      amount: s.prevAmount ?? s.currAmount,
-      institute: s.institute,
-      label: s.primaryLabel,
-      tutes: currMonthTutes,
-      nextMonthTutes,
+  const renderMessageForStudent = (s: ComparedStudent) =>
+    activeTemplate
+      ? renderFeeMessage(activeTemplate.body, {
+          fullName: s.fullName,
+          className: activeClassName,
+          monthLabel: currMonthLabelStr,
+          prevMonthLabel: prevMonthLabelStr,
+          amount: s.prevAmount ?? s.currAmount,
+          institute: s.institute,
+          label: s.primaryLabel,
+          tutes: currMonthTutes,
+          nextMonthTutes,
+        })
+      : "";
+
+  // Opens the chat with the message filled in, then marks the student messaged.
+  const sendWhatsAppOne = async (s: ComparedStudent) => {
+    if (!s.contactPhone || !selectedClass || !currMonth) return;
+    window.open(feeWhatsAppUrl(s.contactPhone, renderMessageForStudent(s)), "_blank", "noopener,noreferrer");
+    if (!canEdit || s.kind !== "due") return;
+    setBusyKey(s.studentKey);
+    const res = await setFeeFollowupAction({
+      class_id: selectedClass.id,
+      due_month: currMonth,
+      student_key: s.studentKey,
+      student_name: s.fullName,
+      email_norm: s.emailNorm,
+      whatsapp_norm: s.contactPhone,
+      status: "messaged",
+      template_id: activeTemplate?.id ?? null,
+      increment_message: true,
+    }).catch(() => null);
+    setBusyKey(null);
+    if (!res?.ok) {
+      toast.error(res ? res.error : "Could not mark as messaged. Check the connection and try again");
+      return;
+    }
+    patchRowLocal({
+      studentKey: s.studentKey,
+      status: "messaged",
+      messageCount: res.data?.messageCount,
+      lastMessagedAt: res.data?.lastMessagedAt,
     });
   };
+
+  const downloadCsv = () => {
+    const csv = comparedRowsToCsv(filters.filtered, activeClassName, currMonthLabelStr);
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${activeClassName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${currMonth ?? "due"}-fees.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const canQueue = canEdit && Boolean(activeTemplate) && counts.due_all > 0;
+  const pick = (bucket: FeeBucket) => {
+    filters.setBucket(bucket);
+    setSheetOpen(false);
+  };
+  // "Message N students" opens the send queue, which walks the unmessaged and new numbers; the rest filter.
+  const todos = feeTodos({
+    counts,
+    canEdit,
+    onFilter: (b) => (b !== "promised" && canQueue ? setQueueOpen(true) : pick(b)),
+  });
+  const flow = flowSegments(counts, initialSummary.prevCount);
 
   const hasBothMonths = Boolean(
     selectedClass &&
@@ -184,37 +248,51 @@ export function FeeWorkspace({
     selectedClass.months.some((m) => m.month === currMonth),
   );
 
+  const enter = (step: number) =>
+    reduce
+      ? {}
+      : { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: tween("move", enterDelay(step)) };
+
+  const actions = (
+    <>
+      {canEdit && (
+        <UploadMonthDialog
+          batches={batches}
+          classes={classes}
+          defaultBatchId={selectedBatchId}
+          activeClassId={selectedClassId}
+          defaultMonth={defaultUploadMonth}
+          onImported={handleMonthImported}
+        >
+          <Button>
+            <FileUpIcon /> Upload month
+          </Button>
+        </UploadMonthDialog>
+      )}
+      <MoreMenu>
+        <DropdownMenuItem onSelect={() => setSetupOpen(true)}>Setup</DropdownMenuItem>
+        {canQueue && <DropdownMenuItem onSelect={() => setQueueOpen(true)}>Send reminders</DropdownMenuItem>}
+        {hasBothMonths && (
+          <DropdownMenuItem onSelect={downloadCsv} disabled={filters.filtered.length === 0}>
+            Export this list ({filters.filtered.length})
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/admin/fee-reminders/renewals">Renewals</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/admin/class-ops">Manage classes</Link>
+        </DropdownMenuItem>
+      </MoreMenu>
+    </>
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Fee reminders"
-        description="Compare previous and current month paid lists class-by-class, automatically flag due students, and send customizable WhatsApp reminders with emojis."
-        actions={
-          <>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/admin/fee-reminders/renewals">
-                <RepeatIcon /> Renewals
-              </Link>
-            </Button>
-            {canEdit && batches.length > 0 ? (
-              <>
-                <Button asChild variant="outline" size="sm">
-                  <Link href="/admin/class-ops">
-                    <SchoolIcon /> Manage classes
-                  </Link>
-                </Button>
-                <UploadMonthDialog
-                  batches={batches}
-                  classes={classes}
-                  defaultBatchId={selectedBatchId}
-                  activeClassId={selectedClassId}
-                  defaultMonth={defaultUploadMonth}
-                  onImported={handleMonthImported}
-                />
-              </>
-            ) : null}
-          </>
-        }
+        description="Who paid last month but not this month, and whether they have been messaged"
       />
 
       {!canEdit && <ReadOnlyNotice />}
@@ -223,89 +301,117 @@ export function FeeWorkspace({
         <EmptyState
           icon={FileSpreadsheetIcon}
           title="No batches yet"
-          description="Create at least one A/L batch in Batches & exams before tracking monthly class fees."
+          description="Add an A/L batch in Batches & exams first"
         />
       ) : (
         <>
-          <FeeHeader
-            batches={batches}
-            classes={classes}
-            selectedBatchId={selectedBatchId}
-            selectedClassId={selectedClassId}
-            prevMonth={prevMonth}
-            currMonth={currMonth}
-            summary={initialSummary}
-            counts={counts}
-            navigate={navigate}
-          />
+          <motion.div {...enter(0)}>
+            <FeeHeader
+              batches={batches}
+              classes={classes}
+              selectedClassId={selectedClassId}
+              prevMonth={prevMonth}
+              currMonth={currMonth}
+              navigate={navigate}
+              actions={actions}
+            />
+          </motion.div>
 
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-            <TabsList>
-              <TabsTrigger value="compare">
-                Due &amp; Comparison
-                {counts.to_message > 0 && (
-                  <Badge variant="destructive" className="ml-1 px-1.5 text-[10px]">
-                    {counts.to_message}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="templates">
-                <SparklesIcon className="size-3.5" /> WhatsApp Templates ({templates.length})
-              </TabsTrigger>
-              <TabsTrigger value="months">Uploaded Months ({selectedClass?.months.length ?? 0})</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="compare" className="space-y-4">
-              {!selectedClass || !hasBothMonths ? (
-                <FeeCompareEmpty
-                  batches={batches}
-                  classes={classes}
-                  selectedBatchId={selectedBatchId}
-                  selectedClass={selectedClass}
-                  defaultUploadMonth={defaultUploadMonth}
-                  canEdit={canEdit}
-                  onImported={handleMonthImported}
-                />
-              ) : (
-                <FeeList
-                  rows={rows}
-                  counts={counts}
-                  institutes={initialSummary.distinctInstitutes}
-                  templates={templates}
-                  activeTemplate={activeTemplate}
-                  onTemplateChange={setActiveTemplateId}
-                  onOpenQueue={() => setQueueOpen(true)}
-                  renderMessage={renderMessageForStudent}
-                  currMonthTutes={currMonthTutes}
-                  missingTutesForTemplate={missingTutesForTemplate}
-                  classId={selectedClass.id}
-                  className={activeClassName}
-                  currMonth={currMonth ?? ""}
-                  prevMonthLabelStr={prevMonthLabelStr}
-                  currMonthLabelStr={currMonthLabelStr}
-                  canEdit={canEdit}
-                  onPatch={patchRowLocal}
-                  onEdit={setEditingFollowup}
-                />
-              )}
-            </TabsContent>
-
-            <FeeSetupSheet
-              rows={rows}
-              templates={templates}
+          {!selectedClass || !currMonth || !hasBothMonths ? (
+            <FeeCompareEmpty
               batches={batches}
               classes={classes}
               selectedBatchId={selectedBatchId}
               selectedClass={selectedClass}
-              className={activeClassName}
-              prevMonthLabelStr={prevMonthLabelStr}
-              currMonthLabelStr={currMonthLabelStr}
-              currMonthTutes={currMonthTutes}
-              nextMonthTutes={nextMonthTutes}
+              defaultUploadMonth={defaultUploadMonth}
               canEdit={canEdit}
               onImported={handleMonthImported}
             />
-          </Tabs>
+          ) : (
+            <>
+              <motion.div {...enter(1)} className="grid gap-4 lg:grid-cols-3">
+                <section className="bg-card rounded-xl border p-4 lg:col-span-2" aria-label="This month so far">
+                  <FlowBar
+                    parts={flow.parts}
+                    total={flow.total}
+                    prevLabel={monthLabel(prevMonth!, "short")}
+                    currLabel={monthLabel(currMonth, "short")}
+                    dueCount={counts.due_all}
+                    newCount={counts.new}
+                    active={filters.bucket}
+                    onPick={pick}
+                  />
+                </section>
+                <TodoStrip
+                  items={todos}
+                  doneText="Everyone due has been messaged"
+                  className="bg-card rounded-xl border py-3"
+                />
+              </motion.div>
+
+              <motion.div {...enter(2)} className="grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-medium">
+                    {BUCKET_TITLE[filters.bucket]}{" "}
+                    <span className="text-muted-foreground font-mono text-sm tabular-nums">
+                      {filters.filtered.length}
+                    </span>
+                  </h2>
+                  <FeeFilterMenu filters={filters} institutes={initialSummary.distinctInstitutes} />
+                </div>
+                <div
+                  className={cn(
+                    "grid grid-cols-1 gap-5",
+                    sheetOpen && openStudent && "xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start",
+                  )}
+                >
+                  <FeeList
+                    rows={filters.filtered}
+                    bucket={filters.bucket}
+                    selectedKey={sheetOpen ? (openStudent?.studentKey ?? null) : null}
+                    canMessage={Boolean(activeTemplate)}
+                    busyKey={busyKey}
+                    onOpen={(s) => {
+                      setOpenKey(`${s.kind}-${s.studentKey}`);
+                      setSheetOpen(true);
+                    }}
+                    onWhatsApp={(s) => void sendWhatsAppOne(s)}
+                  />
+                  <StudentSheet
+                    student={openStudent}
+                    open={sheetOpen && Boolean(openStudent)}
+                    onOpenChange={setSheetOpen}
+                    classId={selectedClass.id}
+                    dueMonth={currMonth}
+                    canEdit={canEdit}
+                    canMessage={Boolean(activeTemplate)}
+                    sending={busyKey === openStudent?.studentKey}
+                    onWhatsApp={(s) => void sendWhatsAppOne(s)}
+                    onSaved={patchRowLocal}
+                  />
+                </div>
+              </motion.div>
+            </>
+          )}
+
+          <FeeSetupSheet
+            open={setupOpen}
+            onOpenChange={setSetupOpen}
+            rows={rows}
+            templates={templates}
+            batches={batches}
+            classes={classes}
+            selectedBatchId={selectedBatchId}
+            selectedClass={selectedClass}
+            className={activeClassName}
+            prevMonthLabelStr={prevMonthLabelStr}
+            currMonthLabelStr={currMonthLabelStr}
+            currTutes={currTutes}
+            nextMonthTutes={nextMonthTutes}
+            missingTutesForTemplate={missingTutesForTemplate}
+            canEdit={canEdit}
+            onImported={handleMonthImported}
+          />
         </>
       )}
 
@@ -325,19 +431,6 @@ export function FeeWorkspace({
           nextMonthTutes={nextMonthTutes}
           canEdit={canEdit}
           onStudentUpdated={patchRowLocal}
-        />
-      )}
-
-      {selectedClass && currMonth && (
-        <FollowupDialog
-          student={editingFollowup}
-          classId={selectedClass.id}
-          dueMonth={currMonth}
-          open={Boolean(editingFollowup)}
-          onOpenChange={(v) => {
-            if (!v) setEditingFollowup(null);
-          }}
-          onSaved={patchRowLocal}
         />
       )}
     </div>

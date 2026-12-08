@@ -357,7 +357,13 @@ export function UploadMonthDialog({
                   and rejected/failed/revoked payment rows are skipped automatically.
                 </p>
               </div>
-              <Button type="button" variant="outline" size="sm" disabled={reading} onClick={() => inputRef.current?.click()}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={reading}
+                onClick={() => inputRef.current?.click()}
+              >
                 {reading ? <Loader2Icon className="animate-spin" /> : <FileUpIcon />}
                 {parsed ? "Choose another file" : "Choose file"}
               </Button>
@@ -450,10 +456,7 @@ export function UploadMonthDialog({
                 return (
                   <div
                     key={`${group.detectedName || "default"}-${idx}`}
-                    className={cn(
-                      "space-y-3 rounded-xl border p-3.5 transition-opacity",
-                      !map.include && "opacity-55",
-                    )}
+                    className={cn("space-y-3 rounded-xl border p-3.5 transition-opacity", !map.include && "opacity-55")}
                   >
                     <div className="flex items-start gap-2.5">
                       <Checkbox
@@ -514,10 +517,7 @@ export function UploadMonthDialog({
                       <div className="grid gap-2.5 pl-6 sm:grid-cols-2">
                         <div className="space-y-1">
                           <Label className="text-xs">Save into class</Label>
-                          <Select
-                            value={map.target}
-                            onValueChange={(v) => updateMapping(idx, { target: v })}
-                          >
+                          <Select value={map.target} onValueChange={(v) => updateMapping(idx, { target: v })}>
                             <SelectTrigger className="h-8 text-xs">
                               <SelectValue />
                             </SelectTrigger>
@@ -596,9 +596,7 @@ export function UploadMonthDialog({
                                       <span className="text-muted-foreground tabular-nums">
                                         Rs. {s.amount.toLocaleString("en-LK")}
                                       </span>
-                                    ) : (
-                                      "—"
-                                    )}
+                                    ) : null}
                                   </td>
                                 </tr>
                               );
