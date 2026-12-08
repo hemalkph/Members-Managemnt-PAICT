@@ -11,7 +11,7 @@ import { getStructure } from "@/lib/organisation/structure";
 // "Pending" = work waiting for review, estimated at today's rates.
 
 export type MonthSpend = { key: string; month: string; spent: number; pending: number };
-export type SectionSpend = { key: string; section: string; spent: number };
+export type SectionSpend = { key: string; section: string; spent: number; fill: string };
 export type RoleSpend = {
   roleId: string;
   role: string;
@@ -55,6 +55,8 @@ export type AnalyticsData = {
   salaryTotal: number;
   unpricedApproved: number;
 };
+
+const SECTION_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
 const num = (v: number | string | null | undefined) => {
   const n = Number(v ?? 0);
@@ -108,7 +110,7 @@ export async function getAnalytics(
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]));
   const bankByUser = new Map((banks ?? []).map((b) => [b.user_id, b]));
 
-  // Months (bars)
+  // Months (radar)
   const months: MonthSpend[] = keys.map((key) => ({
     key,
     month: monthLabel(key, "short").split(" ")[0],
@@ -250,6 +252,7 @@ export async function getAnalytics(
     key: `s${i}`,
     section,
     spent,
+    fill: SECTION_COLORS[i % SECTION_COLORS.length],
   }));
 
   const current = months[months.length - 1];
