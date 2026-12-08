@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
-import { SHELF_GROUPS, countQueue, fillRatio, inShelfGroup, shelfGroupCounts, tuteTodos } from "@/lib/tutes/desk";
+import {
+  SHELF_GROUPS,
+  countQueue,
+  stockAfterHandOut,
+  fillRatio,
+  inShelfGroup,
+  shelfGroupCounts,
+  tuteTodos,
+} from "@/lib/tutes/desk";
 
 const row = (o: Partial<TuteStockRow> = {}): TuteStockRow => ({
   tute_id: "t",
@@ -82,4 +90,20 @@ describe("countQueue", () => {
     expect(countQueue(rows).map((r) => r.tute_id)).toEqual(["b", "d", "e", "c", "a"]));
   it("starts at the booklet asked for and wraps round", () =>
     expect(countQueue(rows, "c").map((r) => r.tute_id)).toEqual(["c", "a", "b", "d", "e"]));
+});
+
+describe("stockAfterHandOut", () => {
+  it("shows what is left and flags a booklet that runs short", () =>
+    expect(
+      stockAfterHandOut(
+        [row({ tute_id: "a", on_hand: 50 }), row({ tute_id: "b", on_hand: 5 })],
+        [
+          { tute_id: "a", qty: 40 },
+          { tute_id: "b", qty: 6 },
+        ],
+      ),
+    ).toEqual([
+      { tute_id: "a", left: 10, short: false },
+      { tute_id: "b", left: -1, short: true },
+    ]));
 });

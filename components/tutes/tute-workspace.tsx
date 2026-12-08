@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ClipboardCheckIcon } from "lucide-react";
 import { toast } from "sonner";
-import { HandOutDialog } from "@/components/tutes/bulk-stock-dialogs";
+import { HandOutSteps } from "@/components/tutes/hand-out-steps";
 import { CountMode } from "@/components/tutes/count-mode";
 import { HistoryTab, type HistoryKindFilter } from "@/components/tutes/history-tab";
 import { PrintJobsTab } from "@/components/tutes/print-jobs-tab";
@@ -211,7 +211,6 @@ export function TuteWorkspace({
       router.refresh();
     });
 
-  const runBulk = (fn: () => Promise<ActionResult>) => run(fn, () => setBulk(null));
 
   const startCount = (tuteId?: string) => setCounting({ startId: tuteId });
 
@@ -423,13 +422,13 @@ export function TuteWorkspace({
         />
       )}
       {bulk === "handout" && (
-        <HandOutDialog
+        <HandOutSteps
+          open
+          onOpenChange={(v) => !v && setBulk(null)}
           rows={activeRows}
-          reserved={reserved}
+          coverUrls={effectiveCoverUrls}
           month={month}
-          pending={pending}
-          run={runBulk}
-          onClose={() => setBulk(null)}
+          onDone={(saved) => saved && router.refresh()}
         />
       )}
       {dialog && (

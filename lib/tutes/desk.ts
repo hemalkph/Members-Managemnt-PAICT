@@ -74,3 +74,15 @@ export function countQueue(rows: TuteStockRow[], startId?: string): TuteStockRow
   const at = startId ? queue.findIndex((r) => r.tute_id === startId) : -1;
   return at > 0 ? [...queue.slice(at), ...queue.slice(0, at)] : queue;
 }
+
+/** The shelf after a hand-out: copies left per booklet, and whether it asks for more than is there. */
+export function stockAfterHandOut(
+  rows: TuteStockRow[],
+  items: { tute_id: string; qty: number }[],
+): { tute_id: string; left: number; short: boolean }[] {
+  const onHand = new Map(rows.map((r) => [r.tute_id, r.on_hand]));
+  return items.map((it) => {
+    const have = onHand.get(it.tute_id) ?? 0;
+    return { tute_id: it.tute_id, left: have - it.qty, short: it.qty > have };
+  });
+}

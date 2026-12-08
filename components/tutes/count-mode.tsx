@@ -5,13 +5,11 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { toast } from "sonner";
 import { CountEntry } from "@/components/class-desk/count-entry";
+import { StepSheet } from "@/components/class-desk/step-sheet";
 import { NumberTick } from "@/components/class-desk/number-tick";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/animate-ui/components/radix/dialog";
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/animate-ui/components/radix/drawer";
 import { BookletEmblem } from "@/components/tutes/booklet-emblem";
 import { Button } from "@/components/ui/button";
 import { countTuteAction } from "@/lib/actions/tutes";
-import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { tween } from "@/lib/motion";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { countQueue } from "@/lib/tutes/desk";
@@ -38,7 +36,6 @@ export function CountMode({
   /** Called once when counting closes, with whether anything was saved (refresh then, not per booklet). */
   onDone: (saved: boolean) => void;
 }) {
-  const wide = useMediaQuery("(min-width: 768px)");
   const [queue] = useState(() => countQueue(rows, startId));
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState(1);
@@ -53,8 +50,6 @@ export function CountMode({
     setIndex((i) => Math.min(Math.max(i + step, 0), queue.length));
   };
 
-  const title = "Count the shelf";
-  const description = "Type the copies on the shelf. Enter saves and moves to the next booklet";
   const body = (
     <CountBody
       queue={queue}
@@ -68,27 +63,15 @@ export function CountMode({
     />
   );
 
-  if (wide) {
-    return (
-      <Dialog open={open} onOpenChange={close}>
-        <DialogContent className="sm:max-w-md">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">{description}</DialogDescription>
-          {body}
-        </DialogContent>
-      </Dialog>
-    );
-  }
   return (
-    <Drawer open={open} onOpenChange={close}>
-      <DrawerContent className="h-[92dvh]">
-        <div className="flex min-h-0 flex-1 flex-col px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <DrawerTitle className="py-3 text-base font-medium">{title}</DrawerTitle>
-          <DrawerDescription className="sr-only">{description}</DrawerDescription>
-          {body}
-        </div>
-      </DrawerContent>
-    </Drawer>
+    <StepSheet
+      open={open}
+      onOpenChange={close}
+      title="Count the shelf"
+      description="Type the copies on the shelf. Enter saves and moves to the next booklet"
+    >
+      {body}
+    </StepSheet>
   );
 }
 
