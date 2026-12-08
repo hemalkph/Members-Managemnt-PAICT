@@ -1,0 +1,40 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const read = (f: string) => readFileSync(f, "utf8");
+
+// The floating layer, and the glass each surface uses.
+const surfaces: [string, string][] = [
+  ["app/(app)/layout.tsx", "glass-bar"],
+  ["components/ui/sheet.tsx", "glass-panel"],
+  ["components/ui/dialog.tsx", "glass-panel"],
+  ["components/ui/popover.tsx", "glass-panel"],
+  ["components/ui/dropdown-menu.tsx", "glass-panel"],
+  ["components/ui/select.tsx", "glass-panel"],
+  ["components/ui/tooltip.tsx", "glass-panel"],
+  ["components/ui/chart.tsx", "glass-panel"],
+  ["components/ui/sonner.tsx", "glass-pill"],
+  ["components/fx/dock.tsx", "glassClass(\"pill\")"],
+  ["components/fx/sliding-tabs.tsx", "glass-pill"],
+  ["components/app-sidebar.tsx", "glass-pill"],
+  ["components/admin/review-table.tsx", "glass-bar"],
+];
+
+describe("glass on the floating layer", () => {
+  it.each(surfaces)("%s uses %s", (file, cls) => {
+    expect(read(file)).toContain(cls);
+  });
+
+  // Glass on rows and cards that scroll would make phones stutter.
+  it("review table rows stay solid", () => {
+    const rows = read("components/admin/review-table.tsx").split("\n").filter((l) => l.includes("TableRow"));
+    for (const l of rows) expect(l).not.toMatch(/glass-|backdrop-blur/);
+  });
+
+  it.each(["components/admin/review-cards.tsx", "components/ui/table.tsx", "components/ui/card.tsx"])(
+    "%s stays solid",
+    (file) => {
+      expect(read(file)).not.toMatch(/glass-|backdrop-blur/);
+    },
+  );
+});

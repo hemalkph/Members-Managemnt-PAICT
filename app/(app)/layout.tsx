@@ -50,7 +50,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         tuteAlerts={(tutes.data?.low ?? 0) + (tutes.data?.out ?? 0)}
       />
       <SidebarInset>
-        <header className="print:hidden bg-background/80 sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b px-3 backdrop-blur sm:px-5">
+        <header className="print:hidden glass-bar sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b px-3 sm:px-5">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
           <span className="text-muted-foreground truncate text-xs sm:text-sm">

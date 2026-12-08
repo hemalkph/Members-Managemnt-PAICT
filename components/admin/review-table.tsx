@@ -215,7 +215,7 @@ export function ReviewTable({
       </Card>
 
       {!readOnly && selectedPending.length > 0 && (
-        <div className="bg-background/95 sticky bottom-4 z-20 hidden items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-lg backdrop-blur md:flex">
+        <div className="glass-bar sticky bottom-4 z-20 hidden items-center justify-between gap-3 rounded-xl border px-4 py-3 md:flex">
           <span className="text-sm tabular-nums">
             {selectedPending.length} selected
             {selectedValue > 0 && (

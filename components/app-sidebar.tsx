@@ -3,6 +3,7 @@
 import { HoverPrefetchLink } from "@/components/hover-prefetch-link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { ChevronRightIcon, ChevronsUpDownIcon, LandmarkIcon, LogOutIcon, UserIcon } from "lucide-react";
 
 import { BrandLogo } from "@/components/brand-logo";
@@ -99,6 +100,7 @@ export function AppSidebar({
         : item,
   );
 
+  const reduceMotion = useReducedMotion();
   const isActive = (item: NavItem) => {
     // "/work/new" has its own item, so "My work" only matches the list and edit pages.
     if (item.href === "/work") return pathname === "/work" || /^\/work\/[^/]+\/edit$/.test(pathname);
@@ -108,7 +110,20 @@ export function AppSidebar({
 
   const link = (item: NavItem, sub = false) => (
     <SidebarMenuItem key={item.href}>
-      <SidebarMenuButton asChild isActive={isActive(item)} tooltip={sub ? undefined : item.title}>
+      {/* The active item sits on a glass pill that slides from item to item. */}
+      {isActive(item) && (
+        <motion.span
+          layoutId={reduceMotion ? undefined : "sidebar-active"}
+          transition={{ type: "spring", stiffness: 420, damping: 36 }}
+          className="glass-pill pointer-events-none absolute inset-0 rounded-md border"
+        />
+      )}
+      <SidebarMenuButton
+        asChild
+        isActive={isActive(item)}
+        tooltip={sub ? undefined : item.title}
+        className="relative data-[active=true]:bg-transparent"
+      >
         <HoverPrefetchLink href={item.href} onClick={() => setOpenMobile(false)}>
           {!sub && <item.icon />}
           <span>{item.title}</span>
