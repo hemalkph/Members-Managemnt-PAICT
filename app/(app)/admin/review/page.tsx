@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HourglassIcon, InboxIcon, LockIcon } from "lucide-react";
-import type { ReviewRow } from "@/components/admin/review-dialog";
+import { InboxIcon, LockIcon } from "lucide-react";
+import type { ReviewRow } from "@/components/admin/review-sheet";
+import { ReviewStatusTabs } from "@/components/admin/review-status-tabs";
+import { ReviewTimePopover } from "@/components/admin/review-time-popover";
+import { PeriodRuler } from "@/components/fx/period-ruler";
 import { ReviewFilters } from "@/components/admin/review-filters";
-import { ReviewLimitForm } from "@/components/admin/review-limit-form";
 import { ReviewTable } from "@/components/admin/review-table";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { Sticker } from "@/components/sticker";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requirePage } from "@/lib/auth";
@@ -57,7 +58,6 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
     .eq("work_month", monthKeyToDate(month))
     .order("created_at", { ascending: false });
 
-  if (status) query = query.eq("status", status);
   if (member) query = query.eq("user_id", member);
   if (role) query = query.eq("role_id", role);
   else if (section) {
@@ -66,66 +66,80 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
   }
 
   const { data } = await query;
-  const rows: ReviewRow[] = (data ?? []).map((s) => ({
-    id: s.id,
-    title: s.title,
-    description: s.description,
-    quantity: s.quantity,
-    date_done: s.date_done,
-    links: s.links,
-    status: s.status,
-    admin_comment: s.admin_comment,
-    resubmittedAt: s.resubmitted_at,
-    reviewed_at: s.reviewed_at,
-    created_at: s.created_at,
-    updatedAt: s.updated_at,
-    month: dateToMonthKey(s.work_month),
-    memberName: s.member?.full_name || s.member?.email || "Unknown",
-    memberEmail: s.member?.email ?? "",
-    roleName: s.roles?.name ?? "—",
-    sectionName: s.roles?.sections?.name ?? "—",
-    reviewerName: s.reviewer?.full_name ?? null,
-    workType: s.rate_items?.name ?? null,
-    examLabel: s.exam ? `${s.exam.batch?.name ? `${s.exam.batch.name} – ` : ""}${s.exam.name}` : null,
-    centreName: s.centre?.name ?? null,
-    unit: s.rate_items?.unit ?? null,
-    unitPrice: s.unit_price === null ? null : Number(s.unit_price),
-    amount: s.amount === null ? null : Number(s.amount),
-    attachments: s.submission_attachments,
-    videos: s.submission_videos,
-    fromPaper: Boolean(s.task_id) && /page/i.test(s.rate_items?.unit ?? ""),
-  }));
+  // The tabs count every status in the month; the list shows the chosen one.
+  const all = data ?? [];
+  const counts = {
+    pending: all.filter((s) => s.status === "pending").length,
+    approved: all.filter((s) => s.status === "approved").length,
+    rejected: all.filter((s) => s.status === "rejected").length,
+  };
+  const rows: ReviewRow[] = all
+    .filter((s) => !status || s.status === status)
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      description: s.description,
+      quantity: s.quantity,
+      date_done: s.date_done,
+      links: s.links,
+      status: s.status,
+      admin_comment: s.admin_comment,
+      resubmittedAt: s.resubmitted_at,
+      reviewed_at: s.reviewed_at,
+      created_at: s.created_at,
+      updatedAt: s.updated_at,
+      month: dateToMonthKey(s.work_month),
+      memberName: s.member?.full_name || s.member?.email || "Unknown",
+      memberEmail: s.member?.email ?? "",
+      roleName: s.roles?.name ?? "—",
+      sectionName: s.roles?.sections?.name ?? "—",
+      reviewerName: s.reviewer?.full_name ?? null,
+      workType: s.rate_items?.name ?? null,
+      examLabel: s.exam ? `${s.exam.batch?.name ? `${s.exam.batch.name} – ` : ""}${s.exam.name}` : null,
+      centreName: s.centre?.name ?? null,
+      unit: s.rate_items?.unit ?? null,
+      unitPrice: s.unit_price === null ? null : Number(s.unit_price),
+      amount: s.amount === null ? null : Number(s.amount),
+      attachments: s.submission_attachments,
+      videos: s.submission_videos,
+      fromPaper: Boolean(s.task_id) && /page/i.test(s.rate_items?.unit ?? ""),
+    }));
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Work review"
-        description="Open a submission to see details, then approve or reject it."
-        leading={<Sticker name="press" size={64} loop />}
-      />
-      {!canEdit && <ReadOnlyNotice />}
-      {waiting && waiting.over_limit > 0 && waiting.oldest_at && (
-        <Alert variant="warning">
-          <HourglassIcon />
-          <AlertTitle>
-            {waiting.over_limit} waiting over {limitHours} h · oldest {waitingText(waitingHours(waiting.oldest_at, nowMs))}
-          </AlertTitle>
-          <AlertDescription>
+      <div className="space-y-3">
+        <PageHeader
+          title="Work review"
+          description="Open a submission to see it, then approve it or send it back"
+          actions={canEdit ? <ReviewTimePopover hours={limitHours} /> : undefined}
+        />
+        <PeriodRuler month={month} className="max-w-xl" />
+        {waiting && waiting.over_limit > 0 && waiting.oldest_at && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span className="text-amber-700 tabular-nums dark:text-amber-300">
+              {waiting.over_limit} waiting over {limitHours} h · oldest{" "}
+              {waitingText(waitingHours(waiting.oldest_at, nowMs))}
+            </span>
             {waiting.oldest_month && (
               <Link
-                className="underline underline-offset-2"
+                className="text-muted-foreground hover:text-foreground underline underline-offset-2"
                 href={`/admin/review?status=pending&month=${dateToMonthKey(waiting.oldest_month)}`}
               >
-                Show the oldest month&apos;s pending work
+                Show the oldest month
               </Link>
             )}
-          </AlertDescription>
-        </Alert>
-      )}
-      {canEdit && <ReviewLimitForm key={limitHours} hours={limitHours} />}
+          </p>
+        )}
+      </div>
+      {!canEdit && <ReadOnlyNotice />}
+      <ReviewStatusTabs counts={counts} active={status ?? "all"} />
       <ReviewFilters
         month={month}
-        sections={structure.map((s) => ({ id: s.id, name: s.name, roles: s.roles.map((r) => ({ id: r.id, name: r.name })) }))}
+        sections={structure.map((s) => ({
+          id: s.id,
+          name: s.name,
+          roles: s.roles.map((r) => ({ id: r.id, name: r.name })),
+        }))}
         members={(members ?? []).map((m) => ({ id: m.id, name: m.full_name || m.email }))}
       />
       {payMonth && (
@@ -141,8 +155,12 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
       {rows.length === 0 ? (
         <EmptyState
           icon={InboxIcon}
-          title="Nothing to show"
-          description={`No submissions match these filters for ${monthLabel(month)}.`}
+          title={status === "pending" ? "All reviewed" : "Nothing to show"}
+          description={
+            status === "pending"
+              ? `Nothing is waiting for ${monthLabel(month)}`
+              : `No submissions match these filters for ${monthLabel(month)}`
+          }
         />
       ) : (
         <ReviewTable rows={rows} readOnly={!canEdit} limitHours={limitHours} nowMs={nowMs} />
