@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findRepeat, titleKey } from "@/lib/review/repeats";
-import { reviewKey } from "@/lib/review/keys";
+import { keyAllowed, reviewKey } from "@/lib/review/keys";
 import { approveLabel, matchesSearch, previewKind } from "@/lib/review/preview";
 import { SEND_BACK_REASONS } from "@/lib/review/reasons";
 import { filterChips, parseWorkStatus } from "@/lib/review/navigation";
@@ -94,5 +94,38 @@ describe("parseWorkStatus", () => {
     expect(parseWorkStatus("approved")).toBeNull();
     expect(parseWorkStatus(undefined)).toBeNull();
     expect(parseWorkStatus(["rejected", "x"])).toBeNull();
+  });
+});
+
+describe("review keys inside overlays", () => {
+  const sheet = { tagName: "DIV" };
+  const lightbox = { tagName: "DIV" };
+  const at = (dialog: object | null) => ({ tagName: "DIV", closest: () => dialog });
+  const press = (target: unknown) => ({
+    key: "a",
+    target: target as EventTarget,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+  });
+
+  it("ignores keys from a dialog other than the one handling them", () => {
+    expect(reviewKey(press(at(lightbox)), sheet)).toBeNull();
+    expect(reviewKey(press(at(lightbox)))).toBeNull();
+  });
+  it("still works inside its own sheet and on the page", () => {
+    expect(reviewKey(press(at(sheet)), sheet)).toBe("approve");
+    expect(reviewKey(press(at(null)))).toBe("approve");
+  });
+});
+
+describe("keyAllowed", () => {
+  it("A does nothing while the send-back reasons are open", () => {
+    expect(keyAllowed("approve", { sendingBack: true, changing: false })).toBe(false);
+    expect(keyAllowed("approve", { sendingBack: false, changing: false })).toBe(true);
+  });
+  it("S does nothing while the quantity is being changed", () => {
+    expect(keyAllowed("sendBack", { sendingBack: false, changing: true })).toBe(false);
+    expect(keyAllowed("sendBack", { sendingBack: true, changing: false })).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 import { SUBMISSION_STATUS, StatusDot } from "@/components/fx/status-dot";
@@ -61,7 +61,10 @@ export function ReviewInbox({
     if (id) show(id);
   };
 
+  // On the whole page, so the keys keep working after a decision unmounts the focused button.
+  // reviewKey skips fields and anything inside a dialog or popover (lightbox, Filter, command menu).
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
     const action = reviewKey(e);
     if (action === "next") step(1);
     else if (action === "prev") step(-1);
@@ -71,10 +74,20 @@ export function ReviewInbox({
     e.preventDefault();
   };
 
+  const keyHandler = useRef(onKeyDown);
+  useEffect(() => {
+    keyHandler.current = onKeyDown;
+  });
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => keyHandler.current(e);
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, []);
+
   if (!active) return null;
 
   return (
-    <div className="grid grid-cols-[420px_minmax(0,1fr)] items-start gap-4" onKeyDown={onKeyDown}>
+    <div className="grid grid-cols-[420px_minmax(0,1fr)] items-start gap-4">
       <Card className="gap-0 overflow-hidden py-0">
         <ul className="h-[calc(100dvh-17rem)] min-h-[28rem] divide-y overflow-y-auto" aria-label="Submissions">
           {rows.map((r) => {

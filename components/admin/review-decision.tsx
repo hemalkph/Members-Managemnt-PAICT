@@ -12,6 +12,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { reviewSubmissionsAction } from "@/lib/actions/admin";
+import { keyAllowed } from "@/lib/review/keys";
 import { approveLabel } from "@/lib/review/preview";
 import { SEND_BACK_REASONS } from "@/lib/review/reasons";
 import type { SubmissionStatus } from "@/lib/supabase/database.types";
@@ -143,9 +144,11 @@ export function ReviewDecision({
     keysRef.current = decided
       ? null
       : {
-          approve: () => decide("approved"),
+          approve: () => {
+            if (keyAllowed("approve", { sendingBack, changing })) decide("approved");
+          },
           sendBack: () => {
-            if (changing) return;
+            if (!keyAllowed("sendBack", { sendingBack, changing })) return;
             if (sendingBack) chipsRef.current?.querySelector("button")?.focus();
             else startSendBack();
           },

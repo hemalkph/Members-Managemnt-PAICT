@@ -87,7 +87,7 @@ export function ReviewSheet({
 
   const keysRef = useRef<ReviewKeys | null>(null);
   const onKeyDown = (e: KeyboardEvent) => {
-    const action = reviewKey(e);
+    const action = reviewKey(e, e.currentTarget);
     if (action === "next") step(1);
     else if (action === "prev") step(-1);
     else if (action === "approve" && keysRef.current) keysRef.current.approve();
