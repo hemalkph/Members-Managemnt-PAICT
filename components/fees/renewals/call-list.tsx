@@ -30,11 +30,10 @@ import type { FollowupOutcomeInput } from "@/lib/core/validation";
 import type { ComparedStudent } from "@/lib/fees/compare";
 import { formatPhoneDisplay } from "@/lib/fees/phone";
 import { DROP_REASONS, type DropReason } from "@/lib/fees/renewals";
+import { rowLayoutAllowed, tween } from "@/lib/motion";
 
 type Outcome = FollowupOutcomeInput["outcome"];
 type Moved = { student: ComparedStudent; to: { classId: string; className: string } };
-
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 const shortDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Colombo" }) : "–";
@@ -90,10 +89,10 @@ export function CallList({
   };
 
   const rowMotion = {
-    layout: !reduce,
+    layout: !reduce && rowLayoutAllowed(calls.length),
     initial: false as const,
     exit: reduce ? { opacity: 0 } : { opacity: 0, x: 8 },
-    transition: { duration: 0.2, ease: EASE_OUT },
+    transition: tween("move"),
   };
 
   const openCalls = calls.filter((c) => !done.has(c.studentKey));
