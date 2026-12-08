@@ -286,3 +286,101 @@
     text-align: left;
   }
 }
+
+/*
+ * Liquid glass: one material in four strengths, for things that float over content
+ * (header, sheets, menus, toasts, tab pills) and cards on the blue desk bands.
+ * Never on table rows, list cards, inputs or page backgrounds; at most four on screen.
+ */
+@utility glass-bar {
+  background-color: color-mix(in oklch, var(--background) 72%, transparent);
+  border-color: color-mix(in oklch, var(--foreground) 8%, transparent);
+  box-shadow: 0 8px 24px -16px rgb(15 23 42 / 0.25), inset 0 -1px 0 rgb(255 255 255 / 0.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  @variant dark {
+    background-color: color-mix(in oklch, var(--background) 55%, transparent);
+    box-shadow: 0 8px 24px -16px rgb(0 0 0 / 0.6), inset 0 -1px 0 rgb(255 255 255 / 0.06);
+  }
+}
+@utility glass-panel {
+  background-color: color-mix(in oklch, var(--popover) 85%, transparent);
+  border-color: color-mix(in oklch, var(--foreground) 10%, transparent);
+  box-shadow: 0 16px 40px -16px rgb(15 23 42 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  @variant dark {
+    background-color: color-mix(in oklch, var(--popover) 70%, transparent);
+    box-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.1);
+  }
+}
+@utility glass-pill {
+  background-color: color-mix(in oklch, var(--background) 70%, transparent);
+  border-color: color-mix(in oklch, var(--foreground) 10%, transparent);
+  box-shadow: 0 4px 14px -6px rgb(15 23 42 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.8);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5);
+  backdrop-filter: blur(12px) saturate(1.5);
+  @variant dark {
+    background-color: color-mix(in oklch, var(--background) 50%, transparent);
+    box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  }
+}
+@utility glass-card {
+  color: rgb(15 23 42);
+  background-color: rgb(255 255 255 / 0.7);
+  border-color: rgb(255 255 255 / 0.5);
+  box-shadow: 0 12px 40px -12px rgb(8 40 120 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  @variant dark {
+    color: rgb(255 255 255);
+    background-color: rgb(2 6 23 / 0.45);
+    border-color: rgb(255 255 255 / 0.15);
+    box-shadow: 0 12px 40px -12px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  }
+}
+/* A soft light that follows the pointer (--gx/--gy), only on hover. */
+@utility glass-sheen {
+  &:hover {
+    background-image: radial-gradient(
+      240px circle at var(--gx, 50%) var(--gy, 0%),
+      rgb(255 255 255 / 0.18),
+      transparent 70%
+    );
+  }
+}
+
+/* No backdrop blur, or the person asked for less transparency: solid surfaces, same text. */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-bar,
+  .glass-pill {
+    background-color: var(--background);
+  }
+  .glass-panel {
+    background-color: var(--popover);
+  }
+  .glass-card {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-bar,
+  .glass-panel,
+  .glass-pill,
+  .glass-card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass-bar,
+  .glass-pill {
+    background-color: var(--background);
+  }
+  .glass-panel {
+    background-color: var(--popover);
+  }
+  .glass-card {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+}
