@@ -47,6 +47,7 @@ import {
   shelfGrid,
   type RackGroupBy,
   type RackKey,
+  type RackPlace,
   type StockView,
 } from "@/lib/tutes/rack";
 import type { TodoItem } from "@/lib/class-desk/todos";
@@ -78,6 +79,8 @@ export function StockTab({
   onViewChange,
   groupBy,
   onGroupChange,
+  rackPlaces,
+  onSavePlace,
 }: {
   rows: TuteStockRow[];
   moves: TuteMove[];
@@ -106,6 +109,9 @@ export function StockTab({
   onViewChange: (next: StockView) => void;
   groupBy: RackGroupBy;
   onGroupChange: (next: RackGroupBy) => void;
+  /** Store-room places by tute id; the "Shelf places" grouping shows once any is set. */
+  rackPlaces: Record<string, RackPlace>;
+  onSavePlace: (tuteId: string, place: RackPlace | null) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
   // Typing stays instant; the list or rack catches up a frame later.
@@ -114,6 +120,9 @@ export function StockTab({
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [unscheduledOpen, setUnscheduledOpen] = useState(false);
   const [, startTransition] = useTransition();
+  const hasPlaces = Object.keys(rackPlaces).length > 0;
+  // A remembered "Shelf places" falls back to Status once no booklet has a place.
+  const rackGroup: RackGroupBy = groupBy === "place" && !hasPlaces ? "status" : groupBy;
 
   const changeView = (next: StockView) => {
     document.cookie = prefCookie(STOCK_VIEW_COOKIE, next);
@@ -150,8 +159,8 @@ export function StockTab({
   // Urgency shelves, shared with the rack: problems and uncounted shelves first, not scheduled last.
   const groups = useMemo(() => rackShelves(visibleRows, "status"), [visibleRows]);
   const rack = useMemo(
-    () => (view === "rack" ? rackShelves(visibleRows, groupBy) : null),
-    [view, visibleRows, groupBy],
+    () => (view === "rack" ? rackShelves(visibleRows, rackGroup, rackPlaces) : null),
+    [view, visibleRows, rackGroup, rackPlaces],
   );
   const unscheduledRows = groups.storage;
   const collapseUnscheduled = !hasFilters && groups.shelves.length > 0 && unscheduledRows.length > 0;
@@ -322,12 +331,13 @@ export function StockTab({
                 <GlassTabBar
                   aria-label="Group shelves"
                   size="sm"
-                  value={groupBy}
+                  value={rackGroup}
                   onValueChange={changeGroup}
                   options={[
                     { value: "status", label: "Status" },
                     { value: "type", label: "Type" },
                     { value: "class", label: "Class" },
+                    ...(hasPlaces ? [{ value: "place" as const, label: "Shelf places" }] : []),
                   ]}
                 />
               )}
@@ -472,6 +482,8 @@ export function StockTab({
                 onOpenReceive={onOpenReceive}
                 onOpenHistory={onOpenHistory}
                 onDelete={onDelete}
+                place={rackPlaces[activeRow.tute_id] ?? null}
+                onSavePlace={onSavePlace}
               />
             </Inspector>
           )}

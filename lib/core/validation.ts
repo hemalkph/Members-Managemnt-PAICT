@@ -1061,6 +1061,24 @@ export const tuteCoverSchema = z.object({
 });
 export type TuteCoverInput = z.input<typeof tuteCoverSchema>;
 
+const BAY_RANGE = "Bay is a number from 1 to 999.";
+export const tutePlaceSchema = z
+  .object({
+    tute_id: uuid,
+    rack_shelf: z
+      .string()
+      .trim()
+      .max(20, "Keep the shelf name to 20 characters.")
+      .nullable()
+      .transform((v) => v || null),
+    rack_slot: z.number().int().min(1, BAY_RANGE).max(999, BAY_RANGE).nullable(),
+  })
+  .refine((v) => v.rack_shelf !== null || v.rack_slot === null, {
+    message: "Name the shelf before its bay.",
+    path: ["rack_slot"],
+  });
+export type TutePlaceInput = z.input<typeof tutePlaceSchema>;
+
 // ---------------------------------------------------------------------------
 // Speed Post (Phase 3)
 // ---------------------------------------------------------------------------

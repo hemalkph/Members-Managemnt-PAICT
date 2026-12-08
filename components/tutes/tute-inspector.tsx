@@ -23,6 +23,7 @@ import { BinTag } from "@/components/tutes/rack/bin-tag";
 import { KIND, STATUS, type DialogState } from "@/components/tutes/shared";
 import { StatusDot } from "@/components/fx/status-dot";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,6 +36,7 @@ import { monthLabel } from "@/lib/core/month";
 import type { TuteClassNeed, TuteStockRow } from "@/lib/supabase/database.types";
 import { inferTuteKind, leftThisMonth, needSource, orderBreakdown, shelfVerdict } from "@/lib/tutes/helpers";
 import type { TuteMove, TutePrintJob } from "@/lib/tutes/queries";
+import type { RackPlace } from "@/lib/tutes/rack";
 import { cn } from "@/lib/utils";
 
 /**
@@ -60,6 +62,8 @@ export function TuteInspector({
   onOpenReceive,
   onOpenHistory,
   onDelete,
+  place,
+  onSavePlace,
 }: {
   row: TuteStockRow | null;
   moves: TuteMove[];
@@ -79,6 +83,10 @@ export function TuteInspector({
   onOpenReceive: (tuteId: string) => void;
   onOpenHistory: (tuteId: string) => void;
   onDelete: (row: TuteStockRow) => void;
+  /** Where the booklet stands in the store room, if set. */
+  place: RackPlace | null;
+  /** Saves the place (null clears it); resolves true when saved. */
+  onSavePlace: (tuteId: string, place: RackPlace | null) => Promise<boolean>;
 }) {
   if (!row) {
     return (
@@ -109,6 +117,8 @@ export function TuteInspector({
       onOpenReceive={onOpenReceive}
       onOpenHistory={onOpenHistory}
       onDelete={onDelete}
+      place={place}
+      onSavePlace={onSavePlace}
     />
   );
 }
@@ -130,6 +140,8 @@ function TuteInspectorBody({
   onOpenReceive,
   onOpenHistory,
   onDelete,
+  place,
+  onSavePlace,
 }: {
   row: TuteStockRow;
   moves: TuteMove[];
@@ -149,6 +161,10 @@ function TuteInspectorBody({
   onOpenReceive: (tuteId: string) => void;
   onOpenHistory: (tuteId: string) => void;
   onDelete: (row: TuteStockRow) => void;
+  /** Where the booklet stands in the store room, if set. */
+  place: RackPlace | null;
+  /** Saves the place (null clears it); resolves true when saved. */
+  onSavePlace: (tuteId: string, place: RackPlace | null) => Promise<boolean>;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const captureRef = useRef<HTMLInputElement>(null);
@@ -443,6 +459,8 @@ function TuteInspectorBody({
             </div>
           )}
 
+          <ShelfPlaceRow place={place} canEdit={canEdit} onSave={(p) => onSavePlace(row.tute_id, p)} />
+
           {/* Class Demand Breakdown (always visible, no hidden popover!) */}
           <div className="space-y-2.5 p-4">
             <div className="flex items-center justify-between text-xs">
@@ -573,5 +591,73 @@ function ClassDemandRow({ item, showGiven = false }: { item: TuteClassNeed; show
         )}
       </div>
     </div>
+  );
+}
+
+/** Where the booklet stands in the store room: a shelf label and an optional bay, for the rack's "Shelf places". */
+function ShelfPlaceRow({
+  place,
+  canEdit,
+  onSave,
+}: {
+  place: RackPlace | null;
+  canEdit: boolean;
+  onSave: (place: RackPlace | null) => Promise<boolean>;
+}) {
+  const savedShelf = place?.shelf ?? "";
+  const savedSlot = place?.slot ? String(place.slot) : "";
+  const [shelf, setShelf] = useState(savedShelf);
+  const [slot, setSlot] = useState(savedSlot);
+  const [saving, setSaving] = useState(false);
+
+  if (!canEdit) {
+    return place ? (
+      <div className="flex items-center justify-between gap-2 p-4 text-xs">
+        <span className="text-muted-foreground">Shelf place</span>
+        <span className="font-mono">
+          Shelf {place.shelf}
+          {place.slot ? `, bay ${place.slot}` : ""}
+        </span>
+      </div>
+    ) : null;
+  }
+
+  const name = shelf.trim();
+  const changed = name !== savedShelf || slot !== savedSlot;
+  return (
+    <form
+      className="space-y-2 p-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        await onSave(name ? { shelf: name, slot: slot ? Number(slot) : null } : null);
+        setSaving(false);
+      }}
+    >
+      <p className="text-xs font-medium">Shelf place</p>
+      <div className="flex items-center gap-2">
+        <Input
+          aria-label="Shelf"
+          placeholder="Shelf"
+          maxLength={20}
+          value={shelf}
+          onChange={(e) => setShelf(e.target.value)}
+          className="h-8 min-w-0 flex-1"
+        />
+        <Input
+          aria-label="Bay on the shelf"
+          placeholder="Bay"
+          inputMode="numeric"
+          value={slot}
+          onChange={(e) => setSlot(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3))}
+          disabled={!name}
+          className="h-8 w-20"
+        />
+        <Button type="submit" size="sm" variant="outline" disabled={!changed || saving}>
+          {saving ? <Loader2Icon className="animate-spin" /> : null}
+          Save
+        </Button>
+      </div>
+    </form>
   );
 }

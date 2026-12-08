@@ -11,6 +11,7 @@ import {
   tuteCountManySchema,
   tuteCountSchema,
   tuteCoverSchema,
+  tutePlaceSchema,
   tuteHandOutSchema,
   tuteIssueSchema,
   tuteJobStatusSchema,
@@ -22,6 +23,7 @@ import {
   type TuteCountInput,
   type TuteCountManyInput,
   type TuteCoverInput,
+  type TutePlaceInput,
   type TuteHandOutInput,
   type TuteIssueInput,
   type TuteJobStatusInput,
@@ -222,6 +224,20 @@ export async function deleteTuteAction(id: string): Promise<ActionResult> {
   }
   revalidate();
   return { ok: true, message: "Tute deleted" };
+}
+
+/** Set or clear where a tute stands in the store room (shelf label and bay). */
+export async function setTutePlaceAction(input: TutePlaceInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = tutePlaceSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { tute_id, rack_shelf, rack_slot } = parsed.data;
+  const { error } = await ctx.supabase.rpc("tute_set_place", { p_id: tute_id, p_shelf: rack_shelf, p_slot: rack_slot });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return { ok: true, message: rack_shelf ? "Shelf place saved" : "Shelf place cleared" };
 }
 
 /** Save or remove a tute's cover photo after client upload to tute-covers/<tute_id>/... */

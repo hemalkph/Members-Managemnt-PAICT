@@ -2,7 +2,10 @@ import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { inferTuteKind, type TuteBookletKind } from "@/lib/tutes/helpers";
 
 /** How the rack sorts booklets onto shelves. The list always uses "status". */
-export type RackGroupBy = "status" | "type" | "class";
+export type RackGroupBy = "status" | "type" | "class" | "place";
+
+/** Where a booklet stands in the store room: a shelf label and, optionally, its bay on that shelf. */
+export type RackPlace = { shelf: string; slot: number | null };
 
 export type RackShelfData = { key: string; title: string; dotClass?: string; rows: TuteStockRow[] };
 
@@ -38,6 +41,7 @@ const byTitle = (a: RackShelfData, b: RackShelfData) => a.title.localeCompare(b.
 export function rackShelves(
   rows: TuteStockRow[],
   groupBy: RackGroupBy,
+  places: Record<string, RackPlace> = {},
 ): { shelves: RackShelfData[]; storage: TuteStockRow[] } {
   const storage = rows.filter((r) => r.status === "not_scheduled");
   const active = rows.filter((r) => r.status !== "not_scheduled");
@@ -53,6 +57,27 @@ export function rackShelves(
   } else if (groupBy === "type") {
     const kinds = active.map((r) => inferTuteKind(r.name, r.code));
     shelves = TYPE_SHELVES.map(({ key, title }) => ({ key, title, rows: active.filter((_, i) => kinds[i] === key) }));
+  } else if (groupBy === "place") {
+    const byShelf = new Map<string, RackShelfData>();
+    const unplaced: TuteStockRow[] = [];
+    for (const r of active) {
+      const label = places[r.tute_id]?.shelf;
+      if (!label) unplaced.push(r);
+      else {
+        const shelf = byShelf.get(label) ?? { key: `place:${label}`, title: `Shelf ${label}`, rows: [] };
+        shelf.rows.push(r);
+        byShelf.set(label, shelf);
+      }
+    }
+    // Bays in slot order (a booklet with no bay goes after the numbered ones), then by name.
+    const slot = (r: TuteStockRow) => places[r.tute_id]?.slot ?? Infinity;
+    for (const shelf of byShelf.values()) {
+      shelf.rows.sort((a, b) => slot(a) - slot(b) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    }
+    shelves = [
+      ...[...byShelf.values()].sort(byTitle),
+      { key: "unplaced", title: "No shelf place yet", rows: unplaced },
+    ];
   } else {
     const byClass = new Map<string, RackShelfData>();
     const several: TuteStockRow[] = [];
@@ -170,7 +195,7 @@ export type StockView = "list" | "rack";
 export const readStockView = (raw: string | null | undefined): StockView => (raw === "rack" ? "rack" : "list");
 
 export const readRackGroup = (raw: string | null | undefined): RackGroupBy =>
-  raw === "type" || raw === "class" ? raw : "status";
+  raw === "type" || raw === "class" || raw === "place" ? raw : "status";
 
 /** A `document.cookie` line that remembers a choice on the Tute stock page for a year. */
 export const prefCookie = (name: string, value: string) =>

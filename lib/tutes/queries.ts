@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { monthKeyToDate } from "@/lib/core/month";
 import { signedTuteCoverUrls } from "@/lib/core/storage";
+import type { RackPlace } from "@/lib/tutes/rack";
 import type {
   Database,
   TuteForecastMethod,
@@ -78,7 +79,7 @@ export async function coverUrlsFor(
 
 /** Everything the Tute stock page shows for one month (one shelf for every batch). */
 export async function getTuteWorkspace(supabase: Client, month: string) {
-  const [stock, jobs, printers, moves, directory, report, held, pace, papers, classes, covers] = await Promise.all([
+  const [stock, jobs, printers, moves, directory, report, held, pace, papers, classes, covers, placed] = await Promise.all([
     supabase.rpc("tute_stock_summary", { p_month: monthKeyToDate(month) }),
     supabase
       .from("tute_print_jobs")
@@ -98,6 +99,7 @@ export async function getTuteWorkspace(supabase: Client, month: string) {
     supabase.rpc("tute_paper_options"),
     supabase.from("fee_classes").select("id, name, batches(name)").eq("is_active", true).order("name"),
     coverUrlsFor(supabase, supabase.from("class_tutes").select("id, cover_path").not("cover_path", "is", null)),
+    supabase.from("class_tutes").select("id, rack_shelf, rack_slot").not("rack_shelf", "is", null),
   ]);
   if (stock.error) throw new Error(stock.error.message);
   const coverUrls = covers;
@@ -106,11 +108,15 @@ export async function getTuteWorkspace(supabase: Client, month: string) {
   // Copies held for Speed Post rounds that aren't handed over yet.
   const reserved: Record<string, number> = {};
   for (const r of held.data ?? []) reserved[r.tute_id] = (reserved[r.tute_id] ?? 0) + r.qty;
+  // Store-room places; empty (no "Shelf places" grouping) if the load fails.
+  const rackPlaces: Record<string, RackPlace> = {};
+  for (const p of placed.data ?? []) if (p.rack_shelf) rackPlaces[p.id] = { shelf: p.rack_shelf, slot: p.rack_slot };
 
   return {
     stock: (stock.data ?? []) as TuteStockRow[],
     reserved,
     coverUrls,
+    rackPlaces,
     /** Paper Library tutes a catalog tute can be linked to (for "PDF ready"). */
     papers: papers.data ?? [],
     /** Active classes in every batch (for optional one-step scheduling when creating a tute). */

@@ -20,7 +20,7 @@ import {
   type TuteTab,
 } from "@/components/tutes/shared";
 import { StockTab } from "@/components/tutes/stock-tab";
-import type { RackGroupBy, StockView } from "@/lib/tutes/rack";
+import type { RackGroupBy, RackPlace, StockView } from "@/lib/tutes/rack";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,7 +35,13 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { MoreMenu } from "@/components/class-desk/more-menu";
 import { SlidingTabs } from "@/components/fx/sliding-tabs";
-import { deleteTuteAction, saveTuteAction, setPrintJobStatusAction, setTuteCoverAction } from "@/lib/actions/tutes";
+import {
+  deleteTuteAction,
+  saveTuteAction,
+  setPrintJobStatusAction,
+  setTuteCoverAction,
+  setTutePlaceAction,
+} from "@/lib/actions/tutes";
 import type { ActionResult } from "@/lib/core/action-result";
 import { shiftMonth, todayISO } from "@/lib/core/month";
 import type { TuteSaveInput } from "@/lib/core/validation";
@@ -59,6 +65,7 @@ export function TuteWorkspace({
   report,
   reserved,
   coverUrls,
+  rackPlaces,
   pace,
   papers,
   classes,
@@ -77,6 +84,7 @@ export function TuteWorkspace({
   report: TuteForecastCheck[];
   reserved: Record<string, number>;
   coverUrls: Record<string, string>;
+  rackPlaces: Record<string, RackPlace>;
   pace: { samples: number; needed: number };
   papers: PaperOption[];
   classes: ClassOption[];
@@ -269,6 +277,21 @@ export function TuteWorkspace({
     });
   };
 
+  const handleSavePlace = async (tuteId: string, place: RackPlace | null) => {
+    const res = await setTutePlaceAction({
+      tute_id: tuteId,
+      rack_shelf: place?.shelf ?? null,
+      rack_slot: place?.slot ?? null,
+    }).catch(() => null);
+    if (!res?.ok) {
+      toast.error(res ? res.error : "Could not save. Check the connection and try again");
+      return false;
+    }
+    toast.success(res.message);
+    router.refresh();
+    return true;
+  };
+
   const handleRemoveCover = (tuteId: string) => {
     setUploadingCoverId(tuteId);
     startTransition(async () => {
@@ -376,6 +399,8 @@ export function TuteWorkspace({
             onViewChange={setView}
             groupBy={groupBy}
             onGroupChange={setGroupBy}
+            rackPlaces={rackPlaces}
+            onSavePlace={handleSavePlace}
           />
         )}
 

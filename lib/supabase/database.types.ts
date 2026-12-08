@@ -1875,6 +1875,10 @@ export type Database = {
           counted_at: string | null;
           /** Cover thumbnail path in the private "tute-covers" bucket. */
           cover_path: string | null;
+          /** Store-room shelf label (091); set through tute_set_place. */
+          rack_shelf: string | null;
+          /** Bay on that shelf, 1 to 999 (091). */
+          rack_slot: number | null;
         };
         Insert: {
           id?: string;
@@ -3001,6 +3005,7 @@ export type Database = {
       };
       tute_stock_count: { Args: { p_tute: string; p_counted: number; p_note?: string }; Returns: number };
       tute_set_cover: { Args: { p_id: string; p_path?: string | null }; Returns: string | null };
+      tute_set_place: { Args: { p_id: string; p_shelf?: string | null; p_slot?: number | null }; Returns: undefined };
       al_results_team: {
         Args: Record<PropertyKey, never>;
         Returns: { id: string; full_name: string; is_admin: boolean }[];
