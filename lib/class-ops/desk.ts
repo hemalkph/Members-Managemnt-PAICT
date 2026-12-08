@@ -1,5 +1,5 @@
 import { isPaidCountStale } from "@/lib/class-ops/helpers";
-import type { ClassRow } from "@/lib/class-ops/queries";
+import type { ClassRow, PlannedTute } from "@/lib/class-ops/queries";
 import { plural, type TodoItem } from "@/lib/class-desk/todos";
 
 /** What the Classes page asks for next: today's paid counts, then next month's tutes. */
@@ -42,4 +42,10 @@ export function paidChartRows(classes: ClassRow[]): { id: string; name: string; 
   return classes
     .filter((c) => c.is_active)
     .map((c) => ({ id: c.class_id, name: c.name, lastMonth: c.last_month ?? 0, soFar: c.paid ?? 0 }));
+}
+
+/** How one class's month reads on the plan board. */
+export function planCellState(classRow: ClassRow, month: string, plan: PlannedTute[]): "planned" | "needs" | "inactive" {
+  if (!classRow.is_active) return "inactive";
+  return plan.some((p) => p.classId === classRow.class_id && p.month === month) ? "planned" : "needs";
 }

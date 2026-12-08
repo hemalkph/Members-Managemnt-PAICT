@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classTodos, paidChartRows } from "@/lib/class-ops/desk";
+import { classTodos, paidChartRows, planCellState } from "@/lib/class-ops/desk";
 import type { ClassRow } from "@/lib/class-ops/queries";
 
 const row = (o: Partial<ClassRow>): ClassRow => ({
@@ -65,5 +65,18 @@ describe("paidChartRows", () => {
     expect(paidChartRows([row({ class_id: "a", paid: 40 }), row({ class_id: "z", is_active: false })])).toEqual([
       { id: "a", name: "Physical", lastMonth: 103, soFar: 40 },
     ]);
+  });
+});
+
+describe("planCellState", () => {
+  const plan = [{ id: "p", classId: "a", month: "2027-01", tuteId: "t", name: "Theory", code: "T1" }];
+  it("is inactive for an archived class", () => {
+    expect(planCellState(row({ class_id: "a", is_active: false }), "2027-01", plan)).toBe("inactive");
+  });
+  it("is planned when the month has a tute", () => {
+    expect(planCellState(row({ class_id: "a" }), "2027-01", plan)).toBe("planned");
+  });
+  it("needs tutes when the month has none", () => {
+    expect(planCellState(row({ class_id: "a" }), "2027-02", plan)).toBe("needs");
   });
 });
