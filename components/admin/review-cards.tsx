@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { CheckIcon, Loader2Icon, PaperclipIcon, Undo2Icon } from "lucide-react";
 import { toast } from "sonner";
 
-import { StatusBadge } from "@/components/status-badge";
+import { SUBMISSION_STATUS, StatusDot } from "@/components/fx/status-dot";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -21,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { reviewSubmissionsAction } from "@/lib/actions/admin";
 import { formatLKR } from "@/lib/core/format";
 import { waitingSince } from "@/lib/review/waiting";
-import { SentAgainBadge, type ReviewRow } from "./review-dialog";
+import { SentAgainBadge, type ReviewRow } from "./review-sheet";
 import { WaitingChip } from "./waiting-chip";
 
 type Decision = "approved" | "rejected";
@@ -49,7 +49,7 @@ export function ReviewCards({
   const undo = (items: { id: string; seen: string }[]) =>
     startTransition(async () => {
       const result = await reviewSubmissionsAction({ items, decision: "pending", comment: "" });
-      if (result.ok) toast.success("Undone. It's back in pending.");
+      if (result.ok) toast.success("Undone, it is waiting again");
       else toast.error(result.error);
       router.refresh();
     });
@@ -85,13 +85,13 @@ export function ReviewCards({
         const busy = busyId === r.id;
         return (
           <Card key={r.id} className="gap-3 p-4">
-            <button type="button" className="grid gap-1 text-left" onClick={() => onOpen(r.id)}>
-              <span className="leading-snug font-medium break-words">{r.title}</span>
+            <button type="button" data-review-open={r.id} className="grid gap-1 text-left" onClick={() => onOpen(r.id)}>
+              <span className="leading-snug break-words">{r.title}</span>
               <span className="text-muted-foreground truncate text-xs">
                 {r.memberName} · {r.roleName}
               </span>
               <span className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
-                <span className="text-foreground font-medium tabular-nums">
+                <span className="text-foreground font-mono tabular-nums">
                   {r.quantity}
                   {r.unit && ` ${r.unit}${r.quantity === 1 ? "" : "s"}`}
                 </span>
@@ -103,8 +103,11 @@ export function ReviewCards({
                 )}
               </span>
             </button>
-            <div className="flex flex-wrap items-center gap-1">
-              <StatusBadge status={r.status} />
+            <div className="flex flex-wrap items-center gap-3">
+              <StatusDot
+                tone={SUBMISSION_STATUS[r.status as keyof typeof SUBMISSION_STATUS]?.tone ?? "muted"}
+                label={SUBMISSION_STATUS[r.status as keyof typeof SUBMISSION_STATUS]?.label ?? r.status}
+              />
               {r.status === "pending" && r.resubmittedAt && <SentAgainBadge />}
               {r.status === "pending" && (
                 <WaitingChip

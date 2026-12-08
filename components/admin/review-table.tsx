@@ -1,20 +1,22 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { CheckCheckIcon, FileStackIcon, Loader2Icon, PaperclipIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { StatusBadge } from "@/components/status-badge";
+import { SUBMISSION_STATUS, StatusDot } from "@/components/fx/status-dot";
+import { StampHost } from "@/components/fx/stamp";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { reviewSubmissionsAction } from "@/lib/actions/admin";
 import { formatDate, formatLKR } from "@/lib/core/format";
+import { focusAfterClose } from "@/lib/review/navigation";
 import { waitingSince } from "@/lib/review/waiting";
 import { ReviewCards } from "./review-cards";
-import { ReviewDialog, SentAgainBadge, type ReviewRow } from "./review-dialog";
+import { ReviewSheet, SentAgainBadge, type ReviewRow } from "./review-sheet";
 import { WaitingChip } from "./waiting-chip";
 
 export function ReviewTable({
@@ -31,7 +33,27 @@ export function ReviewTable({
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenIdState] = useState<string | null>(null);
+  // The row last viewed and where it sat, so closing the panel can hand focus back to it.
+  const last = useRef<{ id: string; index: number } | null>(null);
+  const setOpenId = (id: string | null) => {
+    if (id) last.current = { id, index: rows.findIndex((r) => r.id === id) };
+    setOpenIdState(id);
+  };
+  const returnFocus = (e: Event) => {
+    if (!last.current) return;
+    const id = focusAfterClose(
+      rows.map((r) => r.id),
+      last.current.id,
+      last.current.index,
+    );
+    const target = [...document.querySelectorAll<HTMLElement>(`[data-review-open="${id}"]`)].find(
+      (el) => el.offsetParent !== null,
+    );
+    if (!target) return;
+    e.preventDefault();
+    target.focus();
+  };
   const [pending, startTransition] = useTransition();
 
   const pendingRows = rows.filter((r) => r.status === "pending");
@@ -69,31 +91,21 @@ export function ReviewTable({
   return (
     <div className="space-y-3">
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground text-sm">
-          {rows.length} submission{rows.length === 1 ? "" : "s"} · {pendingRows.length} pending
-          {!readOnly && selectedPending.length === 0 && pendingRows.length > 1 && (
-            <span className="hidden md:inline"> · tick several to approve them together</span>
-          )}
+        <p className="text-muted-foreground text-sm tabular-nums">
+          {rows.length} submission{rows.length === 1 ? "" : "s"}
+          {pendingRows.length > 0 && rows.length !== pendingRows.length && ` · ${pendingRows.length} waiting`}
         </p>
-        <div className={readOnly ? "hidden" : "hidden flex-wrap items-center gap-2 md:flex"}>
-          {paperRows.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSelected(new Set(paperRows.map((r) => r.id)))}
-              title="Page counts logged from finished type setting / conversion stages"
-            >
-              <FileStackIcon /> Select paper page counts ({paperRows.length})
-            </Button>
-          )}
-          {selectedPending.length > 0 && (
-            <Button variant="success" onClick={bulkApprove} disabled={pending}>
-              {pending ? <Loader2Icon className="animate-spin" /> : <CheckCheckIcon />}
-              Approve {selectedPending.length} selected
-              {selectedValue > 0 && <span className="font-normal opacity-90">· {formatLKR(selectedValue)}</span>}
-            </Button>
-          )}
-        </div>
+        {!readOnly && paperRows.length > 0 && selectedPending.length === 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden md:inline-flex"
+            onClick={() => setSelected(new Set(paperRows.map((r) => r.id)))}
+            title="Page counts logged from finished type setting and conversion stages"
+          >
+            <FileStackIcon /> Select paper page counts ({paperRows.length})
+          </Button>
+        )}
       </div>
 
       <ReviewCards rows={rows} readOnly={readOnly} limitHours={limitHours} nowMs={nowMs} onOpen={setOpenId} />
@@ -102,15 +114,17 @@ export function ReviewTable({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-10 pl-4">
-                <Checkbox
-                  aria-label="Select all pending"
-                  disabled={readOnly || pendingRows.length === 0}
-                  checked={allChecked ? true : someChecked ? "indeterminate" : false}
-                  onCheckedChange={(v) => setSelected(v === true ? new Set(pendingRows.map((r) => r.id)) : new Set())}
-                />
-              </TableHead>
-              <TableHead>Submission</TableHead>
+              {!readOnly && (
+                <TableHead className="w-10 pl-4">
+                  <Checkbox
+                    aria-label="Select all waiting"
+                    disabled={pendingRows.length === 0}
+                    checked={allChecked ? true : someChecked ? "indeterminate" : false}
+                    onCheckedChange={(v) => setSelected(v === true ? new Set(pendingRows.map((r) => r.id)) : new Set())}
+                  />
+                </TableHead>
+              )}
+              <TableHead className={readOnly ? "pl-4" : undefined}>Submission</TableHead>
               <TableHead className="hidden md:table-cell">Member</TableHead>
               <TableHead className="hidden lg:table-cell">Role</TableHead>
               <TableHead className="text-right">Qty</TableHead>
@@ -126,18 +140,23 @@ export function ReviewTable({
                 className="cursor-pointer"
                 onClick={() => setOpenId(r.id)}
               >
-                <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
-                  <Checkbox
-                    aria-label={`Select ${r.title}`}
-                    disabled={readOnly || r.status !== "pending"}
-                    checked={selected.has(r.id)}
-                    onCheckedChange={(v) => toggle(r.id, v === true)}
-                  />
-                </TableCell>
-                <TableCell className="max-w-[130px] sm:max-w-[280px]">
+                {!readOnly && (
+                  <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      aria-label={`Select ${r.title}`}
+                      disabled={r.status !== "pending"}
+                      checked={selected.has(r.id)}
+                      onCheckedChange={(v) => toggle(r.id, v === true)}
+                    />
+                  </TableCell>
+                )}
+                <TableCell
+                  className={readOnly ? "max-w-[130px] pl-4 sm:max-w-[280px]" : "max-w-[130px] sm:max-w-[280px]"}
+                >
                   <button
                     type="button"
-                    className="block w-full truncate text-left font-medium hover:underline"
+                    data-review-open={r.id}
+                    className="block w-full truncate text-left hover:underline"
                     onClick={(e) => {
                       e.stopPropagation();
                       setOpenId(r.id);
@@ -161,19 +180,24 @@ export function ReviewTable({
                   <p className="max-w-[180px] truncate">{r.roleName}</p>
                   <p className="text-muted-foreground max-w-[180px] truncate text-xs">{r.sectionName}</p>
                 </TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
+                <TableCell className="text-right font-mono tabular-nums">
                   {r.quantity}
                   {r.unit && (
-                    <span className="text-muted-foreground block text-xs font-normal">
+                    <span className="text-muted-foreground block font-sans text-xs">
                       {r.unit}
                       {r.quantity === 1 ? "" : "s"}
                     </span>
                   )}
                 </TableCell>
-                <TableCell className="hidden sm:table-cell">{formatDate(r.date_done)}</TableCell>
+                <TableCell className="text-muted-foreground hidden tabular-nums sm:table-cell">
+                  {formatDate(r.date_done)}
+                </TableCell>
                 <TableCell className="pr-4">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <StatusBadge status={r.status} />
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <StatusDot
+                      tone={SUBMISSION_STATUS[r.status as keyof typeof SUBMISSION_STATUS]?.tone ?? "muted"}
+                      label={SUBMISSION_STATUS[r.status as keyof typeof SUBMISSION_STATUS]?.label ?? r.status}
+                    />
                     {r.status === "pending" && r.resubmittedAt && <SentAgainBadge />}
                     {r.status === "pending" && (
                       <WaitingChip
@@ -190,13 +214,41 @@ export function ReviewTable({
         </Table>
       </Card>
 
-      <ReviewDialog
-        key={openRow ? `${openRow.id}-${openRow.status}` : "none"}
+      {!readOnly && selectedPending.length > 0 && (
+        <div className="bg-background/95 sticky bottom-4 z-20 hidden items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-lg backdrop-blur md:flex">
+          <span className="text-sm tabular-nums">
+            {selectedPending.length} selected
+            {selectedValue > 0 && (
+              <span className="text-muted-foreground font-mono"> · {formatLKR(selectedValue)}</span>
+            )}
+          </span>
+          <div className="flex items-center gap-2">
+            {paperRows.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => setSelected(new Set(paperRows.map((r) => r.id)))}>
+                <FileStackIcon /> Paper page counts ({paperRows.length})
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+              Clear
+            </Button>
+            <Button variant="success" size="sm" onClick={bulkApprove} disabled={pending}>
+              {pending ? <Loader2Icon className="animate-spin" /> : <CheckCheckIcon />}
+              Approve {selectedPending.length}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <ReviewSheet
         row={openRow}
+        rows={rows}
         open={openRow !== null}
         onOpenChange={(open) => !open && setOpenId(null)}
+        onStep={setOpenId}
+        onCloseAutoFocus={returnFocus}
         readOnly={readOnly}
       />
+      <StampHost />
     </div>
   );
 }

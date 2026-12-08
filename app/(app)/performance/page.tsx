@@ -125,6 +125,7 @@ export default async function MyPerformancePage({ searchParams }: PageProps<"/pe
           <CardContent>
             <MonthBars
               label="Pages"
+              empty="No pages finished in these months yet"
               data={perf.pagesByMonth.map((p) => ({ label: monthLabel(p.month, "short"), value: p.pages }))}
             />
           </CardContent>

@@ -5,6 +5,7 @@ import { BudgetDialog } from "@/components/analytics/budget-dialog";
 import { BudgetRadial } from "@/components/analytics/budget-radial";
 import { SectionDonut } from "@/components/analytics/section-donut";
 import { SpendRadar } from "@/components/analytics/spend-radar";
+import { PayMix, RoleBars, SpendTrend, TopMembers } from "@/components/analytics/more-charts";
 import { EmptyState } from "@/components/empty-state";
 import { MonthSelect } from "@/components/month-select";
 import BlurText from "@/components/reactbits/blur-text";
@@ -31,6 +32,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
   const rangeLabel = `${monthLabel(shiftMonth(month, -5), "short")} – ${monthLabel(month, "short")}`;
   const change = percentChange(data.spent, data.previousSpent);
   const paidMembers = data.payouts.filter((p) => p.total > 0).length;
+  const anyPending = data.roles.some((r) => r.pending > 0);
+  const sectionColors = Object.fromEntries(data.sections.map((s) => [s.section, s.fill]));
 
   return (
     <div className="space-y-6">
@@ -98,6 +101,21 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
         />
       </div>
 
+      <div className="grid gap-4 xl:grid-cols-3">
+        <SpendTrend data={data.months} rangeLabel={rangeLabel} />
+        <PayMix
+          salaries={data.salaryTotal}
+          work={Math.max(0, data.spent - data.salaryTotal)}
+          waiting={data.pending}
+          monthLabel={label}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <TopMembers data={data.payouts} monthLabel={label} />
+        <RoleBars data={data.roles} sectionColors={sectionColors} month={month} monthLabel={label} />
+      </div>
+
       {(data.salaryTotal > 0 || data.salariedRoles.length > 0 || data.unpricedApproved > 0) && (
         <div className="text-muted-foreground flex gap-2 rounded-xl border p-3 text-sm">
           <InfoIcon className="mt-0.5 size-4 shrink-0" />
@@ -130,8 +148,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
       <div className="grid gap-6 2xl:grid-cols-2">
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Payouts</CardTitle>
-            <CardDescription>What each member is owed for {label} (salary + approved work)</CardDescription>
+            <CardTitle className="text-base font-medium">Payouts</CardTitle>
+            <CardDescription>What each member is owed for {label} (salary and approved work)</CardDescription>
           </CardHeader>
           <CardContent className="px-0">
             {data.payouts.length === 0 ? (
@@ -155,7 +173,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
                           {p.name}
                         </Link>
                         {p.pending > 0 && (
-                          <p className="text-muted-foreground text-xs">+ {formatLKR(p.pending)} pending</p>
+                          <p className="text-muted-foreground text-xs tabular-nums">{formatLKR(p.pending)} waiting</p>
                         )}
                       </TableCell>
                       <TableCell className="text-muted-foreground hidden text-xs sm:table-cell">
@@ -169,16 +187,18 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
                           "Not added"
                         )}
                       </TableCell>
-                      <TableCell className="hidden text-right tabular-nums md:table-cell">
-                        {p.salary > 0 ? formatLKR(p.salary) : "—"}
+                      <TableCell className="hidden text-right font-mono tabular-nums md:table-cell">
+                        {p.salary > 0 ? formatLKR(p.salary) : "–"}
                       </TableCell>
-                      <TableCell className="hidden text-right tabular-nums md:table-cell">
-                        {p.spent > 0 ? formatLKR(p.spent) : "—"}
+                      <TableCell className="hidden text-right font-mono tabular-nums md:table-cell">
+                        {p.spent > 0 ? formatLKR(p.spent) : "–"}
                         {p.approvedItems > 0 && (
                           <span className="text-muted-foreground block text-xs">{p.approvedItems} items</span>
                         )}
                       </TableCell>
-                      <TableCell className="pr-6 text-right font-semibold tabular-nums">{formatLKR(p.total)}</TableCell>
+                      <TableCell className="pr-6 text-right font-mono font-medium tabular-nums">
+                        {formatLKR(p.total)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -189,7 +209,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
 
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Spending by role</CardTitle>
+            <CardTitle className="text-base font-medium">Spending by role</CardTitle>
             <CardDescription>Approved units and cost for {label}</CardDescription>
           </CardHeader>
           <CardContent className="px-0">
@@ -201,7 +221,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
                   <TableRow>
                     <TableHead className="pl-6">Role</TableHead>
                     <TableHead className="text-right">Units</TableHead>
-                    <TableHead className="hidden text-right sm:table-cell">Pending</TableHead>
+                    {anyPending && <TableHead className="hidden text-right sm:table-cell">Waiting</TableHead>}
                     <TableHead className="pr-6 text-right">Spent</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -212,11 +232,15 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
                         <p className="font-medium">{r.role}</p>
                         <p className="text-muted-foreground text-xs">{r.section}</p>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatNumber(r.units)}</TableCell>
-                      <TableCell className="text-muted-foreground hidden text-right tabular-nums sm:table-cell">
-                        {formatLKR(r.pending)}
+                      <TableCell className="text-right font-mono tabular-nums">{formatNumber(r.units)}</TableCell>
+                      {anyPending && (
+                        <TableCell className="text-muted-foreground hidden text-right font-mono tabular-nums sm:table-cell">
+                          {r.pending > 0 ? formatLKR(r.pending) : "–"}
+                        </TableCell>
+                      )}
+                      <TableCell className="pr-6 text-right font-mono font-medium tabular-nums">
+                        {formatLKR(r.spent)}
                       </TableCell>
-                      <TableCell className="pr-6 text-right font-semibold tabular-nums">{formatLKR(r.spent)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

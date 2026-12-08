@@ -133,7 +133,7 @@ export default async function MyEarningsPage({ searchParams }: PageProps<"/paysl
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <MonthBars label="Earned" money data={chart} />
+          <MonthBars label="Earned" money data={chart} empty="Nothing earned in these months yet" />
         </CardContent>
       </Card>
 

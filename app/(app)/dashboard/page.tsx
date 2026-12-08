@@ -1,44 +1,40 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRightIcon, FilePlus2Icon, InboxIcon, LandmarkIcon } from "lucide-react";
-import BlurText from "@/components/reactbits/blur-text";
-import { Sticker } from "@/components/sticker";
-import { DeadlineCard } from "@/components/deadline/deadline-card";
-import { EmptyState } from "@/components/empty-state";
-import { MonthlySummary } from "@/components/member/monthly-summary";
+import { Suspense } from "react";
+import { LinkButton } from "@/components/animate-ui/components/buttons/link-button";
+import { NotebookPen } from "@/components/animate-ui/icons/lucide/notebook-pen";
+import { Desk } from "@/components/fx/desk";
+import { PeriodRuler } from "@/components/fx/period-ruler";
+import { DueNext, sortDue, taskHref } from "@/components/member/due-next";
+import { MonthList } from "@/components/member/month-list";
 import { PayPhone } from "@/components/member/pay-phone";
-import { GettingStarted } from "@/components/onboarding/getting-started";
-import { WelcomeGuide } from "@/components/onboarding/welcome-guide";
 import { RolesList } from "@/components/member/roles-list";
 import { NoticeBoard } from "@/components/notice-board";
-import { SubmissionCard } from "@/components/member/submission-card";
-import { MyTasksCard } from "@/components/tasks/my-tasks-card";
+import { GettingStarted } from "@/components/onboarding/getting-started";
+import { WelcomeGuide } from "@/components/onboarding/welcome-guide";
+import CountUp from "@/components/reactbits/count-up";
 import { TuteTodayCard } from "@/components/tutes/tute-today-card";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { requireCompleteProfile } from "@/lib/auth";
 import { pageAccess } from "@/lib/auth/page-access";
 import { SHOW_MEMBERS_THEIR_EARNINGS } from "@/lib/core/config";
-import { getMyPayMonth, getMySalary, getSubmissionsForMonth, summarise } from "@/lib/members/queries";
-import { getDeadlines, sendDueRemindersLater } from "@/lib/work/deadlines";
-import { currentMonthKey, monthLabel, periodDays, periodProgress, shiftMonth } from "@/lib/core/month";
-import { getClosedMonthKeys } from "@/lib/payments";
-import { getTasks } from "@/lib/tasks/queries";
-import { getCurrentNotices } from "@/lib/notifications/notices";
-import { getMemberRoles } from "@/lib/organisation/structure";
+import { currentMonthKey, monthLabel, periodProgress, shiftMonth } from "@/lib/core/month";
 import { signedAvatarUrl } from "@/lib/core/storage";
+import { getMyPayMonth, getMySalary, getSubmissionsForMonth, summarise } from "@/lib/members/queries";
+import { getCurrentNotices } from "@/lib/notifications/notices";
+import { getMemberRoles, type RoleWithSection } from "@/lib/organisation/structure";
+import { getClosedMonthKeys } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
+import { getTasks } from "@/lib/tasks/queries";
+import { pickDeadline } from "@/lib/work/deadline-pick";
+import { bandCopy } from "@/lib/work/band";
+import { getDeadlines, sendDueRemindersLater } from "@/lib/work/deadlines";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-/** % of the time between start and end that has passed. */
-function progressTo(start: string, end: string): number {
-  const s = new Date(start).getTime();
-  const e = new Date(end).getTime();
-  const now = Date.now();
-  if (e <= s) return 100;
-  return Math.min(100, Math.max(0, Math.round(((now - s) / (e - s)) * 100)));
-}
+type Profile = Awaited<ReturnType<typeof requireCompleteProfile>>;
 
 export default async function DashboardPage() {
   const profile = await requireCompleteProfile();
@@ -53,26 +49,22 @@ export default async function DashboardPage() {
     submissions,
     roles,
     { data: bank },
-    notices,
     salary,
     deadlines,
     closedMonths,
     myTasks,
     avatarUrl,
     { count: alertDevices },
-    { data: tuteCounts },
   ] = await Promise.all([
     getSubmissionsForMonth(supabase, profile.id, month),
     getMemberRoles(supabase, profile.id),
     supabase.from("bank_details").select("user_id").eq("user_id", profile.id).maybeSingle(),
-    getCurrentNotices(supabase, 5),
     SHOW_MEMBERS_THEIR_EARNINGS ? getMySalary(supabase, profile.id, month) : Promise.resolve(0),
     getDeadlines(supabase, [...new Set([previous, now, month])]),
     getClosedMonthKeys(supabase),
     getTasks(supabase, { assigneeId: profile.id, statuses: ["open"], limit: 20 }),
     SHOW_MEMBERS_THEIR_EARNINGS ? signedAvatarUrl(supabase, profile.avatar_path) : Promise.resolve(null),
     supabase.from("push_subscriptions").select("id", { count: "exact", head: true }).eq("user_id", profile.id),
-    pageAccess(profile, "tutes") !== "none" ? supabase.rpc("tute_today") : Promise.resolve({ data: null }),
   ]);
   const setupSteps = [
     {
@@ -98,67 +90,83 @@ export default async function DashboardPage() {
       done: (alertDevices ?? 0) > 0,
     },
   ];
-  // The next deadline: last month's if it is still open, otherwise this month's.
-  const prevDeadline = deadlines.get(previous);
-  const nextDeadline =
-    month === now && prevDeadline?.deadline && !prevDeadline.passed && !closedMonths.includes(previous)
-      ? prevDeadline
-      : deadlines.get(month);
-  const deadlineProgress = nextDeadline?.deadline
-    ? progressTo(`${periodDays(nextDeadline.month).first}T00:00:00+05:30`, nextDeadline.deadline)
-    : 0;
+  const deadline = pickDeadline({ month, now, deadlines, closedMonths });
+  const openDeadline =
+    roles.length > 0 && deadline?.lastDayLabel && !deadline.passed && deadline.daysLeft !== null ? deadline : null;
   const summary = summarise(submissions);
   const firstName = (profile.full_name || "there").split(" ")[0];
+  const showPhone = SHOW_MEMBERS_THEIR_EARNINGS;
 
   // Pay phone: fixed salary grows day by day through the pay period (11th → 10th).
   const { day, days: daysInMonth } = periodProgress(month);
   const salaryEarned = Math.round(((salary * day) / daysInMonth) * 100) / 100;
-  const dueTasks = [...myTasks].sort(
-    (a, b) => Number(b.overdue) - Number(a.overdue) || (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
-  );
+  const dueTasks = sortDue(myTasks);
   const approvedWork = submissions.filter((s) => s.status === "approved");
+
+  const band = bandCopy({
+    hasRoles: roles.length > 0,
+    monthName: monthLabel(month),
+    deadline: openDeadline
+      ? { monthName: monthLabel(openDeadline.month), lastDay: openDeadline.lastDayLabel!, daysLeft: openDeadline.daysLeft! }
+      : null,
+  });
+  const figures = [
+    { label: "Logged", value: summary.total },
+    { label: "Waiting for review", value: summary.pending },
+    { label: "Sent back", value: summary.rejected },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Sticker name="flamy" size={64} loop />
-          <div className="space-y-1">
-            <BlurText as="h1" text={`Hi, ${firstName}!`} className="text-2xl font-semibold tracking-tight sm:text-3xl" />
-            <p className="text-muted-foreground text-sm">Here&apos;s your work for {monthLabel(month)}.</p>
-          </div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Your work</h1>
+          <PeriodRuler month={month} className="max-w-xl" />
         </div>
-        <Button asChild size="lg" className="w-full sm:w-auto">
-          <Link href="/work/new">
-            <FilePlus2Icon /> Submit work
-          </Link>
-        </Button>
+        {band.canLog && (
+          <LinkButton href="/work/new" size="lg" hoverScale={1} className="w-full sm:w-auto">
+            <NotebookPen /> Submit work
+          </LinkButton>
+        )}
       </div>
 
       <WelcomeGuide userId={profile.id} firstName={firstName} />
-      <GettingStarted userId={profile.id} steps={setupSteps} />
 
-      {roles.length > 0 && nextDeadline && <DeadlineCard deadline={nextDeadline} progress={deadlineProgress} />}
+      {/* Wide screens: the band runs across, the phone stands on it in the right column and the rail follows it. */}
+      <div className={cn("grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]", showPhone && "lg:grid-rows-[auto_auto_1fr]")}>
+        <Desk className={cn("px-6 py-6 sm:px-8 lg:col-span-2 lg:col-start-1 lg:row-start-1", showPhone && "lg:pr-[348px]")}>
+          <div className="space-y-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <p className="text-lg font-medium">{band.title}</p>
+                <p className="text-sm text-white/70">{band.note}</p>
+              </div>
+              {band.canLog && (
+                <Link
+                  href="/work/new"
+                  className="inline-flex h-9 shrink-0 items-center self-start sm:self-auto justify-center rounded-lg border border-white/25 bg-white/10 px-4 text-sm font-medium text-white transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
+                >
+                  Log work
+                </Link>
+              )}
+            </div>
+            {(band.canLog || summary.total > 0) && (
+              <dl className="grid grid-cols-3 gap-4 border-t border-white/15 pt-4">
+                {figures.map((f) => (
+                  <div key={f.label} className="min-w-0">
+                    <dt className="truncate text-xs text-white/70">{f.label}</dt>
+                    <dd className="mt-1 font-mono text-2xl font-medium tabular-nums">
+                      <CountUp to={f.value} duration={0.6} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        </Desk>
 
-      <TuteTodayCard counts={tuteCounts} />
-
-      <MonthlySummary month={month} {...summary} salary={salary} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />
-
-      {!bank && (
-        <Link
-          href="/bank"
-          className="border-warning/50 bg-warning/10 hover:bg-warning/15 flex items-center gap-3 rounded-xl border p-4 text-sm transition-colors"
-        >
-          <LandmarkIcon className="size-5 shrink-0 text-amber-600 dark:text-warning" />
-          <span className="flex-1">Add your bank details so the team can pay you.</span>
-          <ArrowRightIcon className="size-4" />
-        </Link>
-      )}
-
-      {/* Phones: pay phone first. Desktop: work on the left, phone + cards on the right. */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:grid-rows-[auto_auto_auto_1fr]">
-        {SHOW_MEMBERS_THEIR_EARNINGS && (
-          <div className="lg:col-start-2 lg:row-start-1">
+        {showPhone && (
+          <div className="relative z-10 mx-auto w-full max-w-[300px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-12">
             <PayPhone
               userId={profile.id}
               name={profile.full_name || profile.email}
@@ -180,57 +188,61 @@ export default async function DashboardPage() {
                 dueLabel: t.dueLabel,
                 overdue: t.overdue,
                 high: t.priority === "high",
-                href: t.paperId ? `/papers/${t.paperId}` : `/work/new?task=${t.id}`,
+                href: taskHref(t),
               }))}
               done={approvedWork
                 .slice(0, 2)
                 .map((s) => ({ id: s.id, title: s.title, amount: Number(s.amount ?? 0) || 0 }))}
+              hasBank={Boolean(bank)}
             />
           </div>
         )}
-        <section className="min-w-0 space-y-3 lg:col-start-1 lg:row-span-4 lg:row-start-1">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">This month</h2>
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/work">
-                View all <ArrowRightIcon />
-              </Link>
-            </Button>
-          </div>
-          {submissions.length === 0 ? (
-            <EmptyState
-              icon={InboxIcon}
-              title="Nothing logged yet this month"
-              description="Submit your first piece of work for this month."
-            />
-          ) : (
-            <div className="grid gap-3">
-              {submissions.slice(0, 4).map((s) => (
-                <SubmissionCard key={s.id} submission={s} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />
-              ))}
-            </div>
-          )}
-        </section>
-        {myTasks.length > 0 && (
-          <div className="h-fit lg:col-start-2">
-            <MyTasksCard tasks={myTasks} />
-          </div>
-        )}
-        {notices.length > 0 && (
-          <div className="h-fit lg:col-start-2">
-            <NoticeBoard notices={notices} />
-          </div>
-        )}
-        <Card className="h-fit lg:col-start-2">
-          <CardHeader>
-            <CardTitle>My roles</CardTitle>
-            <CardDescription>You can log work for these roles.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <RolesList roles={roles} emptyText="No roles yet. Ask an admin to assign your roles." />
-          </CardContent>
-        </Card>
+
+        <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-span-2 lg:row-start-2">
+          <GettingStarted userId={profile.id} steps={setupSteps} />
+          <DueNext tasks={myTasks} />
+          <MonthList submissions={submissions} month={month} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />
+        </div>
+
+        <div className={cn("min-w-0 space-y-6 lg:col-start-2", showPhone ? "lg:row-start-3" : "lg:row-start-2")}>
+          <Suspense fallback={<RailSkeleton />}>
+            <Rail profile={profile} roles={roles} />
+          </Suspense>
+        </div>
       </div>
     </div>
+  );
+}
+
+/** Notices, today's tutes and roles: they stream in after the band and the phone. */
+async function Rail({ profile, roles }: { profile: Profile; roles: RoleWithSection[] }) {
+  const supabase = await createClient();
+  const [notices, { data: tuteCounts }] = await Promise.all([
+    getCurrentNotices(supabase, 5),
+    pageAccess(profile, "tutes") !== "none" ? supabase.rpc("tute_today") : Promise.resolve({ data: null }),
+  ]);
+  return (
+    <>
+      {notices.length > 0 && <NoticeBoard notices={notices} />}
+      <TuteTodayCard counts={tuteCounts} />
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-base font-medium">My roles</CardTitle>
+          <CardDescription>You can log work for these roles</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <RolesList roles={roles} emptyText="No roles yet. Ask an admin to assign your roles." />
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+function RailSkeleton() {
+  return (
+    <>
+      <Skeleton className="h-44 rounded-xl" />
+      <Skeleton className="h-32 rounded-xl" />
+    </>
   );
 }

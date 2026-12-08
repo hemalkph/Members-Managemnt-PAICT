@@ -38,7 +38,7 @@ function SortHeader({
   sortDir: 1 | -1;
   onSort: (field: AlSortField) => void;
 }) {
-  if (!field) return <TableHead className={cn("text-muted-foreground normal-case tracking-normal", className)}>{label}</TableHead>;
+  if (!field) return <TableHead className={cn("text-muted-foreground", className)}>{label}</TableHead>;
   const active = sortField === field;
   const Icon = !active ? ArrowUpDownIcon : sortDir === 1 ? ArrowUpIcon : ArrowDownIcon;
   return (

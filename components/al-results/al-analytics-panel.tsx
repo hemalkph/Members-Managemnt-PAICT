@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { ChevronRightIcon, SearchIcon, ShuffleIcon } from "lucide-react";
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { GradeTile } from "@/components/al-results/grade-tile";
+import { AXIS_TICK } from "@/components/charts/theme";
+import { FigureStrip } from "@/components/fx/figure-strip";
 import type { AlAnalyticsSummary, CollectionDayStat, GroupResultStat } from "@/lib/al-results/analytics";
 import type { AlStudentFilters } from "@/lib/al-results/filters";
 import { CHECK_STATUS_META, type AlStudent } from "@/lib/al-results/types";
@@ -15,8 +17,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-const QUIET_HEAD = "[&_th]:normal-case [&_th]:tracking-normal";
-const AXIS_TICK = { fontSize: 11, fill: "var(--muted-foreground)", fontFamily: "var(--font-mono)" };
 
 const STATUS_FILL = {
   success: "bg-success",
@@ -40,17 +40,6 @@ const pctOf = (part: number, whole: number) => (whole > 0 ? Math.round((part / w
 const shortDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const rank = (prefix: string, n: number | null) => (n ? `${prefix} ${n.toLocaleString()}` : "–");
-
-/** A figure in the summary strip: a label, one number and what it compares to. */
-function Figure({ label, value, accent, children }: { label: string; value: string; accent?: boolean; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1 p-4">
-      <p className="text-muted-foreground text-xs">{label}</p>
-      <p className={cn("text-2xl font-medium tabular-nums", accent && "text-primary")}>{value}</p>
-      <p className="text-muted-foreground text-xs tabular-nums">{children}</p>
-    </div>
-  );
-}
 
 /** A thin share bar made of segments, each sized by its count. */
 function ShareBar({ parts, label }: { parts: { key: string; count: number; className: string }[]; label: string }) {
@@ -332,20 +321,27 @@ export function AlAnalyticsPanel({
 
   return (
     <div className="space-y-4">
-      <Card className="grid grid-cols-2 gap-0 divide-y py-0 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-        <Figure label="ICT A grades" value={analytics.ictACount.toLocaleString()} accent>
-          {analytics.ictARate}% of {analytics.ictRecordedCount.toLocaleString()} ICT results
-        </Figure>
-        <Figure label="ICT pass rate" value={`${analytics.ictPassRate}%`}>
-          A to S, {analytics.ictFCount.toLocaleString()} F
-        </Figure>
-        <Figure label="Three A passes" value={analytics.threeACount.toLocaleString()}>
-          All three subjects A
-        </Figure>
-        <Figure label="Island top 100" value={analytics.islandTop100Count.toLocaleString()}>
-          {analytics.districtTop10Count.toLocaleString()} in a district top 10
-        </Figure>
-      </Card>
+      <FigureStrip
+        items={[
+          {
+            label: "ICT A grades",
+            value: analytics.ictACount.toLocaleString(),
+            accent: true,
+            note: `${analytics.ictARate}% of ${analytics.ictRecordedCount.toLocaleString()} ICT results`,
+          },
+          {
+            label: "ICT pass rate",
+            value: `${analytics.ictPassRate}%`,
+            note: `A to S, ${analytics.ictFCount.toLocaleString()} F`,
+          },
+          { label: "Three A passes", value: analytics.threeACount.toLocaleString(), note: "All three subjects A" },
+          {
+            label: "Island top 100",
+            value: analytics.islandTop100Count.toLocaleString(),
+            note: `${analytics.districtTop10Count.toLocaleString()} in a district top 10`,
+          },
+        ]}
+      />
 
       <div className="grid gap-4 lg:grid-cols-12">
         <CollectionTrend analytics={analytics} />
@@ -378,7 +374,7 @@ export function AlAnalyticsPanel({
             <CardDescription>First, second and third shy side by side</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <Table className={QUIET_HEAD}>
+            <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-6">Shy</TableHead>
@@ -440,7 +436,7 @@ export function AlAnalyticsPanel({
             <p className="text-muted-foreground p-8 text-center text-sm">No results match this filter</p>
           ) : (
             <div className="overflow-x-auto">
-              <Table className={QUIET_HEAD}>
+              <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-10">#</TableHead>
@@ -522,7 +518,7 @@ export function AlTeamProgressPanel({
             No one has students assigned yet
           </p>
         ) : (
-          <Table className={QUIET_HEAD}>
+          <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Team member</TableHead>

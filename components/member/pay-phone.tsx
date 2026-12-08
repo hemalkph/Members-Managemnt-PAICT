@@ -4,20 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import {
-  BadgeCheckIcon,
-  BriefcaseIcon,
-  CalendarClockIcon,
-  CheckCircle2Icon,
-  ClockIcon,
-  FlameIcon,
-  ListTodoIcon,
-  SparklesIcon,
-  TrendingUpIcon,
-} from "lucide-react";
+import { ArrowRightIcon, BadgeCheckIcon, BriefcaseIcon, CalendarClockIcon, FlameIcon } from "lucide-react";
 import { PhoneMockup } from "@/components/phone-mockup";
 import CountUp from "@/components/reactbits/count-up";
-import ShinyText from "@/components/reactbits/shiny-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
 import { createClient } from "@/lib/supabase/client";
@@ -46,6 +35,8 @@ type Props = {
   overdueCount: number;
   due: PhoneDueItem[];
   done: PhoneDoneItem[];
+  /** Without bank details the phone's last line asks for them. */
+  hasBank: boolean;
 };
 
 const initials = (name: string) =>
@@ -100,6 +91,7 @@ export function PayPhone(props: Props) {
     overdueCount,
     due,
     done,
+    hasBank,
   } = props;
   const router = useRouter();
   const reduce = useReducedMotion();
@@ -156,14 +148,14 @@ export function PayPhone(props: Props) {
 
   const cheer =
     overdueCount > 0
-      ? `Finish ${overdueCount} overdue task${overdueCount === 1 ? "" : "s"} first – you've got this!`
+      ? `Finish ${overdueCount} overdue task${overdueCount === 1 ? "" : "s"} first`
       : workPending > 0
-        ? `${formatLKR(workPending)} more is waiting for review.`
+        ? `${formatLKR(workPending)} more is waiting for review`
         : dueCount > 0
-          ? `${dueCount} task${dueCount === 1 ? "" : "s"} to go. Every approved piece adds to your pay.`
+          ? `${dueCount} task${dueCount === 1 ? "" : "s"} to go, each approved piece adds to your pay`
           : doneCount > 0
-            ? "All caught up – great work this month!"
-            : "Log your first work this month to start earning.";
+            ? "All caught up this month"
+            : "Log your first work this month to start earning";
 
   return (
     <PhoneMockup className="w-[300px]">
@@ -172,58 +164,53 @@ export function PayPhone(props: Props) {
         <div className="flex items-center gap-2.5">
           <Avatar className="ring-primary/60 ring-offset-background size-10 ring-2 ring-offset-2">
             {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
-            <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">{initials(name)}</AvatarFallback>
+            <AvatarFallback className="bg-primary/10 text-primary text-xs font-medium">{initials(name)}</AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <p className="truncate text-sm leading-tight font-semibold">Hi, {firstName}</p>
+            <p className="truncate text-sm leading-tight font-medium">Hi, {firstName}</p>
             <p className="text-muted-foreground text-[11px]">{monthName}</p>
           </div>
-          <span className="ml-auto flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-            <span className="relative flex size-1.5">
-              <span className="absolute inline-flex size-full rounded-full bg-emerald-500 opacity-75 motion-safe:animate-ping" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
-            </span>
+          <span className="text-muted-foreground ml-auto flex items-center gap-1.5 text-[11px]">
+            <span className="bg-success size-1.5 rounded-full" aria-hidden />
             Live
           </span>
         </div>
 
         {/* Pay */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0838a8] via-[#0868d8] to-[#08b8f8] p-3.5 text-white shadow-lg shadow-[#0868d8]/25">
-          <div aria-hidden className="absolute -top-10 -right-8 size-28 rounded-full bg-white/15 blur-xl" />
-          <p className="flex items-center gap-1.5 text-[11px] font-medium text-white/85">
-            <TrendingUpIcon className="size-3.5" /> Your pay this month
-          </p>
-          <p className="mt-1 flex items-baseline gap-1 text-[26px] leading-none font-bold tracking-tight">
-            <span className="text-sm font-semibold text-white/85">Rs.</span>
+        {/* One brand blue with a small tone shift and a hairline highlight, the way the desk is drawn. */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#0a74e6] to-[#0860c8] p-3.5 text-white shadow-[0_10px_24px_-14px_rgb(8_40_120/0.7),inset_0_1px_0_rgb(255_255_255/0.25)]">
+          <p className="text-xs text-white/80">Your pay this month</p>
+          <p className="mt-1 flex items-baseline gap-1 font-mono text-[26px] leading-none font-medium tabular-nums">
+            <span className="font-sans text-sm text-white/80">Rs.</span>
             <CountUp key={key} from={from} to={total} decimals={2} duration={1.6} />
           </p>
           <AnimatePresence>
             {gain && (
               <motion.span
                 key={gain.id}
-                className="absolute top-3 right-3 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-emerald-600 shadow"
-                initial={{ opacity: 0, y: 10, scale: 0.9 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -14 }}
-                transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 20 }}
+                className="absolute top-3 right-3 rounded-full bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 tabular-nums"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={reduce ? { duration: 0 } : { duration: 0.25, ease: "easeOut" }}
               >
                 +{formatLKR(gain.amount)}
               </motion.span>
             )}
           </AnimatePresence>
-          <p className="mt-1.5 text-[11px] text-white/80">
+          <p className="mt-1.5 text-[11px] text-white/80 tabular-nums">
             {day > 0 ? `Day ${day} of ${daysInMonth}` : "Pay starts on the 11th"}
             {workPending > 0 && <> · +{formatLKR(workPending)} in review</>}
           </p>
 
-          <div className="mt-3 space-y-2 rounded-xl bg-white/12 p-2.5 text-[11px] backdrop-blur-sm">
+          <div className="mt-3 space-y-2 rounded-xl bg-white/12 p-2.5 text-[11px]">
             {salary > 0 && (
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1 text-white/85">
+                  <span className="flex items-center gap-1 text-white/80">
                     <BriefcaseIcon className="size-3" /> Salary so far
                   </span>
-                  <span className="font-semibold tabular-nums">{formatLKR(salaryEarned)}</span>
+                  <span className="font-mono font-medium tabular-nums">{formatLKR(salaryEarned)}</span>
                 </div>
                 <Progress
                   value={salaryPct}
@@ -231,49 +218,47 @@ export function PayPhone(props: Props) {
                   className="h-1.5 bg-white/20"
                   indicatorClassName="bg-white"
                 />
-                <p className="text-[10px] text-white/70">
+                <p className="text-[11px] text-white/70 tabular-nums">
                   +{formatLKR(perDay)} every day · {formatLKR(salary)} by the month end
                 </p>
               </div>
             )}
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 text-white/85">
+              <span className="flex items-center gap-1 text-white/80">
                 <BadgeCheckIcon className="size-3" /> Approved work
               </span>
-              <span className="font-semibold tabular-nums">{formatLKR(workApproved)}</span>
+              <span className="font-mono font-medium tabular-nums">{formatLKR(workApproved)}</span>
             </div>
           </div>
         </div>
 
         {/* Due / done counts */}
         <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5">
-            <p className="flex items-center gap-1 text-[10px] font-semibold text-amber-700 uppercase dark:text-amber-400">
-              <ClockIcon className="size-3" /> Due
+          <div className="bg-muted/40 rounded-xl border p-2.5">
+            <p className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+              <span className="bg-warning size-1.5 rounded-full" aria-hidden /> Due
             </p>
-            <p className="mt-0.5 text-xl leading-none font-bold">
+            <p className="mt-1 font-mono text-xl leading-none font-medium tabular-nums">
               <CountUp to={dueCount} />
             </p>
-            <p className="text-muted-foreground mt-0.5 text-[10px]">
-              {overdueCount > 0 ? <span className="text-destructive font-semibold">{overdueCount} overdue</span> : "tasks to do"}
+            <p className="text-muted-foreground mt-1 text-[11px]">
+              {overdueCount > 0 ? <span className="text-destructive">{overdueCount} overdue</span> : "tasks to do"}
             </p>
           </div>
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5">
-            <p className="flex items-center gap-1 text-[10px] font-semibold text-emerald-700 uppercase dark:text-emerald-400">
-              <CheckCircle2Icon className="size-3" /> Done
+          <div className="bg-muted/40 rounded-xl border p-2.5">
+            <p className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+              <span className="bg-success size-1.5 rounded-full" aria-hidden /> Done
             </p>
-            <p className="mt-0.5 text-xl leading-none font-bold">
+            <p className="mt-1 font-mono text-xl leading-none font-medium tabular-nums">
               <CountUp to={doneCount} />
             </p>
-            <p className="text-muted-foreground mt-0.5 text-[10px]">approved this month</p>
+            <p className="text-muted-foreground mt-1 text-[11px]">approved this month</p>
           </div>
         </div>
 
         {/* Due work */}
         <section className="space-y-1.5">
-          <h3 className="flex items-center gap-1 text-xs font-semibold">
-            <ListTodoIcon className="text-primary size-3.5" /> Due work
-          </h3>
+          <h3 className="text-xs font-medium">Due work</h3>
           {due.length === 0 ? (
             <p className="text-muted-foreground rounded-lg border border-dashed p-2 text-center text-[11px]">No tasks waiting</p>
           ) : (
@@ -282,20 +267,17 @@ export function PayPhone(props: Props) {
                 <li key={t.id}>
                   <Link
                     href={t.href}
-                    className={cn(
-                      "hover:bg-accent/60 block rounded-lg border p-2 transition-colors",
-                      t.overdue && "border-destructive/40 bg-destructive/5",
-                    )}
+                    className="hover:bg-accent/60 block rounded-lg border p-2 transition-colors"
                   >
                     <p className="flex items-center gap-1 text-[11px] font-medium">
-                      {t.high && <FlameIcon className="text-destructive size-3 shrink-0" />}
+                      {t.high && <FlameIcon className="text-destructive/80 size-3 shrink-0" aria-label="High priority" />}
                       <span className="truncate">{t.title}</span>
                     </p>
                     {t.dueLabel && (
                       <p
                         className={cn(
-                          "text-muted-foreground mt-0.5 flex items-center gap-1 text-[10px]",
-                          t.overdue && "text-destructive font-semibold",
+                          "text-muted-foreground mt-0.5 flex items-center gap-1 text-[11px]",
+                          t.overdue && "text-destructive",
                         )}
                       >
                         <CalendarClockIcon className="size-2.5" /> {t.dueLabel}
@@ -310,9 +292,7 @@ export function PayPhone(props: Props) {
 
         {/* Done work */}
         <section className="space-y-1.5">
-          <h3 className="flex items-center gap-1 text-xs font-semibold">
-            <CheckCircle2Icon className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Done work
-          </h3>
+          <h3 className="text-xs font-medium">Done work</h3>
           {done.length === 0 ? (
             <p className="text-muted-foreground rounded-lg border border-dashed p-2 text-center text-[11px]">
               Nothing approved yet
@@ -323,7 +303,7 @@ export function PayPhone(props: Props) {
                 <li key={s.id} className="flex items-center justify-between gap-2 px-2 py-1.5 text-[11px]">
                   <span className="truncate">{s.title}</span>
                   {s.amount > 0 && (
-                    <span className="shrink-0 font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
+                    <span className="text-success shrink-0 font-mono font-medium tabular-nums">
                       +{formatLKR(s.amount)}
                     </span>
                   )}
@@ -333,11 +313,18 @@ export function PayPhone(props: Props) {
           )}
         </section>
 
-        {/* Encouragement */}
-        <div className="from-primary/10 to-chart-2/10 flex items-start gap-1.5 rounded-xl bg-gradient-to-r p-2.5">
-          <SparklesIcon className="text-primary mt-0.5 size-3.5 shrink-0" />
-          <ShinyText text={cheer} className="text-[11px] leading-snug font-medium" />
-        </div>
+        {/* One quiet line: the bank reminder until there are bank details, then a nudge. */}
+        {hasBank ? (
+          <p className="text-muted-foreground px-0.5 text-[11px] leading-snug">{cheer}</p>
+        ) : (
+          <Link
+            href="/bank"
+            className="hover:bg-accent/60 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[11px] leading-snug transition-colors"
+          >
+            <span className="flex-1">Add your bank details so we can pay you</span>
+            <ArrowRightIcon className="text-muted-foreground size-3.5 shrink-0" />
+          </Link>
+        )}
       </div>
     </PhoneMockup>
   );
