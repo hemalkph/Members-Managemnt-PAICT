@@ -22,3 +22,17 @@ export function focusAfterClose(ids: string[], last: string, lastIndex: number):
   if (ids.includes(last)) return last;
   return ids[Math.min(lastIndex, ids.length - 1)] ?? null;
 }
+
+export type FilterKey = "section" | "role" | "member";
+
+/** The active Work review filters as removable chips, named; an id with no name is skipped. */
+export function filterChips(
+  params: Partial<Record<FilterKey, string>>,
+  names: Record<string, string>,
+): { key: FilterKey; label: string }[] {
+  return (["section", "role", "member"] as const).flatMap((key) => {
+    const id = params[key];
+    const label = id ? names[id] : undefined;
+    return label ? [{ key, label }] : [];
+  });
+}

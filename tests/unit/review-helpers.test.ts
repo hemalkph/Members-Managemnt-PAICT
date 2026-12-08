@@ -3,6 +3,7 @@ import { findRepeat, titleKey } from "@/lib/review/repeats";
 import { reviewKey } from "@/lib/review/keys";
 import { approveLabel, matchesSearch, previewKind } from "@/lib/review/preview";
 import { SEND_BACK_REASONS } from "@/lib/review/reasons";
+import { filterChips } from "@/lib/review/navigation";
 
 const a = (title: string, id = "x", extra: Partial<{ userId: string; month: string }> = {}) => ({
   id,
@@ -70,5 +71,19 @@ describe("previews and search", () => {
   });
   it("has the five send-back reasons", () => {
     expect(SEND_BACK_REASONS).toEqual(["Missing file", "Wrong role", "Wrong quantity", "Not finished", "Repeat"]);
+  });
+});
+
+describe("filterChips", () => {
+  it("names each active filter", () => {
+    expect(filterChips({ role: "r1" }, { r1: "Graphic Design" })).toEqual([{ key: "role", label: "Graphic Design" }]);
+    expect(filterChips({ section: "s1", member: "m1" }, { s1: "Creative", m1: "Sinali" })).toEqual([
+      { key: "section", label: "Creative" },
+      { key: "member", label: "Sinali" },
+    ]);
+  });
+  it("no filters, no chips; an unknown id is skipped", () => {
+    expect(filterChips({}, {})).toEqual([]);
+    expect(filterChips({ role: "gone" }, {})).toEqual([]);
   });
 });

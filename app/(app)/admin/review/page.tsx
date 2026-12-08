@@ -17,6 +17,7 @@ import { getPayMonth } from "@/lib/payments";
 import { getStructure } from "@/lib/organisation/structure";
 import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/lib/core/validation";
+import { matchesSearch } from "@/lib/review/preview";
 import { findRepeat } from "@/lib/review/repeats";
 import { waitingHours, waitingText } from "@/lib/review/waiting";
 
@@ -36,6 +37,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
   const member = uuid.safeParse(param(sp.member)).success ? param(sp.member) : null;
   const role = uuid.safeParse(param(sp.role)).success ? param(sp.role) : null;
   const section = uuid.safeParse(param(sp.section)).success ? param(sp.section) : null;
+  const q = param(sp.q).slice(0, 100);
 
   const supabase = await createClient();
   const [structure, { data: members }, payMonth, { data: limitData }, { data: waitingData }] = await Promise.all([
@@ -67,13 +69,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
   }
 
   const { data } = await query;
-  // The tabs count every status in the month; the list shows the chosen one.
   const all = data ?? [];
-  const counts = {
-    pending: all.filter((s) => s.status === "pending").length,
-    approved: all.filter((s) => s.status === "approved").length,
-    rejected: all.filter((s) => s.status === "rejected").length,
-  };
   const monthRows: ReviewRow[] = all.map((s) => ({
     id: s.id,
     title: s.title,
@@ -104,8 +100,15 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
     videos: s.submission_videos,
     fromPaper: Boolean(s.task_id) && /page/i.test(s.rate_items?.unit ?? ""),
   }));
+  // The tabs count every status among the search matches; the list shows the chosen one.
+  const found = monthRows.filter((r) => matchesSearch(r, q));
+  const counts = {
+    pending: found.filter((r) => r.status === "pending").length,
+    approved: found.filter((r) => r.status === "approved").length,
+    rejected: found.filter((r) => r.status === "rejected").length,
+  };
   // Repeats are checked across the whole month, so an approved twin still shows on waiting work.
-  const rows = monthRows
+  const rows = found
     .filter((r) => !status || r.status === status)
     .map((r) => {
       const twin = findRepeat(monthRows, r);
@@ -118,9 +121,13 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
         <PageHeader
           title="Work review"
           description="Open a submission to see it, then approve it or send it back"
-          actions={canEdit ? <ReviewTimePopover hours={limitHours} /> : undefined}
+          actions={
+            <>
+              <PeriodRuler month={month} className="w-full sm:w-72" />
+              {canEdit && <ReviewTimePopover hours={limitHours} />}
+            </>
+          }
         />
-        <PeriodRuler month={month} className="max-w-xl" />
         {waiting && waiting.over_limit > 0 && waiting.oldest_at && (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <span className="text-amber-700 tabular-nums dark:text-amber-300">
@@ -139,16 +146,18 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
         )}
       </div>
       {!canEdit && <ReadOnlyNotice />}
-      <ReviewStatusTabs counts={counts} active={status ?? "all"} />
-      <ReviewFilters
-        month={month}
-        sections={structure.map((s) => ({
-          id: s.id,
-          name: s.name,
-          roles: s.roles.map((r) => ({ id: r.id, name: r.name })),
-        }))}
-        members={(members ?? []).map((m) => ({ id: m.id, name: m.full_name || m.email }))}
-      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <ReviewStatusTabs counts={counts} active={status ?? "all"} />
+        <ReviewFilters
+          month={month}
+          sections={structure.map((s) => ({
+            id: s.id,
+            name: s.name,
+            roles: s.roles.map((r) => ({ id: r.id, name: r.name })),
+          }))}
+          members={(members ?? []).map((m) => ({ id: m.id, name: m.full_name || m.email }))}
+        />
+      </div>
       {payMonth && (
         <Alert>
           <LockIcon />
@@ -162,11 +171,11 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
       {rows.length === 0 ? (
         <EmptyState
           icon={InboxIcon}
-          title={status === "pending" ? "All reviewed" : "Nothing to show"}
+          title={status === "pending" && !q ? "All reviewed" : "Nothing to show"}
           description={
-            status === "pending"
+            status === "pending" && !q
               ? `Nothing is waiting for ${monthLabel(month)}`
-              : `No submissions match these filters for ${monthLabel(month)}`
+              : `No submissions match ${q ? `"${q}"` : "these filters"} for ${monthLabel(month)}`
           }
         />
       ) : (

@@ -166,6 +166,7 @@ export function ReviewBody({
   rows,
   readOnly,
   keysRef,
+  closable = true,
   onStep,
   onDone,
 }: {
@@ -174,6 +175,8 @@ export function ReviewBody({
   readOnly: boolean;
   /** Where the decision bar puts what the A and S keys do. */
   keysRef?: RefObject<ReviewKeys | null>;
+  /** False in the inbox pane, which has nothing to close. */
+  closable?: boolean;
   /** Show another row (the repeat link). */
   onStep: (id: string) => void;
   /** After a decision: the row to show next, or null to close. */
@@ -260,10 +263,18 @@ export function ReviewBody({
           </div>
         )}
 
-        {readOnly && <ReviewKeycaps decide={false} />}
+        {readOnly && <ReviewKeycaps decide={false} closable={closable} />}
       </div>
 
-      {!readOnly && <ReviewDecision row={row} next={nextWaiting(rows, row.id)} onDone={onDone} keysRef={keysRef} />}
+      {!readOnly && (
+        <ReviewDecision
+          row={row}
+          next={nextWaiting(rows, row.id)}
+          onDone={onDone}
+          keysRef={keysRef}
+          closable={closable}
+        />
+      )}
     </div>
   );
 }

@@ -23,7 +23,7 @@ export type ReviewKeys = { approve: () => void; sendBack: () => void };
 const MAX_QUANTITY = 100_000;
 
 /** The keys, as small keycaps. Read-only reviewers only get the ones that move. */
-export function ReviewKeycaps({ decide }: { decide: boolean }) {
+export function ReviewKeycaps({ decide, closable = true }: { decide: boolean; closable?: boolean }) {
   const cap = (keys: string[], label: string) => (
     <span className="inline-flex items-center gap-1">
       {keys.map((k) => (
@@ -37,7 +37,7 @@ export function ReviewKeycaps({ decide }: { decide: boolean }) {
       {decide && cap(["A"], "approve")}
       {decide && cap(["S"], "send back")}
       {cap(["J", "K"], "move")}
-      {cap(["Esc"], "close")}
+      {closable && cap(["Esc"], "close")}
     </p>
   );
 }
@@ -51,6 +51,7 @@ export function ReviewDecision({
   next,
   onDone,
   keysRef,
+  closable = true,
 }: {
   row: ReviewRow;
   /** The next waiting row, shown after approving. */
@@ -58,6 +59,8 @@ export function ReviewDecision({
   /** After a decision: the row to show next, or null to close. */
   onDone: (next: string | null) => void;
   keysRef?: RefObject<ReviewKeys | null>;
+  /** False in the inbox pane, which has nothing to close. */
+  closable?: boolean;
 }) {
   const router = useRouter();
   const resent = row.status === "pending" && Boolean(row.resubmittedAt);
@@ -266,7 +269,7 @@ export function ReviewDecision({
         </div>
       </div>
 
-      <ReviewKeycaps decide />
+      <ReviewKeycaps decide closable={closable} />
     </div>
   );
 }
