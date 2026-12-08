@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { AlertTriangleIcon, BanknoteIcon, ReceiptIcon, TrendingUpIcon } from "lucide-react";
+import { LazyMirrorBars } from "@/components/charts/lazy";
+import { mirrorRows } from "@/components/charts/data";
 import { EmptyState } from "@/components/empty-state";
 import { ClassFeesCard } from "@/components/money/class-fees-card";
 import { MoneyTable } from "@/components/money/money-table";
@@ -88,6 +90,26 @@ export default async function MoneyPage({ searchParams }: PageProps<"/admin/mone
           />
         )}
       </div>
+
+      <Card className="min-w-0">
+        <CardHeader>
+          <CardTitle>Income against costs</CardTitle>
+          <CardDescription className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-[2px] bg-[var(--chart-2)]" /> Income
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-[2px] bg-[var(--chart-3)]" /> Costs, lighter while staff pay is an estimate
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="bg-primary h-0.5 w-3 rounded-full" /> Profit
+            </span>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <LazyMirrorBars data={mirrorRows(months)} height={288} />
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
         <Card className="min-w-0">

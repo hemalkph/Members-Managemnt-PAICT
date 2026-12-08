@@ -4,16 +4,19 @@ import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, Responsiv
 import { useReducedMotion } from "motion/react";
 import { formatLKR, formatLKRCompact } from "@/lib/core/format";
 import { ChartEmpty } from "./chart-empty";
-import { allZero, yDomain, type MirrorRow } from "./data";
-import { ACCENT, AXIS_TICK, CAP, GRID, NEUTRAL, TOOLTIP_CLASS } from "./theme";
+import { allZero, niceAxis, type MirrorRow } from "./data";
+import { ACCENT, AXIS_TICK, GRID, TOOLTIP_CLASS } from "./theme";
 
-/** Income rising above the line, costs hanging below it, profit as the blue line between. */
+const INCOME = "var(--chart-2)";
+const COSTS = "var(--chart-3)";
+
+/** Income (teal) rising above the line, costs (orange) hanging below it, profit as the blue line between. */
 export function MirrorBars({ data, height = 256 }: { data: MirrorRow[]; height?: number }) {
   const reduceMotion = useReducedMotion();
   if (allZero(data.flatMap((d) => [d.income, d.costs]))) {
     return <ChartEmpty height={height}>No income or costs in these months yet</ChartEmpty>;
   }
-  const domain = yDomain(data.flatMap((d) => [d.income, d.costs, d.profit]));
+  const axis = niceAxis(data.flatMap((d) => [d.income, d.costs, d.profit]));
 
   return (
     <div style={{ height }} className="w-full">
@@ -22,7 +25,8 @@ export function MirrorBars({ data, height = 256 }: { data: MirrorRow[]; height?:
           <CartesianGrid {...GRID} />
           <XAxis dataKey="label" tickLine={false} axisLine={false} tick={AXIS_TICK} tickMargin={8} />
           <YAxis
-            domain={domain}
+            domain={axis.domain}
+            ticks={axis.ticks}
             tickLine={false}
             axisLine={false}
             tick={AXIS_TICK}
@@ -52,11 +56,11 @@ export function MirrorBars({ data, height = 256 }: { data: MirrorRow[]; height?:
               );
             }}
           />
-          <Bar dataKey="income" stackId="m" fill={NEUTRAL} maxBarSize={44} radius={[4, 4, 0, 0]} isAnimationActive={!reduceMotion} />
+          <Bar dataKey="income" stackId="m" fill={INCOME} maxBarSize={44} radius={[4, 4, 0, 0]} isAnimationActive={!reduceMotion} />
           <Bar dataKey="costs" stackId="m" maxBarSize={44} radius={[0, 0, 4, 4]} isAnimationActive={!reduceMotion}>
             {data.map((d) => (
               // Staff pay that is still an estimate is drawn lighter.
-              <Cell key={d.key} fill={CAP} fillOpacity={d.estimate ? 0.6 : 1} stroke={d.estimate ? NEUTRAL : undefined} strokeDasharray={d.estimate ? "3 3" : undefined} />
+              <Cell key={d.key} fill={COSTS} fillOpacity={d.estimate ? 0.45 : 0.9} stroke={d.estimate ? COSTS : undefined} strokeDasharray={d.estimate ? "3 3" : undefined} />
             ))}
           </Bar>
           <Line

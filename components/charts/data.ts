@@ -25,9 +25,17 @@ export function mirrorRows(months: MoneyMonth[]): MirrorRow[] {
   }));
 }
 
-/** An axis range that always includes zero, with 10% room at each end. */
-export function yDomain(values: number[]): [number, number] {
+/** An axis that always includes zero, on round steps (1, 2, 5 × 10ⁿ), about five ticks. */
+export function niceAxis(values: number[]): { domain: [number, number]; ticks: number[] } {
   const min = Math.min(0, ...values);
   const max = Math.max(0, ...values);
-  return [Math.round(min * 1.1), Math.round(max * 1.1)];
+  if (max === min) return { domain: [0, 1], ticks: [0, 1] };
+  const raw = (max - min) / 5;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
+  const lo = Math.floor(min / step) * step;
+  const hi = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let t = lo; t <= hi + step / 2; t += step) ticks.push(Math.round(t));
+  return { domain: [lo, hi], ticks };
 }
