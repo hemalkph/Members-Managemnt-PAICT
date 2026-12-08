@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { IdleTimeoutGuard } from "@/components/auth/idle-timeout-guard";
 import { BirthdayCelebration } from "@/components/birthday-celebration";
 import { CommandMenu } from "@/components/command-menu";
+import { MotionRoot } from "@/components/fx/motion-root";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { PushSessionSync } from "@/components/pwa/push-session-sync";
 import { RouteTransition } from "@/components/route-transition";
@@ -63,7 +64,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <ThemeToggle />
           </div>
         </header>
-        <div className="mx-auto w-full max-w-[88rem] flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+        <div className="mx-auto w-full max-w-[88rem] flex-1 px-4 py-4 sm:px-6 sm:py-5">
+          <MotionRoot>{children}</MotionRoot>
+        </div>
       </SidebarInset>
       <Suspense fallback={null}>
         <RouteTransition />
