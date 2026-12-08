@@ -12,6 +12,7 @@ export function StepSheet({
   title,
   description,
   children,
+  className,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -19,12 +20,14 @@ export function StepSheet({
   /** Read out for screen readers. */
   description: string;
   children: ReactNode;
+  /** Width of the dialog, for example "sm:max-w-3xl" (default sm:max-w-md). */
+  className?: string;
 }) {
   const wide = useMediaQuery("(min-width: 768px)");
   if (wide) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className={className ?? "sm:max-w-md"}>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{description}</DialogDescription>
           {children}
