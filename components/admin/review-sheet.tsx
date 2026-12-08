@@ -1,30 +1,19 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  DownloadIcon,
-  FileIcon,
-  Link2Icon,
-  Loader2Icon,
-  RotateCcwIcon,
-} from "lucide-react";
-import { toast } from "sonner";
+import { useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { ChevronDownIcon, ChevronUpIcon, RotateCcwIcon } from "lucide-react";
 
 import { SUBMISSION_STATUS, StatusDot } from "@/components/fx/status-dot";
-import { stamp } from "@/components/fx/stamp";
 import { DriveVideoList, type SavedVideo } from "@/components/member/drive-video-list";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
-import { reviewSubmissionsAction } from "@/lib/actions/admin";
-import { formatBytes, formatDate, formatDateTime, formatLKR } from "@/lib/core/format";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { formatDate, formatDateTime, formatLKR } from "@/lib/core/format";
 import { monthLabel } from "@/lib/core/month";
+import { reviewKey } from "@/lib/review/keys";
 import { nextWaiting, stepRow } from "@/lib/review/navigation";
 import type { SubmissionStatus } from "@/lib/supabase/database.types";
+import { ReviewDecision, ReviewKeycaps, type ReviewKeys } from "./review-decision";
+import { ReviewPreview } from "./review-preview";
 
 export type ReviewRow = {
   id: string;
@@ -42,6 +31,8 @@ export type ReviewRow = {
   /** When the row last changed, as loaded: approving checks it is still the same. */
   updatedAt: string;
   month: string;
+  /** The member's id, for spotting repeats. */
+  userId: string;
   memberName: string;
   memberEmail: string;
   roleName: string;
@@ -57,13 +48,11 @@ export type ReviewRow = {
   videos: SavedVideo[];
   /** A page count logged from a finished paper stage ("Ready to log"). */
   fromPaper?: boolean;
+  /** Another item this month from the same member with the same title, in any status. */
+  repeat?: { id: string; createdAt: string } | null;
 };
 
 const units = (n: number, unit: string | null) => (unit ? `${n} ${unit}${n === 1 ? "" : "s"}` : String(n));
-
-/** True when a key press comes from somewhere the person is typing. */
-const typing = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
 /**
  * The review panel: a right-hand sheet so the list stays in view. ↑ ↓ (or J K) step through the rows on
@@ -96,10 +85,13 @@ export function ReviewSheet({
     if (id) onStep(id);
   };
 
+  const keysRef = useRef<ReviewKeys | null>(null);
   const onKeyDown = (e: KeyboardEvent) => {
-    if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "ArrowDown" || e.key === "j") step(1);
-    else if (e.key === "ArrowUp" || e.key === "k") step(-1);
+    const action = reviewKey(e);
+    if (action === "next") step(1);
+    else if (action === "prev") step(-1);
+    else if (action === "approve" && keysRef.current) keysRef.current.approve();
+    else if (action === "sendBack" && keysRef.current) keysRef.current.sendBack();
     else return;
     e.preventDefault();
   };
@@ -110,6 +102,11 @@ export function ReviewSheet({
         side="right"
         className="w-full gap-0 sm:max-w-xl"
         onKeyDown={onKeyDown}
+        // Focus the panel, not the comment box, so A and S work as soon as it opens.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.target as HTMLElement | null)?.focus();
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         {row && (
@@ -152,6 +149,8 @@ export function ReviewSheet({
               row={row}
               rows={rows}
               readOnly={readOnly}
+              keysRef={keysRef}
+              onStep={onStep}
               onDone={(next) => (next ? onStep(next) : onOpenChange(false))}
             />
           </>
@@ -161,64 +160,55 @@ export function ReviewSheet({
   );
 }
 
-function ReviewBody({
+/** One item: the work, its numbers and history, and the decision bar. Shown in the sheet and the inbox pane. */
+export function ReviewBody({
   row,
   rows,
   readOnly,
+  keysRef,
+  onStep,
   onDone,
 }: {
   row: ReviewRow;
   rows: ReviewRow[];
   readOnly: boolean;
+  /** Where the decision bar puts what the A and S keys do. */
+  keysRef?: RefObject<ReviewKeys | null>;
+  /** Show another row (the repeat link). */
+  onStep: (id: string) => void;
   /** After a decision: the row to show next, or null to close. */
   onDone: (next: string | null) => void;
 }) {
-  const router = useRouter();
   const resent = row.status === "pending" && Boolean(row.resubmittedAt);
   const decided = row.status === "approved" || row.status === "rejected";
-  // Sent-again work starts with a blank comment; the old reason is shown above it.
-  const [comment, setComment] = useState(resent ? "" : (row.admin_comment ?? ""));
-  const [pending, startTransition] = useTransition();
-  const [busy, setBusy] = useState<SubmissionStatus | null>(null);
   const status = SUBMISSION_STATUS[row.status as keyof typeof SUBMISSION_STATUS];
-  const next = nextWaiting(rows, row.id);
-
-  const decide = (decision: SubmissionStatus) => {
-    if (decision === "rejected" && !comment.trim()) {
-      toast.error("Add a comment so the member knows what to fix");
-      return;
-    }
-    setBusy(decision);
-    startTransition(async () => {
-      const result = await reviewSubmissionsAction({
-        items: [{ id: row.id, seen: row.updatedAt }],
-        decision,
-        comment: comment.trim(),
-      });
-      setBusy(null);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      router.refresh();
-      if (decision === "approved") {
-        stamp("Approved");
-        if (!next) toast.success("All reviewed");
-        onDone(next);
-      } else {
-        toast.success(result.message);
-        onDone(decision === "rejected" ? next : row.id);
-      }
-    });
-  };
+  const repeatOnScreen = row.repeat ? rows.some((r) => r.id === row.repeat!.id) : false;
 
   return (
-    <>
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-5">
+      <div className="flex-1 space-y-5 pb-5">
         <div className="flex flex-wrap items-center gap-3">
           {status && <StatusDot tone={status.tone} label={status.label} />}
           {resent && <SentAgainBadge />}
         </div>
+
+        {row.repeat && (
+          <p className="text-muted-foreground text-sm">
+            Same title as another item from {row.memberName.split(" ")[0]} this month (
+            {repeatOnScreen ? (
+              <button
+                type="button"
+                className="hover:text-foreground underline underline-offset-2"
+                onClick={() => onStep(row.repeat!.id)}
+              >
+                {formatDate(row.repeat.createdAt)}
+              </button>
+            ) : (
+              formatDate(row.repeat.createdAt)
+            )}
+            )
+          </p>
+        )}
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
           <Item label="Pay month">{monthLabel(row.month)}</Item>
@@ -237,50 +227,12 @@ function ReviewBody({
 
         {row.description && <p className="bg-muted/50 rounded-lg p-3 text-sm whitespace-pre-line">{row.description}</p>}
 
+        <ReviewPreview submissionId={row.id} attachments={row.attachments} links={row.links} />
+
         {row.videos.length > 0 && (
           <div className="grid gap-2">
             <p className="text-sm font-medium">Videos ({row.videos.length})</p>
             <DriveVideoList videos={row.videos} />
-          </div>
-        )}
-
-        {(row.links.length > 0 || row.attachments.length > 0) && (
-          <div className="grid gap-2">
-            <p className="text-sm font-medium">Attachments and links</p>
-            <ul className="divide-y rounded-lg border text-sm">
-              {row.attachments.map((a) => (
-                <li key={a.id} className="flex items-center gap-2 px-3 py-2">
-                  <FileIcon className="text-muted-foreground size-4 shrink-0" />
-                  <a
-                    href={`/files/${a.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-w-0 flex-1 truncate hover:underline"
-                  >
-                    {a.file_name}
-                  </a>
-                  <span className="text-muted-foreground text-xs">{formatBytes(a.size_bytes)}</span>
-                  <Button asChild variant="ghost" size="icon-sm" aria-label={`Download ${a.file_name}`}>
-                    <a href={`/files/${a.id}?download=1`}>
-                      <DownloadIcon />
-                    </a>
-                  </Button>
-                </li>
-              ))}
-              {row.links.map((url) => (
-                <li key={url} className="flex items-center gap-2 px-3 py-2">
-                  <Link2Icon className="text-muted-foreground size-4 shrink-0" />
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary min-w-0 flex-1 truncate hover:underline"
-                  >
-                    {url}
-                  </a>
-                </li>
-              ))}
-            </ul>
           </div>
         )}
 
@@ -292,7 +244,7 @@ function ReviewBody({
           </div>
         )}
 
-        {decided ? (
+        {decided && (
           <div className="bg-muted/50 space-y-1 rounded-lg p-3 text-sm">
             <p className="font-medium">
               {row.status === "approved" ? "Approved" : "Sent back"}
@@ -306,48 +258,13 @@ function ReviewBody({
               <p className="text-muted-foreground text-xs">The member can fix it and send it again</p>
             )}
           </div>
-        ) : (
-          !readOnly && (
-            <div className="grid gap-2">
-              <Label htmlFor="review-comment">Comment for the member</Label>
-              <Textarea
-                id="review-comment"
-                rows={3}
-                maxLength={1000}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="Optional when approving, needed when sending back"
-              />
-            </div>
-          )
         )}
+
+        {readOnly && <ReviewKeycaps decide={false} />}
       </div>
 
-      {!readOnly && (
-        <SheetFooter className="mt-0 flex-row justify-between border-t p-5">
-          {decided ? (
-            <Button variant="ghost" onClick={() => decide("pending")} disabled={pending}>
-              {busy === "pending" ? <Loader2Icon className="animate-spin" /> : <RotateCcwIcon />} Move back to waiting
-            </Button>
-          ) : (
-            <>
-              <Button
-                variant="outline"
-                className="text-destructive hover:text-destructive"
-                onClick={() => decide("rejected")}
-                disabled={pending}
-              >
-                {busy === "rejected" && <Loader2Icon className="animate-spin" />} Send back
-              </Button>
-              <Button variant="success" onClick={() => decide("approved")} disabled={pending}>
-                {busy === "approved" && <Loader2Icon className="animate-spin" />}
-                {next ? "Approve and next" : "Approve"}
-              </Button>
-            </>
-          )}
-        </SheetFooter>
-      )}
-    </>
+      {!readOnly && <ReviewDecision row={row} next={nextWaiting(rows, row.id)} onDone={onDone} keysRef={keysRef} />}
+    </div>
   );
 }
 

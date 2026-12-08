@@ -17,6 +17,7 @@ import { getPayMonth } from "@/lib/payments";
 import { getStructure } from "@/lib/organisation/structure";
 import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/lib/core/validation";
+import { findRepeat } from "@/lib/review/repeats";
 import { waitingHours, waitingText } from "@/lib/review/waiting";
 
 export const metadata: Metadata = { title: "Work review" };
@@ -53,7 +54,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
   let query = supabase
     .from("submissions")
     .select(
-      "id, title, description, quantity, date_done, links, status, admin_comment, resubmitted_at, reviewed_at, created_at, updated_at, work_month, member:profiles!submissions_user_id_fkey(full_name, email), reviewer:profiles!submissions_reviewed_by_fkey(full_name), roles(name, sections(name)), rate_items(name, unit), exam:exams(name, batch:batches(name)), centre:centres(name), unit_price, amount, task_id, submission_attachments(id, file_name, size_bytes), submission_videos(drive_file_id, name, source, folder_name, duration_ms)",
+      "id, user_id, title, description, quantity, date_done, links, status, admin_comment, resubmitted_at, reviewed_at, created_at, updated_at, work_month, member:profiles!submissions_user_id_fkey(full_name, email), reviewer:profiles!submissions_reviewed_by_fkey(full_name), roles(name, sections(name)), rate_items(name, unit), exam:exams(name, batch:batches(name)), centre:centres(name), unit_price, amount, task_id, submission_attachments(id, file_name, size_bytes), submission_videos(drive_file_id, name, source, folder_name, duration_ms)",
     )
     .eq("work_month", monthKeyToDate(month))
     .order("created_at", { ascending: false });
@@ -73,37 +74,43 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
     approved: all.filter((s) => s.status === "approved").length,
     rejected: all.filter((s) => s.status === "rejected").length,
   };
-  const rows: ReviewRow[] = all
-    .filter((s) => !status || s.status === status)
-    .map((s) => ({
-      id: s.id,
-      title: s.title,
-      description: s.description,
-      quantity: s.quantity,
-      date_done: s.date_done,
-      links: s.links,
-      status: s.status,
-      admin_comment: s.admin_comment,
-      resubmittedAt: s.resubmitted_at,
-      reviewed_at: s.reviewed_at,
-      created_at: s.created_at,
-      updatedAt: s.updated_at,
-      month: dateToMonthKey(s.work_month),
-      memberName: s.member?.full_name || s.member?.email || "Unknown",
-      memberEmail: s.member?.email ?? "",
-      roleName: s.roles?.name ?? "—",
-      sectionName: s.roles?.sections?.name ?? "—",
-      reviewerName: s.reviewer?.full_name ?? null,
-      workType: s.rate_items?.name ?? null,
-      examLabel: s.exam ? `${s.exam.batch?.name ? `${s.exam.batch.name} – ` : ""}${s.exam.name}` : null,
-      centreName: s.centre?.name ?? null,
-      unit: s.rate_items?.unit ?? null,
-      unitPrice: s.unit_price === null ? null : Number(s.unit_price),
-      amount: s.amount === null ? null : Number(s.amount),
-      attachments: s.submission_attachments,
-      videos: s.submission_videos,
-      fromPaper: Boolean(s.task_id) && /page/i.test(s.rate_items?.unit ?? ""),
-    }));
+  const monthRows: ReviewRow[] = all.map((s) => ({
+    id: s.id,
+    title: s.title,
+    description: s.description,
+    quantity: s.quantity,
+    date_done: s.date_done,
+    links: s.links,
+    status: s.status,
+    admin_comment: s.admin_comment,
+    resubmittedAt: s.resubmitted_at,
+    reviewed_at: s.reviewed_at,
+    created_at: s.created_at,
+    updatedAt: s.updated_at,
+    month: dateToMonthKey(s.work_month),
+    userId: s.user_id,
+    memberName: s.member?.full_name || s.member?.email || "Unknown",
+    memberEmail: s.member?.email ?? "",
+    roleName: s.roles?.name ?? "—",
+    sectionName: s.roles?.sections?.name ?? "—",
+    reviewerName: s.reviewer?.full_name ?? null,
+    workType: s.rate_items?.name ?? null,
+    examLabel: s.exam ? `${s.exam.batch?.name ? `${s.exam.batch.name} – ` : ""}${s.exam.name}` : null,
+    centreName: s.centre?.name ?? null,
+    unit: s.rate_items?.unit ?? null,
+    unitPrice: s.unit_price === null ? null : Number(s.unit_price),
+    amount: s.amount === null ? null : Number(s.amount),
+    attachments: s.submission_attachments,
+    videos: s.submission_videos,
+    fromPaper: Boolean(s.task_id) && /page/i.test(s.rate_items?.unit ?? ""),
+  }));
+  // Repeats are checked across the whole month, so an approved twin still shows on waiting work.
+  const rows = monthRows
+    .filter((r) => !status || r.status === status)
+    .map((r) => {
+      const twin = findRepeat(monthRows, r);
+      return { ...r, repeat: twin && { id: twin.id, createdAt: twin.created_at } };
+    });
 
   return (
     <div className="space-y-6">
