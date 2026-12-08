@@ -46,43 +46,42 @@ export function Inspector({
 
   if (wide) {
     return (
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.aside
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            // No exit: the list takes the full width as soon as this closes, so a fading panel would drop under it.
-            transition={tween("sheet")}
-            className={cn(
-              "glass-panel sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-2xl border",
-              className,
-            )}
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={contentKey}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={tween("quick")}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <div className="flex items-start gap-3 border-b px-5 py-4">
-                  <div className="grid min-w-0 flex-1 gap-1">
-                    <h2 className="text-base leading-snug font-medium">{title}</h2>
-                    {description && <div className="text-muted-foreground text-sm">{description}</div>}
-                  </div>
-                  <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => onOpenChange(false)}>
-                    <XIcon />
-                  </Button>
+      // Unmounts the moment it closes (no presence wrapper, no exit): the list takes the full width at once,
+      // so a panel kept for even one frame wraps under the list as a ghost. It still slides in on open.
+      open && (
+        <motion.aside
+          initial={{ opacity: 0, x: 16 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={tween("sheet")}
+          className={cn(
+            "glass-panel sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-2xl border",
+            className,
+          )}
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={contentKey}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={tween("quick")}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <div className="flex items-start gap-3 border-b px-5 py-4">
+                <div className="grid min-w-0 flex-1 gap-1">
+                  <h2 className="text-base leading-snug font-medium">{title}</h2>
+                  {description && <div className="text-muted-foreground text-sm">{description}</div>}
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
-              </motion.div>
-            </AnimatePresence>
-            {footer && <div className="glass-bar border-t px-5 py-3">{footer}</div>}
-          </motion.aside>
-        )}
-      </AnimatePresence>
+                <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => onOpenChange(false)}>
+                  <XIcon />
+                </Button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+            </motion.div>
+          </AnimatePresence>
+          {footer && <div className="glass-bar border-t px-5 py-3">{footer}</div>}
+        </motion.aside>
+      )
     );
   }
 
