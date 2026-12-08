@@ -36,3 +36,8 @@ export function filterChips(
     return label ? [{ key, label }] : [];
   });
 }
+
+/** My work's `?status=`: only "rejected" (the sent-back list) is a filter; anything else shows all. */
+export function parseWorkStatus(v: string | string[] | undefined): "rejected" | null {
+  return v === "rejected" ? "rejected" : null;
+}

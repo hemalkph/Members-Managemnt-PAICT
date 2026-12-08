@@ -3,7 +3,7 @@ import { findRepeat, titleKey } from "@/lib/review/repeats";
 import { reviewKey } from "@/lib/review/keys";
 import { approveLabel, matchesSearch, previewKind } from "@/lib/review/preview";
 import { SEND_BACK_REASONS } from "@/lib/review/reasons";
-import { filterChips } from "@/lib/review/navigation";
+import { filterChips, parseWorkStatus } from "@/lib/review/navigation";
 
 const a = (title: string, id = "x", extra: Partial<{ userId: string; month: string }> = {}) => ({
   id,
@@ -85,5 +85,14 @@ describe("filterChips", () => {
   it("no filters, no chips; an unknown id is skipped", () => {
     expect(filterChips({}, {})).toEqual([]);
     expect(filterChips({ role: "gone" }, {})).toEqual([]);
+  });
+});
+
+describe("parseWorkStatus", () => {
+  it("only accepts a single rejected", () => {
+    expect(parseWorkStatus("rejected")).toBe("rejected");
+    expect(parseWorkStatus("approved")).toBeNull();
+    expect(parseWorkStatus(undefined)).toBeNull();
+    expect(parseWorkStatus(["rejected", "x"])).toBeNull();
   });
 });

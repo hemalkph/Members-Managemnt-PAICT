@@ -12,6 +12,7 @@ import { requireCompleteProfile } from "@/lib/auth";
 import { SHOW_MEMBERS_THEIR_EARNINGS } from "@/lib/core/config";
 import { getMySalary, getSubmissionsForMonth, summarise } from "@/lib/members/queries";
 import { monthLabel, parseMonthParam } from "@/lib/core/month";
+import { parseWorkStatus } from "@/lib/review/navigation";
 import { getPaperDrafts, toDraftItems } from "@/lib/papers/drafts";
 import { createClient } from "@/lib/supabase/server";
 
@@ -19,7 +20,9 @@ export const metadata: Metadata = { title: "My work" };
 
 export default async function MyWorkPage({ searchParams }: PageProps<"/work">) {
   const profile = await requireCompleteProfile();
-  const month = parseMonthParam((await searchParams).month);
+  const sp = await searchParams;
+  const month = parseMonthParam(sp.month);
+  const onlySentBack = parseWorkStatus(sp.status) === "rejected";
   const supabase = await createClient();
   const [submissions, salary, drafts, { data: limitData }] = await Promise.all([
     getSubmissionsForMonth(supabase, profile.id, month),
@@ -32,6 +35,7 @@ export default async function MyWorkPage({ searchParams }: PageProps<"/work">) {
   const nowMs = Date.now();
   const review = { limitHours: typeof limitData === "number" ? limitData : 24, nowMs };
   const summary = summarise(submissions);
+  const shown = onlySentBack ? submissions.filter((s) => s.status === "rejected") : submissions;
 
   return (
     <div className="space-y-6">
@@ -51,7 +55,24 @@ export default async function MyWorkPage({ searchParams }: PageProps<"/work">) {
       />
       <PaperDraftsCard drafts={toDraftItems(drafts)} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />
       <MonthlySummary month={month} {...summary} salary={salary} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />
-      {submissions.length === 0 ? (
+      {onlySentBack && (
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-medium">Sent back</h2>
+          <Link
+            href={`/work?month=${month}`}
+            className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-2"
+          >
+            Show all
+          </Link>
+        </div>
+      )}
+      {onlySentBack && shown.length === 0 ? (
+        <EmptyState
+          icon={InboxIcon}
+          title="Nothing is sent back"
+          description={`All your work for ${monthLabel(month)} is approved or waiting.`}
+        />
+      ) : submissions.length === 0 ? (
         <EmptyState
           icon={InboxIcon}
           title={`No work logged for ${monthLabel(month)}`}
@@ -66,7 +87,7 @@ export default async function MyWorkPage({ searchParams }: PageProps<"/work">) {
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
-          {submissions.map((s) => (
+          {shown.map((s) => (
             <SubmissionCard key={s.id} submission={s} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} review={review} />
           ))}
         </div>
