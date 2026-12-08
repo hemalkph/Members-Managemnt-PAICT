@@ -1364,6 +1364,7 @@ export type Database = {
           task_id: string | null;
           unit_price: number | null;
           amount: number | null;
+          claimed_quantity: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -1386,6 +1387,7 @@ export type Database = {
           exam_id?: string | null;
           centre_id?: string | null;
           task_id?: string | null;
+          claimed_quantity?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -1408,6 +1410,7 @@ export type Database = {
           exam_id?: string | null;
           centre_id?: string | null;
           task_id?: string | null;
+          claimed_quantity?: number | null;
           created_at?: string;
           updated_at?: string;
         };
