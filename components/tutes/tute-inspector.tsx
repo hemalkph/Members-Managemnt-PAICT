@@ -15,9 +15,11 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
+import { Lens } from "@/components/aceternity/lens";
 import Counter from "@/components/reactbits/counter";
 import { BOOKLET_KIND_META, BookletEmblem, SupplyGauge, VERDICT_TEXT_CLASS } from "@/components/tutes/booklet-emblem";
 import { CameraCaptureDialog } from "@/components/tutes/cover-photo-picker";
+import { BinTag } from "@/components/tutes/rack/bin-tag";
 import { KIND, STATUS, type DialogState } from "@/components/tutes/shared";
 import { StatusDot } from "@/components/fx/status-dot";
 import { Button } from "@/components/ui/button";
@@ -174,8 +176,8 @@ function TuteInspectorBody({
       {/* Header: Booklet cover (1-click upload or camera snap) + title + overflow */}
       <div className="space-y-3 p-4">
         <div className="flex items-start gap-3.5">
-          {canEdit ? (
-            <div className="relative shrink-0">
+          {canEdit && (
+            <>
               <input
                 ref={fileRef}
                 type="file"
@@ -199,40 +201,50 @@ function TuteInspectorBody({
                   e.target.value = "";
                 }}
               />
-              <button
-                type="button"
-                disabled={uploadingCover}
-                onClick={() => fileRef.current?.click()}
-                aria-label={coverUrl ? `Change cover photo for ${row.name}` : `Upload cover photo for ${row.name}`}
-                className="group/cover focus-visible:ring-ring/50 relative block cursor-pointer rounded-md focus-visible:ring-[3px] focus-visible:outline-none disabled:opacity-60"
+            </>
+          )}
+          {coverUrl ? (
+            // A printed cover is there to be read: the lens magnifies it. Change it from the links beside it.
+            <Lens zoomFactor={2} lensSize={140} className="shrink-0 rounded-md">
+              <BookletEmblem
+                name={row.name}
+                code={row.code}
+                coverUrl={coverUrl}
+                paperReady={row.paper_ready}
+                size="lg"
+                glare
+              />
+            </Lens>
+          ) : canEdit ? (
+            <button
+              type="button"
+              disabled={uploadingCover}
+              onClick={() => fileRef.current?.click()}
+              aria-label={`Upload cover photo for ${row.name}`}
+              className="group/cover focus-visible:ring-ring/50 relative block shrink-0 cursor-pointer rounded-md focus-visible:ring-[3px] focus-visible:outline-none disabled:opacity-60"
+            >
+              <BookletEmblem
+                name={row.name}
+                code={row.code}
+                coverUrl={null}
+                paperReady={row.paper_ready}
+                size="lg"
+                glare
+              />
+              <span
+                className={cn(
+                  "absolute inset-0 flex items-center justify-center rounded-md bg-black/55 text-white transition-opacity",
+                  uploadingCover ? "opacity-100" : "opacity-0 group-hover/cover:opacity-100",
+                )}
               >
-                <BookletEmblem
-                  name={row.name}
-                  code={row.code}
-                  coverUrl={coverUrl}
-                  paperReady={row.paper_ready}
-                  size="lg"
-                  glare
-                />
-                <span
-                  className={cn(
-                    "absolute inset-0 flex items-center justify-center rounded-md bg-black/55 text-white transition-opacity",
-                    uploadingCover ? "opacity-100" : "opacity-0 group-hover/cover:opacity-100",
-                  )}
-                >
-                  {uploadingCover ? (
-                    <Loader2Icon className="size-4 animate-spin" />
-                  ) : (
-                    <UploadIcon className="size-4" />
-                  )}
-                </span>
-              </button>
-            </div>
+                {uploadingCover ? <Loader2Icon className="size-4 animate-spin" /> : <UploadIcon className="size-4" />}
+              </span>
+            </button>
           ) : (
             <BookletEmblem
               name={row.name}
               code={row.code}
-              coverUrl={coverUrl}
+              coverUrl={null}
               paperReady={row.paper_ready}
               size="lg"
               glare
@@ -241,7 +253,7 @@ function TuteInspectorBody({
 
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-muted-foreground min-w-0 truncate font-mono text-sm">{row.code}</p>
+              <BinTag code={row.code} count={row.status === "not_counted" ? null : row.on_hand} tone={verdict.tone} />
               {canEdit && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -298,11 +310,7 @@ function TuteInspectorBody({
                   onClick={() => fileRef.current?.click()}
                   className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium transition-colors disabled:opacity-50"
                 >
-                  {uploadingCover ? (
-                    <Loader2Icon className="size-3 animate-spin" />
-                  ) : (
-                    <UploadIcon className="size-3" />
-                  )}
+                  {uploadingCover ? <Loader2Icon className="size-3 animate-spin" /> : <UploadIcon className="size-3" />}
                   {uploadingCover ? "Uploading…" : coverUrl ? "Change" : "Upload"}
                 </button>
                 <span className="text-border">·</span>
@@ -497,7 +505,10 @@ function TuteInspectorBody({
             ) : (
               <ul className="divide-y">
                 {tuteMoves.map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-2 py-1.5 text-xs first:pt-0 last:pb-0">
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between gap-2 py-1.5 text-xs first:pt-0 last:pb-0"
+                  >
                     <div className="min-w-0">
                       <p className="truncate font-medium">
                         {KIND[m.kind]}
@@ -537,9 +548,7 @@ function ClassDemandRow({ item, showGiven = false }: { item: TuteClassNeed; show
           {item.name}
           {item.batch && <span className="text-muted-foreground font-normal"> · {item.batch}</span>}
         </span>
-        <span className="shrink-0 tabular-nums">
-          {item.uploaded ? item.expected : `~${item.expected}`}
-        </span>
+        <span className="shrink-0 tabular-nums">{item.uploaded ? item.expected : `~${item.expected}`}</span>
       </div>
       <p className="text-muted-foreground mt-0.5 text-[11px]">From {needSource(item)}</p>
       <div className="text-muted-foreground mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] tabular-nums">

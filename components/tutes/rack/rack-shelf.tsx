@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { SlidingNumber } from "@/components/animate-ui/components/texts/sliding-number";
 import { RackBay } from "@/components/tutes/rack/rack-bay";
@@ -18,7 +17,6 @@ export function RackShelf({
   startIndex,
   total,
   onSelect,
-  action,
 }: {
   shelf: RackShelfData;
   held: Record<string, number>;
@@ -29,7 +27,6 @@ export function RackShelf({
   /** Bays shown on the whole rack. */
   total: number;
   onSelect: (row: TuteStockRow) => void;
-  action?: ReactNode;
 }) {
   const reduce = useReducedMotion();
   const copies = shelf.rows.reduce((sum, r) => sum + Math.max(0, r.on_hand), 0);
@@ -56,7 +53,6 @@ export function RackShelf({
             <SlidingNumber number={copies} /> copies
           </span>
         </div>
-        {action}
       </div>
 
       <motion.div layoutScroll className="rack-back snap-x snap-mandatory overflow-x-auto rounded-t-lg">

@@ -60,7 +60,13 @@ export function SlidingTabs({
               <span
                 className={cn(
                   "font-mono text-xs tabular-nums",
-                  glass ? (active ? "text-[#0838A8]/70" : "text-white/70") : "text-muted-foreground",
+                  glass
+                    ? active
+                      ? "text-[#0838A8]/70"
+                      : "text-white/70"
+                    : t.count === 0
+                      ? "text-muted-foreground/60"
+                      : "text-muted-foreground",
                 )}
               >
                 {t.count}

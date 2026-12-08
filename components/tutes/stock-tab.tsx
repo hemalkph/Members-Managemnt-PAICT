@@ -20,6 +20,7 @@ import { SlidingTabs } from "@/components/fx/sliding-tabs";
 import { EmptyState } from "@/components/empty-state";
 import { BOOKLET_KIND_META, BookletEmblem, SupplyGauge, VERDICT_TEXT_CLASS } from "@/components/tutes/booklet-emblem";
 import type { DialogState, StockFilter } from "@/components/tutes/shared";
+import { BinTag } from "@/components/tutes/rack/bin-tag";
 import { RackView } from "@/components/tutes/rack/rack-view";
 import { TuteInspector } from "@/components/tutes/tute-inspector";
 import { Button } from "@/components/ui/button";
@@ -205,7 +206,7 @@ export function StockTab({
     setInspectorOpen(true);
   }, []);
 
-  const renderGroup = (title: string, dotClass: string, items: TuteStockRow[], rightSlot?: React.ReactNode) => (
+  const renderGroup = (title: string, dotClass: string, items: TuteStockRow[]) => (
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2">
@@ -213,16 +214,15 @@ export function StockTab({
           <h3 className="text-sm font-medium">{title}</h3>
           <span className="text-muted-foreground text-xs tabular-nums">{items.length}</span>
         </div>
-        {rightSlot}
       </div>
       <div className="bg-card overflow-hidden rounded-xl border">
         {/* Column headings (wide screens), same widths as ShelfRow. */}
-        <div className="text-muted-foreground hidden items-center gap-3 border-b px-4 py-1.5 text-[11px] font-medium @xl:flex">
-          <div className="flex flex-1 items-center gap-3.5">
+        <div className="text-muted-foreground hidden items-center gap-4 border-b px-4 py-1.5 text-xs @xl:flex">
+          <div className="flex flex-1 items-center gap-3">
             <span className="flex-1">Tute</span>
             <span className="w-24">Code</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <span className="w-[180px] text-right">Stock</span>
             {canEdit && <span className="w-[162px]" />}
           </div>
@@ -254,13 +254,6 @@ export function StockTab({
   );
 
   const counts = shelfGroupCounts(rows);
-  const uncounted = groups.shelves.find((s) => s.key === "uncounted")?.rows ?? [];
-  const countAction =
-    canEdit && uncounted.length > 0 ? (
-      <Button size="sm" variant="outline" onClick={() => onCount(uncounted[0].tute_id)}>
-        <ClipboardCheckIcon /> Count these
-      </Button>
-    ) : undefined;
   const storageLabel = (
     <>
       Not scheduled for {monthLabel(month, "short")} or {monthLabel(nextMonth, "short")} ({unscheduledRows.length})
@@ -393,20 +386,12 @@ export function StockTab({
                 storageOpen={unscheduledOpen}
                 onStorageOpenChange={setUnscheduledOpen}
                 onSelect={handleSelectRow}
-                countAction={countAction}
                 storageLabel={storageLabel}
               />
             ) : (
               <>
                 {groups.shelves.map((s) => (
-                  <Fragment key={s.key}>
-                    {renderGroup(
-                      s.title,
-                      s.dotClass ?? "bg-border",
-                      s.rows,
-                      s.key === "uncounted" ? countAction : undefined,
-                    )}
-                  </Fragment>
+                  <Fragment key={s.key}>{renderGroup(s.title, s.dotClass ?? "bg-border", s.rows)}</Fragment>
                 ))}
 
                 {unscheduledRows.length > 0 &&
@@ -526,6 +511,7 @@ function ShelfRow({
 }) {
   const left = leftThisMonth(row);
   const verdict = shelfVerdict(row);
+  const counted = row.status !== "not_counted";
   const kind = inferTuteKind(row.name, row.code);
   const kindMeta = BOOKLET_KIND_META[kind];
 
@@ -546,16 +532,16 @@ function ShelfRow({
       data-selected={selected || undefined}
       onClick={onSelect}
       className={cn(
-        "group relative flex cursor-pointer flex-col gap-3 border-b px-4 py-3.5 transition-colors last:border-b-0",
+        "group relative flex cursor-pointer flex-col gap-3 border-b px-4 py-4 transition-colors last:border-b-0",
         "@xl:flex-row @xl:items-center @xl:justify-between",
         selected ? "bg-primary/[0.07]" : "hover:bg-muted/45",
       )}
     >
       {/* Left: Booklet Emblem + Title + Quiet Specs */}
-      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <BookletEmblem name={row.name} code={row.code} coverUrl={coverUrl} paperReady={row.paper_ready} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{row.name}</p>
+          <p className="truncate text-sm font-medium">{row.name}</p>
           <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
             {row.code && <span className="font-mono @xl:hidden">{row.code} ·</span>}
             <span>{kindMeta.label}</span>
@@ -575,19 +561,19 @@ function ShelfRow({
 
       {/* Right: Physical Stack Supply Gauge + Action */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 @xl:shrink-0 @xl:justify-end"
+        className="flex flex-wrap items-center justify-between gap-4 @xl:shrink-0 @xl:justify-end"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex min-w-[138px] flex-col items-start gap-1.5 @xl:w-[180px] @xl:items-end">
-          <div className="flex items-baseline gap-2 text-xs">
-            <span className={cn("font-semibold tabular-nums", VERDICT_TEXT_CLASS[verdict.tone])}>{verdict.label}</span>
-            {row.need_this > 0 && (
-              <span className="text-muted-foreground tabular-nums">
-                {row.status === "not_counted" ? `? / ${left}` : `${row.on_hand} / ${left}`}
-              </span>
-            )}
+          <span className={cn("text-xs font-medium tabular-nums", VERDICT_TEXT_CLASS[verdict.tone])}>
+            {verdict.label}
+          </span>
+          <div className="flex items-center gap-2">
+            {/* The code has its own column (and leads the subtitle on phones), so the tag carries the count alone. */}
+            <BinTag code="" count={counted ? row.on_hand : null} tone={verdict.tone} />
+            {row.need_this > 0 && <span className="text-muted-foreground text-xs tabular-nums">/ {left}</span>}
           </div>
-          <SupplyGauge row={row} />
+          {counted && <SupplyGauge row={row} />}
         </div>
 
         {canEdit && (

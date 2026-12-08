@@ -22,7 +22,6 @@ export function RackView({
   storageOpen,
   onStorageOpenChange,
   onSelect,
-  countAction,
   storageLabel,
 }: {
   shelves: RackShelfData[];
@@ -34,7 +33,6 @@ export function RackView({
   storageOpen: boolean;
   onStorageOpenChange: (open: boolean) => void;
   onSelect: (row: TuteStockRow) => void;
-  countAction?: ReactNode;
   /** The dashed trigger's text for the collapsed storage shelf, same as the list's. */
   storageLabel: ReactNode;
 }) {
@@ -57,13 +55,7 @@ export function RackView({
         <LayoutGroup>
           <div className="space-y-6 py-1">
             {shelves.map((s, i) => (
-              <RackShelf
-                key={s.key}
-                shelf={s}
-                startIndex={starts[i]}
-                action={s.key === "uncounted" ? countAction : undefined}
-                {...shelfProps}
-              />
+              <RackShelf key={s.key} shelf={s} startIndex={starts[i]} {...shelfProps} />
             ))}
 
             {storage.length > 0 &&
