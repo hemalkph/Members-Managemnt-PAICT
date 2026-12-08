@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import {
   BookCopyIcon,
   CameraIcon,
-  CornerDownLeftIcon,
+  ClipboardCheckIcon,
   EllipsisVerticalIcon,
   FileCheckIcon,
   HandIcon,
@@ -16,22 +16,17 @@ import {
   UploadIcon,
 } from "lucide-react";
 import Counter from "@/components/reactbits/counter";
-import FadeContent from "@/components/reactbits/fade-content";
 import { BOOKLET_KIND_META, BookletEmblem, SupplyGauge, VERDICT_TEXT_CLASS } from "@/components/tutes/booklet-emblem";
 import { CameraCaptureDialog } from "@/components/tutes/cover-photo-picker";
 import { KIND, STATUS, type DialogState } from "@/components/tutes/shared";
-import { Badge } from "@/components/ui/badge";
+import { StatusDot } from "@/components/fx/status-dot";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Kbd } from "@/components/ui/kbd";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { formatDateTime } from "@/lib/core/format";
 import { monthLabel } from "@/lib/core/month";
@@ -56,7 +51,7 @@ export function TuteInspector({
   canEdit,
   pending,
   uploadingCover,
-  onInlineCount,
+  onCount,
   onUploadCover,
   onRemoveCover,
   onOpenDialog,
@@ -74,7 +69,8 @@ export function TuteInspector({
   canEdit: boolean;
   pending: boolean;
   uploadingCover: boolean;
-  onInlineCount: (tuteId: string, counted: number) => void;
+  /** Opens count mode at this booklet. */
+  onCount: (tuteId: string) => void;
   onUploadCover: (tuteId: string, file: File) => void;
   onRemoveCover: (tuteId: string) => void;
   onOpenDialog: (state: DialogState) => void;
@@ -104,7 +100,7 @@ export function TuteInspector({
       canEdit={canEdit}
       pending={pending}
       uploadingCover={uploadingCover}
-      onInlineCount={onInlineCount}
+      onCount={onCount}
       onUploadCover={onUploadCover}
       onRemoveCover={onRemoveCover}
       onOpenDialog={onOpenDialog}
@@ -124,9 +120,8 @@ function TuteInspectorBody({
   month,
   nextMonth,
   canEdit,
-  pending,
   uploadingCover,
-  onInlineCount,
+  onCount,
   onUploadCover,
   onRemoveCover,
   onOpenDialog,
@@ -144,7 +139,8 @@ function TuteInspectorBody({
   canEdit: boolean;
   pending: boolean;
   uploadingCover: boolean;
-  onInlineCount: (tuteId: string, counted: number) => void;
+  /** Opens count mode at this booklet. */
+  onCount: (tuteId: string) => void;
   onUploadCover: (tuteId: string, file: File) => void;
   onRemoveCover: (tuteId: string) => void;
   onOpenDialog: (state: DialogState) => void;
@@ -174,7 +170,7 @@ function TuteInspectorBody({
   };
 
   return (
-    <FadeContent className="flex max-h-[calc(100dvh-7rem)] flex-col">
+    <div className="flex flex-col">
       {/* Header: Booklet cover (1-click upload or camera snap) + title + overflow */}
       <div className="space-y-3 p-4">
         <div className="flex items-start gap-3.5">
@@ -245,7 +241,7 @@ function TuteInspectorBody({
 
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-start justify-between gap-2">
-              <h3 className="text-sm leading-snug font-semibold text-balance break-words">{row.name}</h3>
+              <p className="text-muted-foreground min-w-0 truncate font-mono text-sm">{row.code}</p>
               {canEdit && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -282,9 +278,7 @@ function TuteInspectorBody({
             </div>
 
             <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
-              <Badge variant={STATUS[row.status].variant} className="text-[11px]">
-                {STATUS[row.status].label}
-              </Badge>
+              <StatusDot tone={verdict.tone} label={STATUS[row.status].label} className="text-xs" />
               <span>{kindMeta.label}</span>
               {row.pages && <span className="tabular-nums">· {row.pages}p</span>}
               {row.print_batch > 1 && <span className="tabular-nums">· ×{row.print_batch}</span>}
@@ -355,7 +349,7 @@ function TuteInspectorBody({
         <div className="bg-background/70 grid grid-cols-3 divide-x rounded-lg border py-2.5 text-center">
           <div className="px-2">
             <p className="text-muted-foreground text-[11px]">On shelf</p>
-            <div className={cn("mt-1 flex justify-center text-lg font-bold", VERDICT_TEXT_CLASS[verdict.tone])}>
+            <div className={cn("mt-1 flex justify-center text-lg font-medium", VERDICT_TEXT_CLASS[verdict.tone])}>
               {row.status === "not_counted" ? (
                 <span className="leading-none">?</span>
               ) : (
@@ -369,9 +363,9 @@ function TuteInspectorBody({
 
           <div className="px-2">
             <p className="text-muted-foreground text-[11px]">Free</p>
-            <div className="mt-1 flex justify-center text-lg font-bold">
+            <div className="mt-1 flex justify-center text-lg font-medium">
               {row.status === "not_counted" ? (
-                <span className="text-muted-foreground leading-none">—</span>
+                <span className="text-muted-foreground text-sm leading-none">Not counted</span>
               ) : (
                 <Counter value={free} height={22} />
               )}
@@ -381,7 +375,7 @@ function TuteInspectorBody({
 
           <div className="px-2">
             <p className="text-muted-foreground text-[11px]">{monthLabel(month, "short")} left</p>
-            <div className="mt-1 flex justify-center text-lg font-bold">
+            <div className="mt-1 flex justify-center text-lg font-medium">
               <Counter value={left} height={22} />
             </div>
             {row.need_next > 0 && (
@@ -402,22 +396,16 @@ function TuteInspectorBody({
       <Separator />
 
       {/* Scrollable middle: Inline Count + Classes + Activity */}
-      <ScrollArea className="min-h-0 flex-1">
+      <div>
         <div className="divide-y">
-          {/* Inline Quick Shelf Count (no popup required) */}
-          {canEdit && (
-            <InlineCountForm
-              key={`${row.tute_id}:${row.status}:${row.on_hand}`}
-              row={row}
-              pending={pending}
-              onInlineCount={onInlineCount}
-            />
-          )}
-
           {/* Primary Quick Actions */}
           {canEdit && (
             <div className="grid grid-cols-2 gap-2 p-4">
-              {short && hasOpenJob ? (
+              {row.status === "not_counted" ? (
+                <Button size="sm" onClick={() => onCount(row.tute_id)}>
+                  <ClipboardCheckIcon /> Count shelf
+                </Button>
+              ) : short && hasOpenJob ? (
                 <Button size="sm" onClick={() => onOpenReceive(row.tute_id)}>
                   <PackageCheckIcon /> Receive ({row.in_print})
                 </Button>
@@ -533,89 +521,8 @@ function TuteInspectorBody({
             )}
           </div>
         </div>
-      </ScrollArea>
-    </FadeContent>
-  );
-}
-
-function InlineCountForm({
-  row,
-  pending,
-  onInlineCount,
-}: {
-  row: TuteStockRow;
-  pending: boolean;
-  onInlineCount: (tuteId: string, counted: number) => void;
-}) {
-  const [draftCount, setDraftCount] = useState(row.status === "not_counted" ? "" : String(row.on_hand));
-  const parsedDraft = draftCount.trim() === "" ? null : Number(draftCount);
-  const draftValid =
-    parsedDraft !== null && Number.isInteger(parsedDraft) && parsedDraft >= 0 && parsedDraft <= 100000;
-  const draftUnchanged = row.status !== "not_counted" && parsedDraft === row.on_hand;
-  const presets = [0, 50, 100, 150, 200];
-
-  const submitDraft = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!draftValid || draftUnchanged || pending || parsedDraft === null) return;
-    onInlineCount(row.tute_id, parsedDraft);
-  };
-
-  return (
-    <form onSubmit={submitDraft} className="space-y-2.5 p-4">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <label htmlFor={`inspector-count-${row.tute_id}`} className="font-semibold">
-          {row.status === "not_counted" ? "Record first shelf count" : "Update shelf count"}
-        </label>
-        <span className="text-muted-foreground inline-flex items-center gap-1">
-          Press <Kbd>↵</Kbd>
-        </span>
       </div>
-
-      <InputGroup className="h-8 bg-background/70">
-        <InputGroupInput
-          id={`inspector-count-${row.tute_id}`}
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={100000}
-          step={1}
-          value={draftCount}
-          onChange={(e) => setDraftCount(e.target.value)}
-          placeholder="Copies on shelf…"
-          className="h-8 text-sm tabular-nums"
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            type="submit"
-            variant="secondary"
-            size="xs"
-            disabled={!draftValid || draftUnchanged || pending}
-          >
-            {pending ? <Loader2Icon className="size-3 animate-spin" /> : <CornerDownLeftIcon className="size-3" />}
-            Save
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-
-      <ButtonGroup className="w-full">
-        {presets.map((preset) => (
-          <Button
-            key={preset}
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={pending || (row.status !== "not_counted" && row.on_hand === preset)}
-            onClick={() => {
-              setDraftCount(String(preset));
-              onInlineCount(row.tute_id, preset);
-            }}
-            className="h-7 flex-1 px-0 text-xs tabular-nums"
-          >
-            {preset}
-          </Button>
-        ))}
-      </ButtonGroup>
-    </form>
+    </div>
   );
 }
 

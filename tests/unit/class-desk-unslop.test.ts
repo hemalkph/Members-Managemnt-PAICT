@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The class desk pages stay free of the usual tells. Each page task adds its folder here.
-const FOLDERS = ["components/class-desk", "components/aceternity", "components/animate-ui/components/radix", "components/class-ops"];
+const FOLDERS = ["components/class-desk", "components/aceternity", "components/animate-ui/components/radix", "components/class-ops", "components/tutes"];
 const BANNED: [string, RegExp][] = [
   ["transition-all", /transition-all/],
   ["hover scale", /hover:scale/],

@@ -7,13 +7,16 @@ import {
   ClipboardCheckIcon,
   EllipsisVerticalIcon,
   HandIcon,
-  Loader2Icon,
   PackageCheckIcon,
   PlusIcon,
   PrinterIcon,
   SearchIcon,
   XIcon,
 } from "lucide-react";
+import { Inspector } from "@/components/class-desk/inspector";
+import { TodoStrip } from "@/components/class-desk/todo-strip";
+import { SlidingTabs } from "@/components/fx/sliding-tabs";
+import { Shelf } from "@/components/tutes/shelf";
 import { EmptyState } from "@/components/empty-state";
 import { BOOKLET_KIND_META, BookletEmblem, SupplyGauge, VERDICT_TEXT_CLASS } from "@/components/tutes/booklet-emblem";
 import type { DialogState, StockFilter } from "@/components/tutes/shared";
@@ -28,30 +31,19 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { monthLabel } from "@/lib/core/month";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { inferTuteKind, leftThisMonth, shelfVerdict } from "@/lib/tutes/helpers";
+import { SHELF_GROUPS, inShelfGroup, shelfGroupCounts } from "@/lib/tutes/desk";
+import type { TodoItem } from "@/lib/class-desk/todos";
 import type { TuteMove, TutePrintJob } from "@/lib/tutes/queries";
 import { cn } from "@/lib/utils";
-
-const FILTER_LABELS: Partial<Record<StockFilter, string>> = {
-  out: "Out of stock",
-  low: "Running low",
-  action: "Low & Out",
-  not_counted: "Uncounted",
-  scheduled: "Scheduled",
-  printing: "At press",
-  ok: "Ready",
-};
 
 export function StockTab({
   rows,
   moves,
   coverUrls,
-  archivedCount,
-  showArchived,
-  onToggleArchived,
+  todos,
   filter,
   onFilterChange,
   openJobsByTute,
@@ -61,11 +53,10 @@ export function StockTab({
   canEdit,
   pending,
   uploadingCoverId,
-  onInlineCount,
+  onCount,
   onUploadCover,
   onRemoveCover,
   onOpenDialog,
-  onOpenBulk,
   onOpenReceive,
   onOpenHistory,
   onDelete,
@@ -73,9 +64,8 @@ export function StockTab({
   rows: TuteStockRow[];
   moves: TuteMove[];
   coverUrls: Record<string, string | null>;
-  archivedCount: number;
-  showArchived: boolean;
-  onToggleArchived: () => void;
+  /** The page's to-do lines, shown next to the shelf. */
+  todos: TodoItem[];
   filter: StockFilter;
   onFilterChange: (next: StockFilter) => void;
   openJobsByTute: Map<string, TutePrintJob[]>;
@@ -85,43 +75,33 @@ export function StockTab({
   canEdit: boolean;
   pending: boolean;
   uploadingCoverId: string | null;
-  onInlineCount: (tuteId: string, counted: number) => void;
+  /** Opens count mode at this booklet. */
+  onCount: (tuteId: string) => void;
   onUploadCover: (tuteId: string, file: File) => void;
   onRemoveCover: (tuteId: string) => void;
   onOpenDialog: (state: DialogState) => void;
-  onOpenBulk: (kind: "count" | "handout") => void;
   onOpenReceive: (tuteId: string) => void;
   onOpenHistory: (tuteId: string) => void;
   onDelete: (row: TuteStockRow) => void;
 }) {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(() => rows[0]?.tute_id ?? null);
-  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [unscheduledOpen, setUnscheduledOpen] = useState(false);
 
   const visibleRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      if (filter === "out" && r.status !== "out") return false;
-      if (filter === "low" && r.status !== "low") return false;
-      if (filter === "action" && r.status !== "out" && r.status !== "low") return false;
-      if (filter === "not_counted" && r.status !== "not_counted") return false;
-      if (filter === "scheduled" && r.need_this === 0) return false;
-      if (filter === "printing" && r.in_print === 0) return false;
-      if (filter === "ok" && r.status !== "ok") return false;
+      if (filter !== "all" && !inShelfGroup(r, filter)) return false;
       if (q && !r.name.toLowerCase().includes(q) && !r.code.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [rows, search, filter]);
 
   const hasFilters = search.trim() !== "" || filter !== "all";
-  const notCountedCount = rows.filter((r) => r.status === "not_counted").length;
 
   // Group into real-world urgency sections so problems and uncounted shelves jump out immediately.
-  const urgentRows = useMemo(
-    () => visibleRows.filter((r) => r.status === "out" || r.status === "low"),
-    [visibleRows],
-  );
+  const urgentRows = useMemo(() => visibleRows.filter((r) => r.status === "out" || r.status === "low"), [visibleRows]);
   const uncountedRows = useMemo(() => visibleRows.filter((r) => r.status === "not_counted"), [visibleRows]);
   const readyRows = useMemo(() => visibleRows.filter((r) => r.status === "ok"), [visibleRows]);
   const unscheduledRows = useMemo(() => visibleRows.filter((r) => r.status === "not_scheduled"), [visibleRows]);
@@ -175,22 +155,15 @@ export function StockTab({
 
   const handleSelectRow = (row: TuteStockRow) => {
     setSelectedId(row.tute_id);
-    if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
-      setMobileSheetOpen(true);
-    }
+    setInspectorOpen(true);
   };
 
-  const renderGroup = (
-    title: string,
-    dotClass: string,
-    items: TuteStockRow[],
-    rightSlot?: React.ReactNode,
-  ) => (
+  const renderGroup = (title: string, dotClass: string, items: TuteStockRow[], rightSlot?: React.ReactNode) => (
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2">
           <span className={cn("size-2 rounded-full", dotClass)} />
-          <h3 className="text-xs font-semibold">{title}</h3>
+          <h3 className="text-sm font-medium">{title}</h3>
           <span className="text-muted-foreground text-xs tabular-nums">{items.length}</span>
         </div>
         {rightSlot}
@@ -218,10 +191,10 @@ export function StockTab({
             canEdit={canEdit}
             pending={pending}
             onSelect={() => handleSelectRow(r)}
-            onInlineCount={(val) => onInlineCount(r.tute_id, val)}
             onReceive={() => onOpenReceive(r.tute_id)}
             onGive={() => onOpenDialog({ kind: "issue", row: r })}
-            onCount={() => onOpenDialog({ kind: "count", row: r })}
+            onCount={() => onCount(r.tute_id)}
+            onCountWithNote={() => onOpenDialog({ kind: "count", row: r })}
             onNewJob={() => onOpenDialog({ kind: "job", row: r })}
             onDamaged={() => onOpenDialog({ kind: "damaged", row: r })}
             onEdit={() => onOpenDialog({ kind: "tute", row: r })}
@@ -233,75 +206,64 @@ export function StockTab({
     </section>
   );
 
+  const counts = shelfGroupCounts(rows);
+
   return (
     <div className="space-y-4">
       {rows.length > 0 && (
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div className="flex flex-1 flex-wrap items-center gap-2">
-            <InputGroup className="h-8 min-w-[210px] flex-1 sm:max-w-xs">
+        <>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <section className="bg-card min-w-0 rounded-xl border p-4 lg:col-span-2" aria-label="Shelf">
+              <Shelf
+                rows={rows}
+                coverUrls={coverUrls}
+                selected={inspectorOpen ? (activeRow?.tute_id ?? null) : null}
+                onSelect={handleSelectRow}
+              />
+            </section>
+            <TodoStrip
+              items={todos}
+              doneText="Every booklet is counted and covered"
+              className="bg-card rounded-xl border py-3"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="max-w-full overflow-x-auto">
+              <SlidingTabs
+                aria-label="Show booklets"
+                value={filter}
+                tabs={[
+                  { key: "all", label: "All", onSelect: () => onFilterChange("all") },
+                  ...SHELF_GROUPS.map((g) => ({
+                    key: g.key,
+                    label: g.label,
+                    count: counts[g.key],
+                    onSelect: () => onFilterChange(g.key),
+                  })),
+                ]}
+              />
+            </div>
+            <InputGroup className="h-9 min-w-52 flex-1 sm:max-w-xs">
               <InputGroupAddon align="inline-start">
-                <SearchIcon className="size-3.5" />
+                <SearchIcon className="size-4" />
               </InputGroupAddon>
               <InputGroupInput
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search title or code…"
-                aria-label="Search tutes"
-                className="h-8 text-sm"
+                placeholder="Search"
+                aria-label="Search tutes by title or code"
               />
               {search && (
                 <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="icon-xs"
-                    aria-label="Clear search"
-                    onClick={() => setSearch("")}
-                  >
-                    <XIcon className="size-3.5" />
+                  <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setSearch("")}>
+                    <XIcon />
                   </InputGroupButton>
                 </InputGroupAddon>
               )}
             </InputGroup>
-
-            {filter !== "all" && (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="h-8 gap-1.5 text-xs"
-                onClick={() => onFilterChange("all")}
-              >
-                <span>{FILTER_LABELS[filter] ?? filter}</span>
-                <XIcon className="size-3" />
-              </Button>
-            )}
           </div>
-
-          {(canEdit || archivedCount > 0) && (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {archivedCount > 0 && (
-                <Button size="sm" variant="ghost" onClick={onToggleArchived}>
-                  {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
-                </Button>
-              )}
-              {canEdit && (
-                <>
-                  {/* Only show Count all in toolbar when uncounted band isn't already presenting it */}
-                  {notCountedCount === 0 && (
-                    <Button size="sm" variant="outline" onClick={() => onOpenBulk("count")}>
-                      <ClipboardCheckIcon /> Count all
-                    </Button>
-                  )}
-                  <Button size="sm" variant="outline" onClick={() => onOpenBulk("handout")}>
-                    <HandIcon /> Hand out
-                  </Button>
-                  <Button size="sm" onClick={() => onOpenDialog({ kind: "tute", row: null })}>
-                    <PlusIcon /> New tute
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+        </>
       )}
 
       {rows.length === 0 ? (
@@ -338,7 +300,12 @@ export function StockTab({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-5",
+            inspectorOpen && activeRow && "xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start",
+          )}
+        >
           {/* LEFT: Container-query-aware Printroom Shelf Index */}
           <div className="@container min-w-0 space-y-5">
             {urgentRows.length > 0 && renderGroup("Needs print or restock", "bg-destructive", urgentRows)}
@@ -349,14 +316,9 @@ export function StockTab({
                 "bg-muted-foreground/60",
                 uncountedRows,
                 canEdit ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground hidden items-center gap-1 text-xs @md:inline-flex">
-                      Type count &amp; press <Kbd>↵</Kbd>
-                    </span>
-                    <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onOpenBulk("count")}>
-                      <ClipboardCheckIcon className="size-3.5" /> Count all
-                    </Button>
-                  </div>
+                  <Button size="sm" variant="outline" onClick={() => onCount(uncountedRows[0].tute_id)}>
+                    <ClipboardCheckIcon /> Count these
+                  </Button>
                 ) : undefined,
               )}
 
@@ -379,82 +341,47 @@ export function StockTab({
                       <ChevronDownIcon className={cn("size-4 transition-transform", unscheduledOpen && "rotate-180")} />
                     </Button>
                   </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    {renderGroup("Not scheduled", "bg-border", unscheduledRows)}
-                  </CollapsibleContent>
+                  <CollapsibleContent>{renderGroup("Not scheduled", "bg-border", unscheduledRows)}</CollapsibleContent>
                 </Collapsible>
               ) : (
                 renderGroup("Not scheduled", "bg-border", unscheduledRows)
               ))}
 
             <p className="text-muted-foreground px-1 text-xs">
-              Click any booklet to inspect its Hall vs Speed Post class breakdown and recent history. Use{" "}
-              <Kbd>↑</Kbd> <Kbd>↓</Kbd> to step through the shelf.
+              Click a booklet to see its classes and history. <Kbd>↑</Kbd> <Kbd>↓</Kbd> step through the shelf.
             </p>
           </div>
 
-          {/* RIGHT: Sticky Master-Detail Tute Inspector (desktop) */}
-          <aside className="bg-card hidden overflow-hidden rounded-xl border lg:sticky lg:top-4 lg:block">
-            <TuteInspector
-              row={activeRow}
-              moves={moves}
-              openJobs={activeRow ? (openJobsByTute.get(activeRow.tute_id) ?? []) : []}
-              held={activeRow ? (reserved[activeRow.tute_id] ?? 0) : 0}
-              coverUrl={activeRow ? (coverUrls[activeRow.tute_id] ?? null) : null}
-              month={month}
-              nextMonth={nextMonth}
-              canEdit={canEdit}
-              pending={pending}
-              uploadingCover={Boolean(activeRow && uploadingCoverId === activeRow.tute_id)}
-              onInlineCount={onInlineCount}
-              onUploadCover={onUploadCover}
-              onRemoveCover={onRemoveCover}
-              onOpenDialog={onOpenDialog}
-              onOpenReceive={onOpenReceive}
-              onOpenHistory={onOpenHistory}
-              onDelete={onDelete}
-            />
-          </aside>
+          {activeRow && (
+            <Inspector
+              open={inspectorOpen}
+              onOpenChange={setInspectorOpen}
+              title={activeRow.name}
+              contentKey={activeRow.tute_id}
+            >
+              <TuteInspector
+                row={activeRow}
+                moves={moves}
+                openJobs={openJobsByTute.get(activeRow.tute_id) ?? []}
+                held={reserved[activeRow.tute_id] ?? 0}
+                coverUrl={coverUrls[activeRow.tute_id] ?? null}
+                month={month}
+                nextMonth={nextMonth}
+                canEdit={canEdit}
+                pending={pending}
+                uploadingCover={uploadingCoverId === activeRow.tute_id}
+                onCount={onCount}
+                onUploadCover={onUploadCover}
+                onRemoveCover={onRemoveCover}
+                onOpenDialog={onOpenDialog}
+                onOpenReceive={onOpenReceive}
+                onOpenHistory={onOpenHistory}
+                onDelete={onDelete}
+              />
+            </Inspector>
+          )}
         </div>
       )}
-
-      {/* Mobile / tablet bottom Sheet inspector */}
-      <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
-        <SheetContent side="bottom" className="max-h-[88dvh] gap-0 rounded-t-2xl p-0 lg:hidden">
-          <SheetTitle className="sr-only">{activeRow?.name ?? "Tute details"}</SheetTitle>
-          <TuteInspector
-            row={activeRow}
-            moves={moves}
-            openJobs={activeRow ? (openJobsByTute.get(activeRow.tute_id) ?? []) : []}
-            held={activeRow ? (reserved[activeRow.tute_id] ?? 0) : 0}
-            coverUrl={activeRow ? (coverUrls[activeRow.tute_id] ?? null) : null}
-            month={month}
-            nextMonth={nextMonth}
-            canEdit={canEdit}
-            pending={pending}
-            uploadingCover={Boolean(activeRow && uploadingCoverId === activeRow.tute_id)}
-            onInlineCount={onInlineCount}
-            onUploadCover={onUploadCover}
-            onRemoveCover={onRemoveCover}
-            onOpenDialog={(dlg) => {
-              setMobileSheetOpen(false);
-              onOpenDialog(dlg);
-            }}
-            onOpenReceive={(id) => {
-              setMobileSheetOpen(false);
-              onOpenReceive(id);
-            }}
-            onOpenHistory={(id) => {
-              setMobileSheetOpen(false);
-              onOpenHistory(id);
-            }}
-            onDelete={(r) => {
-              setMobileSheetOpen(false);
-              onDelete(r);
-            }}
-          />
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }
@@ -471,12 +398,11 @@ function ShelfRow({
   held,
   hasOpenJob,
   canEdit,
-  pending,
   onSelect,
-  onInlineCount,
   onReceive,
   onGive,
   onCount,
+  onCountWithNote,
   onNewJob,
   onDamaged,
   onEdit,
@@ -491,36 +417,25 @@ function ShelfRow({
   canEdit: boolean;
   pending: boolean;
   onSelect: () => void;
-  onInlineCount: (counted: number) => void;
   onReceive: () => void;
   onGive: () => void;
   onCount: () => void;
+  onCountWithNote: () => void;
   onNewJob: () => void;
   onDamaged: () => void;
   onEdit: () => void;
   onHistory: () => void;
   onDelete: () => void;
 }) {
-  const [inlineVal, setInlineVal] = useState("");
   const left = leftThisMonth(row);
   const verdict = shelfVerdict(row);
   const kind = inferTuteKind(row.name, row.code);
   const kindMeta = BOOKLET_KIND_META[kind];
 
-  const parsedInline = inlineVal.trim() === "" ? null : Number(inlineVal);
-  const inlineValid =
-    parsedInline !== null && Number.isInteger(parsedInline) && parsedInline >= 0 && parsedInline <= 100000;
-
-  const commitInline = () => {
-    if (!inlineValid || pending || parsedInline === null) return;
-    onInlineCount(parsedInline);
-    setInlineVal("");
-  };
-
   const short = row.status === "out" || row.status === "low";
   const mainAction =
     row.status === "not_counted"
-      ? "inline_count"
+      ? "count"
       : short
         ? hasOpenJob
           ? "receive"
@@ -557,7 +472,7 @@ function ShelfRow({
         </div>
         {/* Code column (wide screens; on phones the code leads the line above). */}
         <span className="text-muted-foreground hidden w-24 shrink-0 truncate font-mono text-xs @xl:block" title="Code">
-          {row.code || "—"}
+          {row.code}
         </span>
       </div>
 
@@ -568,9 +483,7 @@ function ShelfRow({
       >
         <div className="flex min-w-[138px] flex-col items-start gap-1.5 @xl:w-[180px] @xl:items-end">
           <div className="flex items-baseline gap-2 text-xs">
-            <span className={cn("font-semibold tabular-nums", VERDICT_TEXT_CLASS[verdict.tone])}>
-              {verdict.label}
-            </span>
+            <span className={cn("font-semibold tabular-nums", VERDICT_TEXT_CLASS[verdict.tone])}>{verdict.label}</span>
             {row.need_this > 0 && (
               <span className="text-muted-foreground tabular-nums">
                 {row.status === "not_counted" ? `? / ${left}` : `${row.on_hand} / ${left}`}
@@ -582,52 +495,8 @@ function ShelfRow({
 
         {canEdit && (
           <div className="flex items-center justify-end gap-1 @xl:w-[162px]">
-            {mainAction === "inline_count" && (
-              <InputGroup className="h-8 w-[124px] bg-background">
-                <InputGroupInput
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={100000}
-                  step={1}
-                  value={inlineVal}
-                  onChange={(e) => setInlineVal(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      commitInline();
-                    }
-                  }}
-                  placeholder="Count…"
-                  aria-label={`Shelf count for ${row.name}`}
-                  className="h-8 px-2 text-right text-xs tabular-nums"
-                />
-                <InputGroupAddon align="inline-end" className="pr-1">
-                  <InputGroupButton
-                    size="xs"
-                    variant="secondary"
-                    disabled={!inlineValid || pending}
-                    onClick={commitInline}
-                    className="h-6 px-2 text-[11px]"
-                  >
-                    {pending ? <Loader2Icon className="size-3 animate-spin" /> : "Set"}
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-            )}
-
             {mainAction === "order" && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={onNewJob}
-                className={cn(
-                  "h-8 px-2.5 text-xs",
-                  row.status === "out"
-                    ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
-                    : "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-warning",
-                )}
-              >
+              <Button size="sm" variant="outline" onClick={onNewJob} className="h-8 px-2.5 text-xs">
                 <PrinterIcon className="size-3.5" />
                 Order{row.print_now > 0 ? ` ${row.print_now}` : ""}
               </Button>
@@ -647,25 +516,20 @@ function ShelfRow({
 
             {mainAction === "count" && (
               <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={onCount}>
-                <ClipboardCheckIcon className="size-3.5" /> Count
+                <ClipboardCheckIcon className="size-3.5" /> Count shelf
               </Button>
             )}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  className="size-8 shrink-0"
-                  aria-label={`More for ${row.name}`}
-                >
+                <Button size="icon-sm" variant="ghost" className="size-8 shrink-0" aria-label={`More for ${row.name}`}>
                   <EllipsisVerticalIcon className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={onSelect}>Inspect booklet</DropdownMenuItem>
                 {mainAction !== "give" && <DropdownMenuItem onSelect={onGive}>Give out to class</DropdownMenuItem>}
-                {mainAction !== "count" && <DropdownMenuItem onSelect={onCount}>Count with note</DropdownMenuItem>}
+                <DropdownMenuItem onSelect={onCountWithNote}>Count with note</DropdownMenuItem>
                 {hasOpenJob && mainAction !== "receive" && (
                   <DropdownMenuItem onSelect={onReceive}>Received printed copies</DropdownMenuItem>
                 )}

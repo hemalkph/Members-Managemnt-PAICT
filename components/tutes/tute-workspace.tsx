@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { ClipboardCheckIcon } from "lucide-react";
 import { toast } from "sonner";
 import { CountAllDialog, HandOutDialog } from "@/components/tutes/bulk-stock-dialogs";
 import { HistoryTab, type HistoryKindFilter } from "@/components/tutes/history-tab";
@@ -16,7 +18,6 @@ import {
   type StockFilter,
   type TuteTab,
 } from "@/components/tutes/shared";
-import { ShelfRibbon } from "@/components/tutes/shelf-ribbon";
 import { StockTab } from "@/components/tutes/stock-tab";
 import {
   AlertDialog,
@@ -28,19 +29,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  countTuteAction,
-  deleteTuteAction,
-  saveTuteAction,
-  setPrintJobStatusAction,
-  setTuteCoverAction,
-} from "@/lib/actions/tutes";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { MoreMenu } from "@/components/class-desk/more-menu";
+import { SlidingTabs } from "@/components/fx/sliding-tabs";
+import { deleteTuteAction, saveTuteAction, setPrintJobStatusAction, setTuteCoverAction } from "@/lib/actions/tutes";
 import type { ActionResult } from "@/lib/core/action-result";
 import { shiftMonth, todayISO } from "@/lib/core/month";
 import type { TuteSaveInput } from "@/lib/core/validation";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { uploadTuteCover } from "@/lib/tutes/cover-image";
+import { plural } from "@/lib/class-desk/todos";
+import { tuteTodos } from "@/lib/tutes/desk";
+import { enterDelay, tween } from "@/lib/motion";
 import type { TuteForecastCheck, TuteMove, TutePrinter, TutePrintJob } from "@/lib/tutes/queries";
 
 // The add/edit dialogs are large: load them the first time one opens.
@@ -82,6 +83,7 @@ export function TuteWorkspace({
   orderTuteId: string | null;
 }) {
   const router = useRouter();
+  const reduce = useReducedMotion();
   const [tab, setTab] = useState<TuteTab>(initialTab);
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [localCovers, setLocalCovers] = useState<Record<string, string | null>>({});
@@ -148,11 +150,6 @@ export function TuteWorkspace({
     window.history.replaceState(null, "", url);
   };
 
-  const handleRibbonFilter = (next: StockFilter) => {
-    setStockFilter(next);
-    if (tab !== "stock") changeTab("stock");
-  };
-
   const openHistoryFor = (tuteId: string) => {
     setHistoryTute(tuteId);
     setHistoryKind("all");
@@ -214,8 +211,29 @@ export function TuteWorkspace({
 
   const runBulk = (fn: () => Promise<ActionResult>) => run(fn, () => setBulk(null));
 
-  const handleInlineCount = (tuteId: string, counted: number) =>
-    run(() => countTuteAction({ tute_id: tuteId, counted, note: "" }));
+  // shortcut: opens the one-booklet count dialog until count mode lands (Task 8).
+  const startCount = (tuteId: string) => {
+    const row = stock.find((r) => r.tute_id === tuteId);
+    if (row) setDialog({ kind: "count", row });
+  };
+
+  const todos = tuteTodos({
+    rows: activeRows,
+    canEdit,
+    onCount: () => {
+      const first = activeRows.find((r) => r.status === "not_counted");
+      if (first) startCount(first.tute_id);
+    },
+    onOrder: () => changeTab("plan"),
+  });
+  if (lateJobs.length > 0) {
+    todos.push({
+      key: "late",
+      count: lateJobs.length,
+      text: `Chase ${plural(lateJobs.length, "late print job")}`,
+      action: { onSelect: () => changeTab("jobs") },
+    });
+  }
 
   const effectiveCoverUrls = useMemo<Record<string, string | null>>(
     () => ({ ...coverUrls, ...localCovers }),
@@ -266,43 +284,75 @@ export function TuteWorkspace({
     });
   };
 
+  const enter = (step: number) =>
+    reduce
+      ? {}
+      : { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: tween("move", enterDelay(step)) };
+
   return (
     <div className="space-y-4">
-      <ShelfRibbon
-        rows={rows}
-        lateJobsCount={lateJobs.length}
-        month={month}
-        activeFilter={tab === "stock" ? stockFilter : "all"}
-        onSelectFilter={handleRibbonFilter}
-        onOpenLateJobs={() => changeTab("jobs")}
-      />
+      <motion.div {...enter(0)} className="flex flex-wrap items-center justify-between gap-2">
+        <div className="max-w-full overflow-x-auto">
+          <SlidingTabs
+            aria-label="Tute stock view"
+            value={tab}
+            tabs={[
+              { key: "stock", label: "Stock", onSelect: () => changeTab("stock") },
+              {
+                key: "plan",
+                label: "Print plan",
+                count: rows.filter((r) => r.print_now > 0).length || undefined,
+                onSelect: () => changeTab("plan"),
+              },
+              {
+                key: "jobs",
+                label: "Print jobs",
+                count: openJobs.length || undefined,
+                onSelect: () => changeTab("jobs"),
+              },
+              { key: "history", label: "History", onSelect: () => changeTab("history") },
+            ]}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          {canEdit && activeRows.length > 0 && (
+            <Button size="sm" onClick={() => setBulk("count")}>
+              <ClipboardCheckIcon /> Count the shelf
+            </Button>
+          )}
+          {(canEdit || archived > 0) && (
+            <MoreMenu>
+              {canEdit && (
+                <>
+                  <DropdownMenuItem onSelect={() => setDialog({ kind: "tute", row: null })}>New tute</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setDialog({ kind: "job", row: null })}>
+                    New print job
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setDialog({ kind: "printer", printer: null })}>
+                    Add printer
+                  </DropdownMenuItem>
+                  {activeRows.length > 0 && (
+                    <DropdownMenuItem onSelect={() => setBulk("handout")}>Hand out to a class</DropdownMenuItem>
+                  )}
+                </>
+              )}
+              {archived > 0 && (
+                <DropdownMenuItem onSelect={() => setShowArchived((v) => !v)}>
+                  {showArchived ? "Hide archived" : `Show archived (${archived})`}
+                </DropdownMenuItem>
+              )}
+            </MoreMenu>
+          )}
+        </div>
+      </motion.div>
 
-      <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList>
-          <TabsTrigger value="stock">Stock</TabsTrigger>
-          <TabsTrigger value="plan">
-            Print plan
-            {rows.some((r) => r.print_now > 0) && (
-              <span className="text-muted-foreground ml-1 tabular-nums">
-                {rows.filter((r) => r.print_now > 0).length}
-              </span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="jobs">
-            Print jobs
-            {openJobs.length > 0 && <span className="text-muted-foreground ml-1 tabular-nums">{openJobs.length}</span>}
-          </TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="stock" className="mt-3">
+      <motion.div {...enter(1)}>
+        {tab === "stock" && (
           <StockTab
             rows={rows}
             moves={moves}
             coverUrls={effectiveCoverUrls}
-            archivedCount={archived}
-            showArchived={showArchived}
-            onToggleArchived={() => setShowArchived((v) => !v)}
+            todos={todos}
             filter={stockFilter}
             onFilterChange={setStockFilter}
             openJobsByTute={openJobsByTute}
@@ -312,18 +362,17 @@ export function TuteWorkspace({
             canEdit={canEdit}
             pending={pending}
             uploadingCoverId={uploadingCoverId}
-            onInlineCount={handleInlineCount}
+            onCount={startCount}
             onUploadCover={handleUploadCover}
             onRemoveCover={handleRemoveCover}
             onOpenDialog={setDialog}
-            onOpenBulk={setBulk}
             onOpenReceive={openReceiveForTute}
             onOpenHistory={openHistoryFor}
             onDelete={setDeleting}
           />
-        </TabsContent>
+        )}
 
-        <TabsContent value="plan" className="mt-3">
+        {tab === "plan" && (
           <PrintPlan
             rows={rows}
             report={report}
@@ -332,9 +381,9 @@ export function TuteWorkspace({
             canEdit={canEdit}
             onCreateJob={(r, suggestedQty) => setDialog({ kind: "job", row: r, suggestedQty })}
           />
-        </TabsContent>
+        )}
 
-        <TabsContent value="jobs" className="mt-3">
+        {tab === "jobs" && (
           <PrintJobsTab
             jobs={jobs}
             printers={printers}
@@ -346,9 +395,9 @@ export function TuteWorkspace({
             onMarkPrinting={(j) => run(() => setPrintJobStatusAction({ id: j.id, status: "printing" }))}
             onCancelJob={setCancelJob}
           />
-        </TabsContent>
+        )}
 
-        <TabsContent value="history" className="mt-3">
+        {tab === "history" && (
           <HistoryTab
             moves={moves}
             stock={stock}
@@ -365,8 +414,8 @@ export function TuteWorkspace({
               setHistoryKind("all");
             }}
           />
-        </TabsContent>
-      </Tabs>
+        )}
+      </motion.div>
 
       {bulk === "count" && (
         <CountAllDialog rows={activeRows} pending={pending} run={runBulk} onClose={() => setBulk(null)} />
