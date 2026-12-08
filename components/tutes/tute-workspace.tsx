@@ -180,9 +180,9 @@ export function TuteWorkspace({
 
   const handleSaveNewTute = (input: TuteSaveInput, coverFile: File | null) =>
     startTransition(async () => {
-      const res = await saveTuteAction(input);
-      if (!res.ok) {
-        toast.error(res.error);
+      const res = await saveTuteAction(input).catch(() => null);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not save. Check the connection and try again");
         return;
       }
 
@@ -194,10 +194,12 @@ export function TuteWorkspace({
           URL.revokeObjectURL(previewUrl);
           toast.warning(`${res.message ?? "Tute added"} — cover upload failed (${up.error})`);
         } else {
-          const coverRes = await setTuteCoverAction({ tute_id: newId, path: up.path });
-          if (!coverRes.ok) {
+          const coverRes = await setTuteCoverAction({ tute_id: newId, path: up.path }).catch(() => null);
+          if (!coverRes?.ok) {
             URL.revokeObjectURL(previewUrl);
-            toast.warning(`${res.message ?? "Tute added"} — could not attach cover (${coverRes.error})`);
+            toast.warning(
+              `${res.message ?? "Tute added"} — could not attach cover (${coverRes ? coverRes.error : "no connection"})`,
+            );
           } else {
             setLocalCovers((prev) => ({ ...prev, [newId]: previewUrl }));
             toast.success(`${res.message ?? "Tute added"} · cover uploaded`);

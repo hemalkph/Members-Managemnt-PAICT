@@ -134,9 +134,9 @@ export function ClassOpsWorkspace({
 
   const handleRemovePlanned = (item: PlannedTute) =>
     startTransition(async () => {
-      const res = await removeClassTuteAction(item.id);
-      if (!res.ok) {
-        toast.error(res.error);
+      const res = await removeClassTuteAction(item.id).catch(() => null);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not remove. Check the connection and try again");
         return;
       }
       toast.success(`Removed ${item.code || item.name} from ${monthLabel(item.month, "short")}`, {

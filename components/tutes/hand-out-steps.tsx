@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronLeftIcon, ChevronRightIcon, Loader2Icon } from "lucide-react";
@@ -132,9 +133,14 @@ export function HandOutSteps({
           {step === "class" && (
             <motion.div key="class" {...slide}>
               {classes.length === 0 ? (
-                <p className="text-muted-foreground py-8 text-center text-sm">
-                  No tutes are planned for a class in {monthLabel(month)}. Plan them on Classes first
-                </p>
+                <div className="grid justify-items-center gap-3 py-8 text-center">
+                  <p className="text-muted-foreground text-sm">
+                    No tutes are planned for a class in {monthLabel(month)}
+                  </p>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/admin/class-ops?tab=plan&month=${month}`}>Plan tutes on Classes</Link>
+                  </Button>
+                </div>
               ) : (
                 <ul className="grid gap-1">
                   {classes.map((c) => (

@@ -28,6 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { setFollowupOutcomeAction } from "@/lib/actions/renewals";
 import type { FollowupOutcomeInput } from "@/lib/core/validation";
 import type { ComparedStudent } from "@/lib/fees/compare";
+import { inFlight } from "@/lib/core/in-flight";
 import { formatPhoneDisplay } from "@/lib/fees/phone";
 import { DROP_REASONS, type DropReason } from "@/lib/fees/renewals";
 import { rowLayoutAllowed, tween } from "@/lib/motion";
@@ -59,7 +60,8 @@ export function CallList({
   const router = useRouter();
   const reduce = useReducedMotion();
   const [done, setDone] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [guard] = useState(inFlight);
   const [dialog, setDialog] = useState<{
     student: ComparedStudent;
     outcome: "promised" | "dropped" | "moved_class";
@@ -67,20 +69,29 @@ export function CallList({
   } | null>(null);
   const [, startTransition] = useTransition();
 
+  // One save per student at a time, so a double tap cannot count two calls.
   const save = (student: ComparedStudent, outcome: Outcome, extra: Partial<FollowupOutcomeInput> = {}) => {
-    setBusy(student.studentKey);
+    const key = student.studentKey;
+    if (guard.has(key)) return;
+    setBusy((b) => new Set(b).add(key));
     startTransition(async () => {
-      const res = await setFollowupOutcomeAction({
-        class_id: classId,
-        due_month: month,
-        student_key: student.studentKey,
-        student_name: student.fullName,
-        whatsapp_norm: student.contactPhone ?? student.whatsappNorm ?? null,
-        outcome,
-        ...extra,
+      const res = await guard.run(key, () =>
+        setFollowupOutcomeAction({
+          class_id: classId,
+          due_month: month,
+          student_key: student.studentKey,
+          student_name: student.fullName,
+          whatsapp_norm: student.contactPhone ?? student.whatsappNorm ?? null,
+          outcome,
+          ...extra,
+        }).catch(() => null),
+      );
+      setBusy((b) => {
+        const next = new Set(b);
+        next.delete(key);
+        return next;
       });
-      setBusy(null);
-      if (!res.ok) return void toast.error(res.error);
+      if (!res?.ok) return void toast.error(res ? res.error : "Could not save. Check the connection and try again");
       toast.success(res.message);
       setDialog(null);
       setDone((prev) => new Set(prev).add(student.studentKey));
@@ -119,10 +130,10 @@ export function CallList({
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={busy === m.student.studentKey}
+                      disabled={busy.has(m.student.studentKey)}
                       onClick={() => save(m.student, "moved_class", { moved_to: m.to.classId, called: false })}
                     >
-                      {busy === m.student.studentKey ? (
+                      {busy.has(m.student.studentKey) ? (
                         <Loader2Icon className="animate-spin" />
                       ) : (
                         <ArrowRightLeftIcon />
@@ -138,12 +149,12 @@ export function CallList({
       )}
 
       {openCalls.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No one to call today.</p>
+        <p className="text-muted-foreground text-sm">No one to call today</p>
       ) : (
         <ul className="divide-y rounded-lg border">
           <AnimatePresence initial={false}>
             {openCalls.map((s) => {
-              const isBusy = busy === s.studentKey;
+              const isBusy = busy.has(s.studentKey);
               return (
                 <motion.li key={s.studentKey} {...rowMotion} className="space-y-2 p-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -224,7 +235,7 @@ export function CallList({
           today={today}
           classes={classes.filter((c) => c.id !== classId)}
           suggested={dialog.suggested}
-          busy={busy === dialog.student.studentKey}
+          busy={busy.has(dialog.student.studentKey)}
           onClose={() => setDialog(null)}
           onSave={(extra) => save(dialog.student, dialog.outcome, extra)}
         />

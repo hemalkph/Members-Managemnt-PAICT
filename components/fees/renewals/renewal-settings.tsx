@@ -20,8 +20,8 @@ export function RenewalSettings({ dueDay, targetPct }: { dueDay: number; targetP
 
   const save = () =>
     startTransition(async () => {
-      const res = await saveRenewalSettingsAction({ due_day: day, target_pct: pct });
-      if (!res.ok) return void toast.error(res.error);
+      const res = await saveRenewalSettingsAction({ due_day: day, target_pct: pct }).catch(() => null);
+      if (!res?.ok) return void toast.error(res ? res.error : "Could not save. Check the connection and try again");
       toast.success(res.message);
       setOpen(false);
       router.refresh();

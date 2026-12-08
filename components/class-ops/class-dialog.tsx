@@ -87,9 +87,9 @@ export function ClassDialog({
         name: name.trim(),
         is_active: active,
         mode,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
+      }).catch(() => null);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not save. Check the connection and try again");
         return;
       }
       toast.success(res.message);
@@ -102,9 +102,9 @@ export function ClassDialog({
   const remove = () => {
     if (!editing) return;
     startTransition(async () => {
-      const res = await deleteClassAction(editing.id);
-      if (!res.ok) {
-        toast.error(res.error);
+      const res = await deleteClassAction(editing.id).catch(() => null);
+      if (!res?.ok) {
+        toast.error(res ? res.error : "Could not remove. Check the connection and try again");
         return;
       }
       toast.success(res.message);
