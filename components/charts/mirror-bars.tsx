@@ -1,0 +1,75 @@
+"use client";
+
+import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useReducedMotion } from "motion/react";
+import { formatLKR, formatLKRCompact } from "@/lib/core/format";
+import { ChartEmpty } from "./chart-empty";
+import { allZero, yDomain, type MirrorRow } from "./data";
+import { ACCENT, AXIS_TICK, CAP, GRID, NEUTRAL, TOOLTIP_CLASS } from "./theme";
+
+/** Income rising above the line, costs hanging below it, profit as the blue line between. */
+export function MirrorBars({ data, height = 256 }: { data: MirrorRow[]; height?: number }) {
+  const reduceMotion = useReducedMotion();
+  if (allZero(data.flatMap((d) => [d.income, d.costs]))) {
+    return <ChartEmpty height={height}>No income or costs in these months yet</ChartEmpty>;
+  }
+  const domain = yDomain(data.flatMap((d) => [d.income, d.costs, d.profit]));
+
+  return (
+    <div style={{ height }} className="w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} stackOffset="sign" margin={{ top: 8, right: 4, left: 4, bottom: 0 }} barCategoryGap="28%">
+          <CartesianGrid {...GRID} />
+          <XAxis dataKey="label" tickLine={false} axisLine={false} tick={AXIS_TICK} tickMargin={8} />
+          <YAxis
+            domain={domain}
+            tickLine={false}
+            axisLine={false}
+            tick={AXIS_TICK}
+            width={64}
+            tickFormatter={(v: number) => formatLKRCompact(v)}
+          />
+          <ReferenceLine y={0} stroke="var(--border)" />
+          <Tooltip
+            cursor={{ fill: "var(--muted)", opacity: 0.5 }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const d = payload[0].payload as MirrorRow;
+              return (
+                <div className={TOOLTIP_CLASS}>
+                  <p className="font-medium">{d.label}</p>
+                  <dl className="text-muted-foreground mt-1 grid grid-cols-[auto_auto] gap-x-4 tabular-nums">
+                    <dt>Income</dt>
+                    <dd className="text-right">{formatLKR(d.income)}</dd>
+                    <dt>Costs{d.estimate ? " (estimate)" : ""}</dt>
+                    <dd className="text-right">{formatLKR(-d.costs)}</dd>
+                    <dt className="text-foreground">Profit</dt>
+                    <dd className={d.profit < 0 ? "text-destructive text-right" : "text-foreground text-right"}>
+                      {formatLKR(d.profit)}
+                    </dd>
+                  </dl>
+                </div>
+              );
+            }}
+          />
+          <Bar dataKey="income" stackId="m" fill={NEUTRAL} maxBarSize={44} radius={[4, 4, 0, 0]} isAnimationActive={!reduceMotion} />
+          <Bar dataKey="costs" stackId="m" maxBarSize={44} radius={[0, 0, 4, 4]} isAnimationActive={!reduceMotion}>
+            {data.map((d) => (
+              // Staff pay that is still an estimate is drawn lighter.
+              <Cell key={d.key} fill={CAP} fillOpacity={d.estimate ? 0.6 : 1} stroke={d.estimate ? NEUTRAL : undefined} strokeDasharray={d.estimate ? "3 3" : undefined} />
+            ))}
+          </Bar>
+          <Line
+            type="monotone"
+            dataKey="profit"
+            stroke={ACCENT}
+            strokeWidth={2}
+            dot={{ r: 3, fill: ACCENT }}
+            activeDot={{ r: 4 }}
+            isAnimationActive={!reduceMotion}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
