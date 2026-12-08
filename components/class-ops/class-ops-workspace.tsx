@@ -2,42 +2,33 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   BookCopyIcon,
   BookOpenIcon,
   Building2Icon,
   CopyIcon,
-  CornerDownLeftIcon,
-  EllipsisVerticalIcon,
-  Loader2Icon,
-  PencilIcon,
   PlusIcon,
   SchoolIcon,
   SplitIcon,
-  TriangleAlertIcon,
   UploadIcon,
   WifiIcon,
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { MoreMenu } from "@/components/class-desk/more-menu";
+import { TodoStrip } from "@/components/class-desk/todo-strip";
 import { AddTutesDialog } from "@/components/class-ops/add-tutes-dialog";
 import { ClassDialog, MODE_LABEL } from "@/components/class-ops/class-dialog";
-import { ClassOpsRibbon } from "@/components/class-ops/class-ops-ribbon";
+import { ClassList } from "@/components/class-ops/class-list";
+import { PaidChart } from "@/components/class-ops/paid-chart";
 import { EmptyState } from "@/components/empty-state";
+import { SlidingTabs } from "@/components/fx/sliding-tabs";
 import { BookletEmblem } from "@/components/tutes/booklet-emblem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Kbd } from "@/components/ui/kbd";
-import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   assignClassTutesAction,
@@ -46,11 +37,12 @@ import {
   saveClassPaidCountAction,
   undoClassPaidCountAction,
 } from "@/lib/actions/class-ops";
-import { checkPaidCountWarning, isPaidCountStale, paidProgressPct } from "@/lib/class-ops/helpers";
+import { classTodos, paidChartRows } from "@/lib/class-ops/desk";
+import { isPaidCountStale } from "@/lib/class-ops/helpers";
 import type { ClassRow, PlannedTute, ShelfTute } from "@/lib/class-ops/queries";
 import type { ActionResult } from "@/lib/core/action-result";
-import { formatDateTime } from "@/lib/core/format";
 import { monthLabel, shiftMonth, todayISO } from "@/lib/core/month";
+import { enterDelay, tween } from "@/lib/motion";
 import type { ClassMode } from "@/lib/supabase/database.types";
 import { cn } from "@/lib/utils";
 
@@ -96,12 +88,12 @@ export function ClassOpsWorkspace({
   canEdit: boolean;
 }) {
   const router = useRouter();
+  const reduce = useReducedMotion();
   const [pending, startTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<"classes" | "plan">(initialTab);
   const [showArchived, setShowArchived] = useState(false);
-  const [staleOnly, setStaleOnly] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [addContext, setAddContext] = useState<AddDialogContext>(null);
-  const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
 
   const defaultBatchId = batches.find((b) => b.isActive)?.id ?? batches[0]?.id ?? "";
   const isThisMonth = month === todayISO().slice(0, 7);
@@ -109,29 +101,30 @@ export function ClassOpsWorkspace({
 
   const archivedCount = useMemo(() => classes.filter((c) => !c.is_active).length, [classes]);
   const activeGroups = useMemo(() => byBatch(classes.filter((c) => c.is_active)), [classes]);
-
-  const visibleClasses = useMemo(
-    () =>
-      classes.filter((c) => {
-        if (!showArchived && !c.is_active) return false;
-        if (staleOnly && (!c.is_active || !isPaidCountStale(c.paid_at, isThisMonth))) return false;
-        return true;
-      }),
-    [classes, showArchived, staleOnly, isThisMonth],
+  const listGroups = useMemo(
+    () => byBatch(showArchived ? classes : classes.filter((c) => c.is_active)),
+    [classes, showArchived],
   );
-  const visibleGroups = useMemo(() => byBatch(visibleClasses), [visibleClasses]);
-  const typeableIds = useMemo(
-    () => visibleClasses.filter((c) => canEdit && isThisMonth && c.is_active).map((c) => c.class_id),
-    [visibleClasses, canEdit, isThisMonth],
-  );
+  const chartRows = useMemo(() => paidChartRows(classes), [classes]);
 
-  const changeTab = (next: string) => {
-    const val = next === "plan" ? "plan" : "classes";
-    setActiveTab(val);
+  const changeTab = (next: "classes" | "plan") => {
+    setActiveTab(next);
     const url = new URL(window.location.href);
-    url.searchParams.set("tab", val);
+    url.searchParams.set("tab", next);
     window.history.replaceState(null, "", url);
   };
+
+  const todos = classTodos({
+    classes,
+    isThisMonth,
+    nextMonthLabel: monthLabel(nextMonth),
+    canEdit,
+    onCount: () => {
+      changeTab("classes");
+      setFocusId(classes.find((c) => c.is_active && isPaidCountStale(c.paid_at, true))?.class_id ?? null);
+    },
+    onPlan: () => changeTab("plan"),
+  });
 
   const run = (fn: () => Promise<ActionResult<unknown>>, after?: () => void) =>
     startTransition(async () => {
@@ -145,27 +138,23 @@ export function ClassOpsWorkspace({
       router.refresh();
     });
 
-  const handleSavePaidCount = (row: ClassRow, count: number, advanceFocus: boolean) =>
-    startTransition(async () => {
-      const res = await saveClassPaidCountAction({ class_id: row.class_id, count });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(res.message ?? `Saved: ${count} paid so far`, {
-        action: {
-          label: "Undo",
-          onClick: () => run(() => undoClassPaidCountAction(row.class_id)),
-        },
-      });
-      if (advanceFocus) {
-        const idx = typeableIds.indexOf(row.class_id);
-        if (idx >= 0 && idx < typeableIds.length - 1) {
-          inputRefs.current.get(typeableIds[idx + 1])?.focus();
-        }
-      }
-      router.refresh();
+  /** Runs inside the count field's transition, so the typed number shows until the refresh lands. */
+  const saveCount = async (row: ClassRow, count: number) => {
+    const res = await saveClassPaidCountAction({ class_id: row.class_id, count }).catch(() => null);
+    if (!res) {
+      toast.error("Could not save. Check the connection and try again");
+      return false;
+    }
+    if (!res.ok) {
+      toast.error(res.error);
+      return false;
+    }
+    toast.success(res.message ?? `Saved ${count} paid so far`, {
+      action: { label: "Undo", onClick: () => run(() => undoClassPaidCountAction(row.class_id)) },
     });
+    router.refresh();
+    return true;
+  };
 
   const handleRemovePlanned = (item: PlannedTute) =>
     startTransition(async () => {
@@ -216,132 +205,105 @@ export function ClassOpsWorkspace({
     );
   }
 
+  const enter = (step: number) =>
+    reduce
+      ? {}
+      : { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: tween("move", enterDelay(step)) };
+
   return (
-    <div className="space-y-4">
-      <ClassOpsRibbon
-        classes={classes}
-        month={month}
-        isThisMonth={isThisMonth}
-        staleOnly={activeTab === "classes" && staleOnly}
-        onToggleStaleOnly={() => {
-          setStaleOnly((v) => !v);
-          if (activeTab !== "classes") changeTab("classes");
-        }}
-        onOpenPlan={() => changeTab("plan")}
-      />
+    <div className="space-y-6">
+      <motion.div {...enter(0)} className="grid gap-4 lg:grid-cols-3">
+        <section className="bg-card rounded-xl border p-4 lg:col-span-2" aria-label="Paid so far">
+          <p className="text-muted-foreground mb-2 text-sm">Paid students per class</p>
+          <PaidChart rows={chartRows} month={month} prevMonth={shiftMonth(month, -1)} />
+        </section>
+        <TodoStrip
+          items={todos}
+          doneText={isThisMonth ? "Counts and next month's tutes are done" : "Next month's tutes are planned"}
+          className="bg-card rounded-xl border py-3"
+        />
+      </motion.div>
 
-      <Tabs value={activeTab} onValueChange={changeTab} className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <TabsList>
-              <TabsTrigger value="classes">Classes &amp; counts</TabsTrigger>
-              <TabsTrigger value="plan">
-                <BookOpenIcon className="size-3.5" /> Tute plan
-              </TabsTrigger>
-            </TabsList>
-
-            {activeTab === "classes" && staleOnly && (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="h-8 gap-1.5 text-xs"
-                onClick={() => setStaleOnly(false)}
-              >
-                <span>Needs update</span>
-                <XIcon className="size-3" />
-              </Button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {activeTab === "classes" && archivedCount > 0 && (
-              <Button size="sm" variant="ghost" onClick={() => setShowArchived((v) => !v)}>
+      <motion.div {...enter(1)} className="flex flex-wrap items-center justify-between gap-2">
+        <SlidingTabs
+          aria-label="Classes view"
+          value={activeTab}
+          tabs={[
+            { key: "classes", label: "Classes", onSelect: () => changeTab("classes") },
+            { key: "plan", label: "Tute plan", onSelect: () => changeTab("plan") },
+          ]}
+        />
+        <div className="flex items-center gap-2">
+          {newClass}
+          <MoreMenu>
+            {archivedCount > 0 && (
+              <DropdownMenuItem onSelect={() => setShowArchived((v) => !v)}>
                 {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
-              </Button>
+              </DropdownMenuItem>
             )}
             {canEdit && activeGroups.length > 0 && (
-              <Button size="sm" variant="outline" onClick={() => setAddContext({ month })}>
+              <DropdownMenuItem onSelect={() => setAddContext({ month })}>
                 <BookOpenIcon /> Add tutes
-              </Button>
+              </DropdownMenuItem>
             )}
-            {newClass}
-          </div>
+            <DropdownMenuItem asChild>
+              <Link href="/admin/fee-reminders">
+                <UploadIcon /> Upload paid list
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={`/admin/tutes?month=${month}`}>
+                <BookCopyIcon /> Open Tute stock
+              </Link>
+            </DropdownMenuItem>
+          </MoreMenu>
         </div>
+      </motion.div>
 
-        {/* ----------------------------------------------- Classes & counts */}
-        <TabsContent value="classes" className="space-y-5">
-          {!isThisMonth && (
-            <p className="text-muted-foreground text-sm">
-              Showing {monthLabel(month)}. Paid counts can only be typed for this month.
+      <motion.div {...enter(2)}>
+        {activeTab === "classes" ? (
+          <div className="space-y-3">
+            {!isThisMonth && (
+              <p className="text-muted-foreground text-sm">
+                Showing {monthLabel(month)}. Paid counts can only be typed for this month.
+              </p>
+            )}
+            {listGroups.length === 0 ? (
+              <EmptyState
+                icon={SchoolIcon}
+                title="No classes in use"
+                description="Tick In use on an archived class or add a new class."
+                action={
+                  archivedCount > 0 ? (
+                    <Button size="sm" variant="outline" onClick={() => setShowArchived(true)}>
+                      Show archived ({archivedCount})
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <ClassList
+                groups={listGroups}
+                batches={batches}
+                plan={plan}
+                coverUrls={coverUrls}
+                month={month}
+                canEdit={canEdit}
+                isThisMonth={isThisMonth}
+                focusId={focusId}
+                onFocus={setFocusId}
+                onSaveCount={saveCount}
+                onSaved={() => router.refresh()}
+              />
+            )}
+            <p className="text-muted-foreground px-1 text-xs">
+              Paid so far is the newer of the uploaded paid list and a count typed here. Enter saves and moves to the
+              next class.
             </p>
-          )}
+          </div>
+        ) : (
+          <div className="space-y-4">
 
-          {visibleGroups.length === 0 ? (
-            <EmptyState
-              icon={SchoolIcon}
-              title={staleOnly ? "Every active class is up to date" : "No active classes"}
-              description={
-                staleOnly
-                  ? "All active classes have a recent paid count for this month."
-                  : "Tick In use on an archived class or add a new class."
-              }
-              action={
-                staleOnly ? (
-                  <Button size="sm" variant="outline" onClick={() => setStaleOnly(false)}>
-                    Show all classes
-                  </Button>
-                ) : archivedCount > 0 ? (
-                  <Button size="sm" variant="outline" onClick={() => setShowArchived(true)}>
-                    Show archived ({archivedCount})
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <div className="@container space-y-5">
-              {visibleGroups.map((g) => (
-                <section key={g.batchId} className="space-y-2">
-                  <div className="flex items-center gap-2 px-1">
-                    <h3 className="text-xs font-semibold">{g.batchName}</h3>
-                    <span className="text-muted-foreground text-xs tabular-nums">{g.classes.length}</span>
-                  </div>
-                  <div className="bg-card divide-y overflow-hidden rounded-xl border">
-                    {g.classes.map((c) => (
-                      <ClassCountRow
-                        key={c.class_id}
-                        row={c}
-                        month={month}
-                        nextMonth={nextMonth}
-                        isThisMonth={isThisMonth}
-                        batches={batches}
-                        canEdit={canEdit}
-                        canType={canEdit && isThisMonth && c.is_active}
-                        pending={pending}
-                        registerInput={(el) => {
-                          if (el) inputRefs.current.set(c.class_id, el);
-                          else inputRefs.current.delete(c.class_id);
-                        }}
-                        onSave={(count, advance) => handleSavePaidCount(c, count, advance)}
-                        onOpenAddTutes={(targetMonth) => setAddContext({ month: targetMonth, classId: c.class_id })}
-                        onSaved={() => router.refresh()}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-
-          <p className="text-muted-foreground px-1 text-xs">
-            <span className="text-foreground font-medium">Paid so far</span> is the newest of the uploaded paid list
-            (Fee reminders) and a count typed here. Press <Kbd>↵</Kbd> after typing a count to save and jump to the next
-            class.
-          </p>
-        </TabsContent>
-
-        {/* ------------------------------------------------------ Tute plan */}
-        <TabsContent value="plan" className="space-y-4">
           {activeGroups.length === 0 ? (
             <EmptyState icon={BookOpenIcon} title="No classes in use" description="Add a class or tick In use on one." />
           ) : (
@@ -499,8 +461,9 @@ export function ClassOpsWorkspace({
               </div>
             </TooltipProvider>
           )}
-        </TabsContent>
-      </Tabs>
+                  </div>
+        )}
+      </motion.div>
 
       {addContext && (
         <AddTutesDialog
@@ -516,257 +479,6 @@ export function ClassOpsWorkspace({
           onClose={() => setAddContext(null)}
         />
       )}
-    </div>
-  );
-}
-
-function ClassCountRow({
-  row,
-  month,
-  nextMonth,
-  isThisMonth,
-  batches,
-  canEdit,
-  canType,
-  pending,
-  registerInput,
-  onSave,
-  onOpenAddTutes,
-  onSaved,
-}: {
-  row: ClassRow;
-  month: string;
-  nextMonth: string;
-  isThisMonth: boolean;
-  batches: Batch[];
-  canEdit: boolean;
-  canType: boolean;
-  pending: boolean;
-  registerInput: (el: HTMLInputElement | null) => void;
-  onSave: (count: number, advanceFocus: boolean) => void;
-  onOpenAddTutes: (targetMonth: string) => void;
-  onSaved: () => void;
-}) {
-  const [value, setValue] = useState("");
-  const [armedWarning, setArmedWarning] = useState<string | null>(null);
-
-  const n = value.trim() === "" ? null : Number(value);
-  const valid = n !== null && Number.isInteger(n) && n >= 0 && n <= 100000;
-  const stale = row.is_active && isPaidCountStale(row.paid_at, isThisMonth);
-  const pct = paidProgressPct(row.paid, row.expected);
-  const ModeIcon = MODE_ICON[row.mode];
-
-  const attemptSave = (advanceFocus: boolean) => {
-    if (!valid || pending || n === null) return;
-    const warning = checkPaidCountWarning(n, row.paid, row.last_month);
-    if (warning && armedWarning !== warning) {
-      setArmedWarning(warning);
-      return;
-    }
-    setArmedWarning(null);
-    onSave(n, advanceFocus);
-    setValue("");
-  };
-
-  return (
-    <div
-      className={cn(
-        "flex flex-col gap-3 px-4 py-3.5 transition-colors",
-        "@3xl:grid @3xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.15fr)_auto] @3xl:items-center @3xl:gap-4",
-        !row.is_active && "opacity-65",
-      )}
-    >
-      {/* Zone 1: Class Identity + Mode + Freshness */}
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <p className="truncate text-sm font-semibold">{row.name}</p>
-          <Badge variant="outline" className="gap-1 text-[10px]">
-            <ModeIcon className="size-3" /> {MODE_LABEL[row.mode]}
-          </Badge>
-          {!row.is_active && (
-            <Badge variant="secondary" className="text-[10px]">
-              Archived
-            </Badge>
-          )}
-          {stale && (
-            <Badge variant="warning" className="text-[10px]">
-              Needs update
-            </Badge>
-          )}
-        </div>
-        <p className="text-muted-foreground text-xs tabular-nums">
-          {row.paid === null ? (
-            "No paid count yet this month"
-          ) : (
-            <>
-              {row.paid_source === "typed" ? "Typed" : "Paid list"} · {formatDateTime(row.paid_at)}
-            </>
-          )}
-        </p>
-      </div>
-
-      {/* Zone 2: Paid vs Expected Progress Bar + Clickable Tute Plan Pills */}
-      <div className="min-w-0 space-y-2">
-        <div className="space-y-1">
-          <dl className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-            <div>
-              <dt className="text-muted-foreground text-[11px]">{monthLabel(shiftMonth(month, -1), "short")}</dt>
-              <dd className="text-foreground font-semibold">
-                {row.last_month === null ? "No count" : `${row.last_month} paid`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground text-[11px]">
-                {monthLabel(month, "short")}
-                {isThisMonth ? " so far" : ""}
-              </dt>
-              <dd className="text-foreground font-semibold">
-                {row.paid === null ? "No count" : `${row.paid} paid`}
-              </dd>
-            </div>
-          </dl>
-          <Progress value={pct} className="h-1.5" aria-label={`${pct}% of planned students paid`} />
-          <p className="text-muted-foreground text-[11px] tabular-nums">
-            Tutes planned for {row.expected}
-            {row.expected > 0 && <> · {pct}% paid</>}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {canEdit && row.is_active ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onOpenAddTutes(month)}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors",
-                  row.tutes_this === 0
-                    ? "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-warning"
-                    : "bg-muted/40 hover:bg-accent text-foreground border-border",
-                )}
-              >
-                {monthLabel(month, "short")}: {row.tutes_this} tute{row.tutes_this === 1 ? "" : "s"}
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenAddTutes(nextMonth)}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors",
-                  row.tutes_next === 0
-                    ? "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-warning"
-                    : "bg-muted/40 hover:bg-accent text-muted-foreground hover:text-foreground border-border",
-                )}
-              >
-                {monthLabel(nextMonth, "short")}: {row.tutes_next}
-              </button>
-            </>
-          ) : (
-            <span className="text-muted-foreground text-xs tabular-nums">
-              {monthLabel(month, "short")}: {row.tutes_this} · {monthLabel(nextMonth, "short")}: {row.tutes_next}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Zone 3: Inline Paid Count Entry + Typo Guard + Actions */}
-      <div className="flex flex-col items-stretch gap-1.5 @3xl:items-end">
-        <div className="flex items-center justify-end gap-1.5">
-          {canType && (
-            <InputGroup className={cn("h-8 w-44 bg-background", armedWarning && "border-amber-500/60")}>
-              <InputGroupInput
-                ref={registerInput}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={100000}
-                step={1}
-                value={value}
-                onChange={(e) => {
-                  setValue(e.target.value);
-                  setArmedWarning(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    attemptSave(true);
-                  }
-                }}
-                placeholder="Paid today…"
-                aria-label={`Paid so far for ${row.name}`}
-                className="h-8 px-2.5 text-right text-xs tabular-nums"
-              />
-              <InputGroupAddon align="inline-end" className="pr-1">
-                <InputGroupButton
-                  size="xs"
-                  variant={armedWarning ? "default" : "secondary"}
-                  disabled={!valid || pending}
-                  onClick={() => attemptSave(false)}
-                  className="h-6 px-2 text-[11px]"
-                >
-                  {pending ? (
-                    <Loader2Icon className="size-3 animate-spin" />
-                  ) : (
-                    <CornerDownLeftIcon className="size-3" />
-                  )}
-                  {armedWarning ? "Confirm" : "Save"}
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-          )}
-
-          {canEdit && (
-            <>
-              <ClassDialog
-                batches={batches}
-                defaultBatchId={row.batch_id}
-                editing={{ id: row.class_id, batchId: row.batch_id, name: row.name, mode: row.mode, isActive: row.is_active }}
-                onSaved={onSaved}
-              >
-                <Button size="icon-sm" variant="ghost" className="size-8" aria-label={`Edit ${row.name}`}>
-                  <PencilIcon className="size-4" />
-                </Button>
-              </ClassDialog>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="icon-sm" variant="ghost" className="size-8" aria-label={`More for ${row.name}`}>
-                    <EllipsisVerticalIcon className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {row.is_active && (
-                    <DropdownMenuItem onSelect={() => onOpenAddTutes(month)}>
-                      <BookOpenIcon className="size-3.5" /> Add tutes ({monthLabel(month, "short")})
-                    </DropdownMenuItem>
-                  )}
-                  {row.is_active && (
-                    <DropdownMenuItem onSelect={() => onOpenAddTutes(nextMonth)}>
-                      <PlusIcon className="size-3.5" /> Plan {monthLabel(nextMonth, "short")} tutes
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem asChild>
-                    <Link href="/admin/fee-reminders">
-                      <UploadIcon className="size-3.5" /> Upload paid list
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href={`/admin/tutes?month=${month}`}>
-                      <BookCopyIcon className="size-3.5" /> Open Tute stock
-                    </Link>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          )}
-        </div>
-
-        {armedWarning && (
-          <p className="flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-warning">
-            <TriangleAlertIcon className="size-3 shrink-0" />
-            <span>{armedWarning}</span>
-          </p>
-        )}
-      </div>
     </div>
   );
 }
@@ -882,7 +594,7 @@ function PlanBatchRows({
                       </>
                     )}
 
-                    {!canEdit && items.length === 0 && <span className="text-muted-foreground text-xs">—</span>}
+                    {!canEdit && items.length === 0 && <span className="text-muted-foreground text-xs">None planned</span>}
                   </div>
                 </td>
               );

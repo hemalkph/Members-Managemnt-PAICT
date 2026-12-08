@@ -23,7 +23,7 @@ export default async function ClassOpsPage({ searchParams }: PageProps<"/admin/c
     <div className="space-y-4">
       <PageHeader
         title="Classes"
-        description="Every batch's classes, the tutes each one gets month by month, and how many have paid so far."
+        description="How many have paid in each class, and the tutes each one gets"
         actions={<MonthSelect value={month} calendar />}
       />
       {!canEdit && <ReadOnlyNotice />}
