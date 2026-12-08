@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { FeeWorkspace } from "@/components/fees/fee-workspace";
-import { PageSkeleton } from "@/components/page-skeleton";
-import { RouteLoadingSignal } from "@/components/route-loading";
+import { FeeSkeleton } from "@/components/fees/fee-skeleton";
 import { requirePage } from "@/lib/auth";
 import { isMonthKey, todayISO } from "@/lib/core/month";
 import { compareClassMonths, type FeeComparisonResult } from "@/lib/fees/compare";
@@ -24,14 +23,7 @@ export default async function FeeRemindersPage({ searchParams }: PageProps<"/adm
   const { canEdit } = await requirePage("fee_reminders");
   // The header needs the class list for its Upload button, so the whole workspace streams in together.
   return (
-    <Suspense
-      fallback={
-        <>
-          <PageSkeleton stats={4} cards={6} layout="list" />
-          <RouteLoadingSignal />
-        </>
-      }
-    >
+    <Suspense fallback={<FeeSkeleton />}>
       <FeeRemindersData searchParams={searchParams} canEdit={canEdit} />
     </Suspense>
   );
@@ -61,7 +53,7 @@ async function FeeRemindersData({
     matchedClass?.batchId ??
     (batches.some((b) => b.id === requestedBatch)
       ? requestedBatch
-      : classes[0]?.batchId ?? batches.find((b) => b.isActive)?.id ?? batches[0]?.id ?? "");
+      : (classes[0]?.batchId ?? batches.find((b) => b.isActive)?.id ?? batches[0]?.id ?? ""));
 
   const batchClasses = classes.filter((c) => c.batchId === selectedBatchId);
   const selectedClass = matchedClass ?? batchClasses[0] ?? null;
@@ -70,14 +62,12 @@ async function FeeRemindersData({
   // uploadedMonths is sorted newest-first ("2026-11", "2026-10", ...).
   const uploadedMonths = selectedClass?.months.map((m) => m.month) ?? [];
   let currMonth: string | null =
-    isMonthKey(requestedCurr) && uploadedMonths.includes(requestedCurr)
-      ? requestedCurr
-      : uploadedMonths[0] ?? null;
+    isMonthKey(requestedCurr) && uploadedMonths.includes(requestedCurr) ? requestedCurr : (uploadedMonths[0] ?? null);
 
   let prevMonth: string | null =
     isMonthKey(requestedPrev) && uploadedMonths.includes(requestedPrev) && requestedPrev !== currMonth
       ? requestedPrev
-      : uploadedMonths.find((m) => currMonth !== null && m < currMonth) ?? null;
+      : (uploadedMonths.find((m) => currMonth !== null && m < currMonth) ?? null);
 
   // If the user uploaded or selected the oldest month as ?curr= (so no earlier month exists),
   // keep the newest month as currMonth and the older month as prevMonth instead of inverting.

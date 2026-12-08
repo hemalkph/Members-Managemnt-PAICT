@@ -1,3 +1,4 @@
+import { parseCount } from "@/lib/class-desk/count";
 import { plural, type TodoItem } from "@/lib/class-desk/todos";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { leftThisMonth } from "@/lib/tutes/helpers";
@@ -89,3 +90,20 @@ export function stockAfterHandOut(
 
 /** A hand-out error after some tutes were already saved ("2 tutes saved, then: …"), so retrying would give them twice. */
 export const savedSome = (error: string) => /^\d+ tutes? saved, then:/.test(error);
+
+/** The copies typed per tute in a hand-out: blanks and 0 are skipped, and text that is not a number is flagged, not read as 0. */
+export function handOutItems(
+  qty: Record<string, string>,
+  ids: string[],
+): { items: { tute_id: string; qty: number }[]; invalid: string[] } {
+  const items: { tute_id: string; qty: number }[] = [];
+  const invalid: string[] = [];
+  for (const id of ids) {
+    const text = (qty[id] ?? "").trim();
+    if (!text) continue;
+    const n = parseCount(text);
+    if (n === null) invalid.push(id);
+    else if (n > 0) items.push({ tute_id: id, qty: n });
+  }
+  return { items, invalid };
+}

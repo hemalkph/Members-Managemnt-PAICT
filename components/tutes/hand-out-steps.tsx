@@ -12,11 +12,10 @@ import { BookletEmblem } from "@/components/tutes/booklet-emblem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { handOutTutesAction } from "@/lib/actions/tutes";
-import { parseCount } from "@/lib/class-desk/count";
 import { monthLabel } from "@/lib/core/month";
 import { DURATION, tween } from "@/lib/motion";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
-import { savedSome, stockAfterHandOut } from "@/lib/tutes/desk";
+import { handOutItems, savedSome, stockAfterHandOut } from "@/lib/tutes/desk";
 import { cn } from "@/lib/utils";
 
 type Step = "class" | "tutes" | "check" | "done";
@@ -62,9 +61,10 @@ export function HandOutSteps({
     const c = r.classes.find((x) => x.id === classId);
     return c ? [{ row: r, left: hallRemaining(c) }] : [];
   });
-  const items = tutes
-    .map((t) => ({ tute_id: t.row.tute_id, qty: parseCount(qty[t.row.tute_id] ?? "") ?? 0 }))
-    .filter((i) => i.qty > 0);
+  const { items, invalid } = handOutItems(
+    qty,
+    tutes.map((t) => t.row.tute_id),
+  );
   const after = stockAfterHandOut(rows, items);
   const anyShort = after.some((a) => a.short);
   const byId = new Map(rows.map((r) => [r.tute_id, r]));
@@ -176,16 +176,18 @@ export function HandOutSteps({
                       value={qty[row.tute_id] ?? ""}
                       onChange={(e) => setQty((q) => ({ ...q, [row.tute_id]: e.target.value }))}
                       placeholder="0"
+                      aria-invalid={invalid.includes(row.tute_id) || undefined}
                       className="h-9 w-20 text-right font-mono tabular-nums"
                     />
                   </li>
                 ))}
               </ul>
+              {invalid.length > 0 && <p className="text-destructive text-sm">Type copies as a whole number</p>}
               <div className="flex justify-between gap-2">
                 <Button variant="ghost" onClick={() => goTo("class")}>
                   <ChevronLeftIcon /> Class
                 </Button>
-                <Button onClick={() => goTo("check")} disabled={items.length === 0}>
+                <Button onClick={() => goTo("check")} disabled={items.length === 0 || invalid.length > 0}>
                   Check <ChevronRightIcon />
                 </Button>
               </div>

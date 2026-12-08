@@ -198,6 +198,8 @@ export function FeeWorkspace({
       if (!canEdit || s.kind !== "due") return;
       const key = s.studentKey;
       setBusyKeys((b) => new Set(b).add(key));
+      // Moves out of To message at once; put back as it was if the save fails.
+      patchRowLocal({ studentKey: key, status: "messaged" });
       const res = await setFeeFollowupAction({
         class_id: selectedClass.id,
         due_month: currMonth,
@@ -215,6 +217,7 @@ export function FeeWorkspace({
         return next;
       });
       if (!res?.ok) {
+        setRows((prev) => prev.map((r) => (r.studentKey === key ? s : r)));
         toast.error(res ? res.error : "Could not mark as messaged. Check the connection and try again");
         return;
       }

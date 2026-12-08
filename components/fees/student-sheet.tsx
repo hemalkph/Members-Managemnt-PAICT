@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Loader2Icon, MessageCircleIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Inspector } from "@/components/class-desk/inspector";
@@ -55,6 +55,7 @@ export function StudentSheet({
   onWhatsApp: (s: ComparedStudent) => void;
   onSaved: (patch: FollowupPatch) => void;
 }) {
+  const [saving, setSaving] = useState(false);
   if (!student) return null;
   const s = student;
   const status = rowStatus(s);
@@ -78,8 +79,8 @@ export function StudentSheet({
               </Button>
             )}
             {editable && (
-              <Button type="submit" form={formId}>
-                Save
+              <Button type="submit" form={formId} disabled={saving}>
+                {saving && <Loader2Icon className="animate-spin" />} Save
               </Button>
             )}
           </div>
@@ -161,6 +162,7 @@ export function StudentSheet({
             classId={classId}
             dueMonth={dueMonth}
             onSaved={onSaved}
+            onPendingChange={setSaving}
           />
         ) : (
           (s.primaryLabel || s.note) && (
@@ -191,20 +193,24 @@ function FollowupForm({
   classId,
   dueMonth,
   onSaved,
+  onPendingChange,
 }: {
   id: string;
   student: ComparedStudent;
   classId: string;
   dueMonth: string;
   onSaved: (patch: FollowupPatch) => void;
+  onPendingChange: (pending: boolean) => void;
 }) {
   const [status, setStatus] = useState<FeeFollowupStatus>(student.followupStatus);
   const [label, setLabel] = useState(student.customLabel || student.exportLabel || "");
   const [note, setNote] = useState(student.note);
   const [pending, startTransition] = useTransition();
+  useEffect(() => onPendingChange(pending), [pending, onPendingChange]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending) return;
     startTransition(async () => {
       const res = await setFeeFollowupAction({
         class_id: classId,

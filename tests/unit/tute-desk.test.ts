@@ -3,6 +3,7 @@ import type { TuteStockRow } from "@/lib/supabase/database.types";
 import {
   SHELF_GROUPS,
   countQueue,
+  handOutItems,
   savedSome,
   stockAfterHandOut,
   fillRatio,
@@ -119,4 +120,15 @@ describe("stockAfterHandOut", () => {
       { tute_id: "a", left: 10, short: false },
       { tute_id: "b", left: -1, short: true },
     ]));
+});
+
+describe("handOutItems", () => {
+  it("keeps the copies typed, skips blanks and zeros, and flags anything that is not a number", () =>
+    expect(handOutItems({ a: "12", b: "", c: "0", d: "5o", e: " 1,000 " }, ["a", "b", "c", "d", "e"])).toEqual({
+      items: [
+        { tute_id: "a", qty: 12 },
+        { tute_id: "e", qty: 1000 },
+      ],
+      invalid: ["d"],
+    }));
 });

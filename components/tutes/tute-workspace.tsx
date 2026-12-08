@@ -224,7 +224,7 @@ export function TuteWorkspace({
       key: "late",
       count: lateJobs.length,
       text: `Chase ${plural(lateJobs.length, "late print job")}`,
-      action: { onSelect: () => changeTab("jobs") },
+      ...(canEdit && { action: { onSelect: () => changeTab("jobs") } }),
     });
   }
 

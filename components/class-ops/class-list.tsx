@@ -142,8 +142,14 @@ export function ClassList({
                         </div>
                         <p className="text-muted-foreground font-mono text-xs tabular-nums">
                           {c.last_month ?? 0} paid in {monthLabel(prevMonth, "short")} ·{" "}
-                          <NumberTick value={shown ?? 0} className="text-foreground" /> so far in{" "}
-                          {monthLabel(month, "short")}
+                          {shown === null ? (
+                            <>not counted in {monthLabel(month, "short")}</>
+                          ) : (
+                            <>
+                              <NumberTick value={shown} className="text-foreground" /> so far in{" "}
+                              {monthLabel(month, "short")}
+                            </>
+                          )}
                         </p>
                       </div>
 
