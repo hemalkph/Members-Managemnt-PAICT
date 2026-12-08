@@ -75,6 +75,7 @@ export function ReviewSheet({
   open,
   onOpenChange,
   onStep,
+  onCloseAutoFocus,
   readOnly = false,
 }: {
   row: ReviewRow | null;
@@ -83,6 +84,8 @@ export function ReviewSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onStep: (id: string) => void;
+  /** Lets the list put focus back on the row that was being viewed. */
+  onCloseAutoFocus?: (e: Event) => void;
   /** Read-only page access: show the work, no decisions. */
   readOnly?: boolean;
 }) {
@@ -103,7 +106,12 @@ export function ReviewSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 sm:max-w-xl" onKeyDown={onKeyDown}>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 sm:max-w-xl"
+        onKeyDown={onKeyDown}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         {row && (
           <>
             <SheetHeader className="gap-2 border-b p-5 pr-12">

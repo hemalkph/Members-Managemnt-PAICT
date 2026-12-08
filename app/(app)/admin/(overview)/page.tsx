@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ReviewDesk } from "@/components/admin/review-desk";
 import { LinkButton } from "@/components/animate-ui/components/buttons/link-button";
+import { reviewQueueHref } from "@/lib/review/navigation";
 import { ClipboardCheck } from "@/components/animate-ui/icons/lucide/clipboard-check";
 import { LazyTrendChart } from "@/components/charts/lazy";
 import { RankedBars } from "@/components/charts/ranked-bars";
@@ -93,7 +94,7 @@ export default async function AdminDashboardPage() {
         </div>
         {review !== "none" &&
           (waiting > 0 ? (
-            <LinkButton href="/admin/review?status=pending" size="lg" hoverScale={1} className="w-full sm:w-auto">
+            <LinkButton href={reviewQueueHref(summary?.oldest_month ?? null)} size="lg" hoverScale={1} className="w-full sm:w-auto">
               <ClipboardCheck /> Start reviewing ({waiting.toLocaleString()})
             </LinkButton>
           ) : (

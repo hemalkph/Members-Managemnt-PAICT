@@ -28,6 +28,7 @@ import { getClosedMonthKeys } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 import { getTasks } from "@/lib/tasks/queries";
 import { pickDeadline } from "@/lib/work/deadline-pick";
+import { bandCopy } from "@/lib/work/band";
 import { getDeadlines, sendDueRemindersLater } from "@/lib/work/deadlines";
 import { cn } from "@/lib/utils";
 
@@ -90,7 +91,8 @@ export default async function DashboardPage() {
     },
   ];
   const deadline = pickDeadline({ month, now, deadlines, closedMonths });
-  const openDeadline = roles.length > 0 && deadline?.deadline && !deadline.passed && deadline.daysLeft !== null ? deadline : null;
+  const openDeadline =
+    roles.length > 0 && deadline?.lastDayLabel && !deadline.passed && deadline.daysLeft !== null ? deadline : null;
   const summary = summarise(submissions);
   const firstName = (profile.full_name || "there").split(" ")[0];
   const showPhone = SHOW_MEMBERS_THEIR_EARNINGS;
@@ -101,6 +103,13 @@ export default async function DashboardPage() {
   const dueTasks = sortDue(myTasks);
   const approvedWork = submissions.filter((s) => s.status === "approved");
 
+  const band = bandCopy({
+    hasRoles: roles.length > 0,
+    monthName: monthLabel(month),
+    deadline: openDeadline
+      ? { monthName: monthLabel(openDeadline.month), lastDay: openDeadline.lastDayLabel!, daysLeft: openDeadline.daysLeft! }
+      : null,
+  });
   const figures = [
     { label: "Logged", value: summary.total },
     { label: "Waiting for review", value: summary.pending },
@@ -114,9 +123,11 @@ export default async function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Your work</h1>
           <PeriodRuler month={month} className="max-w-xl" />
         </div>
-        <LinkButton href="/work/new" size="lg" hoverScale={1} className="w-full sm:w-auto">
-          <NotebookPen /> Submit work
-        </LinkButton>
+        {band.canLog && (
+          <LinkButton href="/work/new" size="lg" hoverScale={1} className="w-full sm:w-auto">
+            <NotebookPen /> Submit work
+          </LinkButton>
+        )}
       </div>
 
       <WelcomeGuide userId={profile.id} firstName={firstName} />
@@ -127,36 +138,30 @@ export default async function DashboardPage() {
           <div className="space-y-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0 space-y-1">
-                <p className="text-lg font-medium">
-                  {openDeadline
-                    ? `Get your ${monthLabel(openDeadline.month)} work in by ${openDeadline.lastDayLabel}`
-                    : `Your ${monthLabel(month)} work`}
-                </p>
-                <p className="text-sm text-white/70">
-                  {openDeadline
-                    ? openDeadline.daysLeft! <= 1
-                      ? "Last day"
-                      : `${openDeadline.daysLeft} days left`
-                    : "Log each piece of work when it is done"}
-                </p>
+                <p className="text-lg font-medium">{band.title}</p>
+                <p className="text-sm text-white/70">{band.note}</p>
               </div>
-              <Link
-                href="/work/new"
-                className="inline-flex h-9 shrink-0 items-center self-start sm:self-auto justify-center rounded-lg border border-white/25 bg-white/10 px-4 text-sm font-medium text-white transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
-              >
-                Log work
-              </Link>
+              {band.canLog && (
+                <Link
+                  href="/work/new"
+                  className="inline-flex h-9 shrink-0 items-center self-start sm:self-auto justify-center rounded-lg border border-white/25 bg-white/10 px-4 text-sm font-medium text-white transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
+                >
+                  Log work
+                </Link>
+              )}
             </div>
-            <dl className="grid grid-cols-3 gap-4 border-t border-white/15 pt-4">
-              {figures.map((f) => (
-                <div key={f.label} className="min-w-0">
-                  <dt className="truncate text-xs text-white/70">{f.label}</dt>
-                  <dd className="mt-1 font-mono text-2xl font-medium tabular-nums">
-                    <CountUp to={f.value} duration={0.6} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            {(band.canLog || summary.total > 0) && (
+              <dl className="grid grid-cols-3 gap-4 border-t border-white/15 pt-4">
+                {figures.map((f) => (
+                  <div key={f.label} className="min-w-0">
+                    <dt className="truncate text-xs text-white/70">{f.label}</dt>
+                    <dd className="mt-1 font-mono text-2xl font-medium tabular-nums">
+                      <CountUp to={f.value} duration={0.6} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
         </Desk>
 

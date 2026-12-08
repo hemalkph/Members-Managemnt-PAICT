@@ -85,7 +85,7 @@ export function ReviewCards({
         const busy = busyId === r.id;
         return (
           <Card key={r.id} className="gap-3 p-4">
-            <button type="button" className="grid gap-1 text-left" onClick={() => onOpen(r.id)}>
+            <button type="button" data-review-open={r.id} className="grid gap-1 text-left" onClick={() => onOpen(r.id)}>
               <span className="leading-snug break-words">{r.title}</span>
               <span className="text-muted-foreground truncate text-xs">
                 {r.memberName} · {r.roleName}

@@ -11,3 +11,14 @@ export function nextWaiting(rows: { id: string; status: string }[], current: str
   const order = [...rows.slice(i + 1), ...rows.slice(0, Math.max(0, i))];
   return order.find((r) => r.status === "pending" && r.id !== current)?.id ?? null;
 }
+
+/** Work review opened on the waiting work, in the month of the oldest item so the count matches what shows. */
+export function reviewQueueHref(oldestMonth: string | null): string {
+  return oldestMonth ? `/admin/review?status=pending&month=${oldestMonth.slice(0, 7)}` : "/admin/review?status=pending";
+}
+
+/** Where focus goes when the review panel closes: the row last viewed, or the one now in its place. */
+export function focusAfterClose(ids: string[], last: string, lastIndex: number): string | null {
+  if (ids.includes(last)) return last;
+  return ids[Math.min(lastIndex, ids.length - 1)] ?? null;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { CheckCheckIcon, FileStackIcon, Loader2Icon, PaperclipIcon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { reviewSubmissionsAction } from "@/lib/actions/admin";
 import { formatDate, formatLKR } from "@/lib/core/format";
+import { focusAfterClose } from "@/lib/review/navigation";
 import { waitingSince } from "@/lib/review/waiting";
 import { ReviewCards } from "./review-cards";
 import { ReviewSheet, SentAgainBadge, type ReviewRow } from "./review-sheet";
@@ -32,7 +33,27 @@ export function ReviewTable({
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenIdState] = useState<string | null>(null);
+  // The row last viewed and where it sat, so closing the panel can hand focus back to it.
+  const last = useRef<{ id: string; index: number } | null>(null);
+  const setOpenId = (id: string | null) => {
+    if (id) last.current = { id, index: rows.findIndex((r) => r.id === id) };
+    setOpenIdState(id);
+  };
+  const returnFocus = (e: Event) => {
+    if (!last.current) return;
+    const id = focusAfterClose(
+      rows.map((r) => r.id),
+      last.current.id,
+      last.current.index,
+    );
+    const target = [...document.querySelectorAll<HTMLElement>(`[data-review-open="${id}"]`)].find(
+      (el) => el.offsetParent !== null,
+    );
+    if (!target) return;
+    e.preventDefault();
+    target.focus();
+  };
   const [pending, startTransition] = useTransition();
 
   const pendingRows = rows.filter((r) => r.status === "pending");
@@ -134,6 +155,7 @@ export function ReviewTable({
                 >
                   <button
                     type="button"
+                    data-review-open={r.id}
                     className="block w-full truncate text-left hover:underline"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -223,6 +245,7 @@ export function ReviewTable({
         open={openRow !== null}
         onOpenChange={(open) => !open && setOpenId(null)}
         onStep={setOpenId}
+        onCloseAutoFocus={returnFocus}
         readOnly={readOnly}
       />
       <StampHost />
