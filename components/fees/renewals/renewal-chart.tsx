@@ -10,6 +10,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { AXIS_TICK, GRID } from "@/components/charts/theme";
 import { targetShare } from "@/lib/fees/renewals";
 
 const config: ChartConfig = {
@@ -41,9 +42,9 @@ export function RenewalChart({
   return (
     <ChartContainer config={config} className="aspect-auto h-[180px] w-full">
       <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" />
-        <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={6} interval={4} />
-        <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickLine={false} axisLine={false} width={44} unit="%" />
+        <CartesianGrid {...GRID} />
+        <XAxis dataKey="day" tickLine={false} axisLine={false} tick={AXIS_TICK} tickMargin={6} interval={4} />
+        <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickLine={false} axisLine={false} tick={AXIS_TICK} width={44} unit="%" />
         <ChartTooltip
           cursor={{ stroke: "var(--border)" }}
           content={

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronRightIcon, SearchIcon, ShuffleIcon } from "lucide-react";
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { GradeTile } from "@/components/al-results/grade-tile";
+import { AXIS_TICK } from "@/components/charts/theme";
 import { FigureStrip } from "@/components/fx/figure-strip";
 import type { AlAnalyticsSummary, CollectionDayStat, GroupResultStat } from "@/lib/al-results/analytics";
 import type { AlStudentFilters } from "@/lib/al-results/filters";
@@ -16,7 +17,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-const AXIS_TICK = { fontSize: 11, fill: "var(--muted-foreground)", fontFamily: "var(--font-mono)" };
 
 const STATUS_FILL = {
   success: "bg-success",
