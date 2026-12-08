@@ -18,6 +18,10 @@ const surfaces: [string, string][] = [
   ["components/fx/sliding-tabs.tsx", "glass-pill"],
   ["components/app-sidebar.tsx", "glass-pill"],
   ["components/admin/review-table.tsx", "glass-bar"],
+  ["components/class-desk/inspector.tsx", "glass-panel"],
+  ["components/animate-ui/components/radix/dialog.tsx", "glass-panel"],
+  ["components/animate-ui/components/radix/popover.tsx", "glass-panel"],
+  ["components/animate-ui/components/radix/drawer.tsx", "glass-panel"],
 ];
 
 describe("glass on the floating layer", () => {

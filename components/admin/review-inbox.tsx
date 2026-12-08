@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 import { SUBMISSION_STATUS, StatusDot } from "@/components/fx/status-dot";
@@ -8,26 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate } from "@/lib/core/format";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { reviewKey } from "@/lib/review/keys";
 import { stepRow } from "@/lib/review/navigation";
 import { cn } from "@/lib/utils";
 import type { ReviewKeys } from "./review-decision";
 import { ReviewBody, SentAgainBadge, type ReviewRow } from "./review-sheet";
 
-const WIDE = "(min-width: 1280px)";
-const subscribe = (cb: () => void) => {
-  const mql = window.matchMedia(WIDE);
-  mql.addEventListener("change", cb);
-  return () => mql.removeEventListener("change", cb);
-};
-
 /** True on screens wide enough for the inbox; false on the server, so nothing hidden is fetched on phones. */
 export function useWideReview() {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
+  return useMediaQuery("(min-width: 1280px)");
 }
 
 /**
