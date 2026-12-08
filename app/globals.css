@@ -352,6 +352,28 @@
   }
 }
 
+/*
+ * A refracting rim on top of a glass utility (tab bars only). The bend comes from the one SVG filter that
+ * LiquidRim mounts; only browsers that draw SVG backdrop filters get it (html[data-refract]), the rest keep
+ * the frosted glass alone.
+ */
+@utility glass-refract {
+  html[data-refract] & {
+    -webkit-backdrop-filter: url(#liquid-rim) blur(12px) saturate(1.5);
+    backdrop-filter: url(#liquid-rim) blur(12px) saturate(1.5);
+    box-shadow:
+      0 4px 14px -6px rgb(15 23 42 / 0.25),
+      inset 0 0 0 1px rgb(255 255 255 / 0.35),
+      inset 0 1px 1px rgb(255 255 255 / 0.6);
+  }
+  html[data-refract].dark & {
+    box-shadow:
+      0 4px 14px -6px rgb(0 0 0 / 0.6),
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      inset 0 1px 1px rgb(255 255 255 / 0.18);
+  }
+}
+
 /* No backdrop blur, or the person asked for less transparency: solid surfaces, same text. */
 @supports not (backdrop-filter: blur(1px)) {
   .glass-bar,
@@ -367,6 +389,10 @@
   }
 }
 @media (prefers-reduced-transparency: reduce) {
+  html[data-refract] .glass-refract {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
   .glass-bar,
   .glass-panel,
   .glass-pill,

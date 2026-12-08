@@ -10,6 +10,7 @@ const FOLDERS = [
   "components/class-ops",
   "components/tutes",
   "components/fees",
+  "components/animate-ui/components/texts",
 ];
 const BANNED: [string, RegExp][] = [
   ["transition-all", /transition-all/],
