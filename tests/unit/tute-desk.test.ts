@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
-import { SHELF_GROUPS, fillRatio, inShelfGroup, shelfGroupCounts, tuteTodos } from "@/lib/tutes/desk";
+import { SHELF_GROUPS, countQueue, fillRatio, inShelfGroup, shelfGroupCounts, tuteTodos } from "@/lib/tutes/desk";
 
 const row = (o: Partial<TuteStockRow> = {}): TuteStockRow => ({
   tute_id: "t",
@@ -67,4 +67,19 @@ describe("tuteTodos", () => {
   it("gives read-only users text without actions", () => {
     expect(tuteTodos({ rows, canEdit: false, onCount: noop, onOrder: noop }).some((i) => i.action)).toBe(false);
   });
+});
+
+describe("countQueue", () => {
+  const rows = [
+    row({ tute_id: "a" }),
+    row({ tute_id: "b", status: "not_counted" }),
+    row({ tute_id: "c", status: "low" }),
+    row({ tute_id: "d", status: "out" }),
+    row({ tute_id: "e", status: "out", on_hand: 0 }),
+    row({ tute_id: "z", status: "not_counted", is_active: false }),
+  ];
+  it("puts uncounted first, then out, low and the rest", () =>
+    expect(countQueue(rows).map((r) => r.tute_id)).toEqual(["b", "d", "e", "c", "a"]));
+  it("starts at the booklet asked for and wraps round", () =>
+    expect(countQueue(rows, "c").map((r) => r.tute_id)).toEqual(["c", "a", "b", "d", "e"]));
 });

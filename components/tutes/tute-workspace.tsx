@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ClipboardCheckIcon } from "lucide-react";
 import { toast } from "sonner";
-import { CountAllDialog, HandOutDialog } from "@/components/tutes/bulk-stock-dialogs";
+import { HandOutDialog } from "@/components/tutes/bulk-stock-dialogs";
+import { CountMode } from "@/components/tutes/count-mode";
 import { HistoryTab, type HistoryKindFilter } from "@/components/tutes/history-tab";
 import { PrintJobsTab } from "@/components/tutes/print-jobs-tab";
 import { PrintPlan } from "@/components/tutes/print-plan";
@@ -93,7 +94,8 @@ export function TuteWorkspace({
     const match = stock.find((r) => r.tute_id === orderTuteId);
     return match ? { kind: "job", row: match } : null;
   });
-  const [bulk, setBulk] = useState<"count" | "handout" | null>(null);
+  const [bulk, setBulk] = useState<"handout" | null>(null);
+  const [counting, setCounting] = useState<{ startId?: string } | null>(null);
   const [cancelJob, setCancelJob] = useState<TutePrintJob | null>(null);
   const [deleting, setDeleting] = useState<TuteStockRow | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -211,19 +213,12 @@ export function TuteWorkspace({
 
   const runBulk = (fn: () => Promise<ActionResult>) => run(fn, () => setBulk(null));
 
-  // shortcut: opens the one-booklet count dialog until count mode lands (Task 8).
-  const startCount = (tuteId: string) => {
-    const row = stock.find((r) => r.tute_id === tuteId);
-    if (row) setDialog({ kind: "count", row });
-  };
+  const startCount = (tuteId?: string) => setCounting({ startId: tuteId });
 
   const todos = tuteTodos({
     rows: activeRows,
     canEdit,
-    onCount: () => {
-      const first = activeRows.find((r) => r.status === "not_counted");
-      if (first) startCount(first.tute_id);
-    },
+    onCount: () => startCount(),
     onOrder: () => changeTab("plan"),
   });
   if (lateJobs.length > 0) {
@@ -316,7 +311,7 @@ export function TuteWorkspace({
         </div>
         <div className="flex items-center gap-2">
           {canEdit && activeRows.length > 0 && (
-            <Button size="sm" onClick={() => setBulk("count")}>
+            <Button size="sm" onClick={() => startCount()}>
               <ClipboardCheckIcon /> Count the shelf
             </Button>
           )}
@@ -417,8 +412,15 @@ export function TuteWorkspace({
         )}
       </motion.div>
 
-      {bulk === "count" && (
-        <CountAllDialog rows={activeRows} pending={pending} run={runBulk} onClose={() => setBulk(null)} />
+      {counting && (
+        <CountMode
+          open
+          onOpenChange={(v) => !v && setCounting(null)}
+          rows={activeRows}
+          coverUrls={effectiveCoverUrls}
+          startId={counting.startId}
+          onDone={(saved) => saved && router.refresh()}
+        />
       )}
       {bulk === "handout" && (
         <HandOutDialog

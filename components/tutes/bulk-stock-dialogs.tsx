@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { countTutesAction, handOutTutesAction } from "@/lib/actions/tutes";
+import { handOutTutesAction } from "@/lib/actions/tutes";
 import type { ActionResult } from "@/lib/core/action-result";
 import { monthLabel } from "@/lib/core/month";
 import type { TuteClassNeed, TuteStockRow } from "@/lib/supabase/database.types";
@@ -35,77 +35,6 @@ const whole = (v: FormDataEntryValue | null) => {
   const t = String(v ?? "").trim();
   return t === "" ? null : Number(t);
 };
-
-/** Count every tute on the shelf in one go. Blank boxes are skipped. */
-export function CountAllDialog({
-  rows,
-  pending,
-  run,
-  onClose,
-}: {
-  rows: TuteStockRow[];
-  pending: boolean;
-  run: Run;
-  onClose: () => void;
-}) {
-  const submit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const entries = rows
-      .map((r) => ({ tute_id: r.tute_id, counted: whole(f.get(r.tute_id)) }))
-      .filter((c): c is { tute_id: string; counted: number } => c.counted !== null);
-    run(() => countTutesAction(entries));
-  };
-
-  return (
-    <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Count all tutes</DialogTitle>
-          <DialogDescription>
-            Type the copies on the shelf for each tute. Leave a box blank to skip it. A tute&apos;s first count is its
-            opening stock; later counts save the difference.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
-          <div className="divide-y rounded-lg border">
-            {rows.map((r) => (
-              <div key={r.tute_id} className="flex items-center gap-3 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <Label htmlFor={`count-${r.tute_id}`} className="block leading-snug font-medium break-words">
-                    {r.name}
-                  </Label>
-                  <p className="text-muted-foreground text-xs">
-                    {r.code && <span className="mr-1.5 font-mono">{r.code}</span>}
-                    {r.status === "not_counted" ? "Not counted yet" : `Record: ${r.on_hand}`}
-                  </p>
-                </div>
-                <Input
-                  id={`count-${r.tute_id}`}
-                  name={r.tute_id}
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={100000}
-                  step={1}
-                  className="h-8 w-24 text-right tabular-nums"
-                />
-              </div>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Close
-            </Button>
-            <Button type="submit" disabled={pending}>
-              Save counts
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 /** Give one class its copies of every tute scheduled for it this month. */
 export function HandOutDialog({

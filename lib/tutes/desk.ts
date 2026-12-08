@@ -61,3 +61,16 @@ export function tuteTodos({
   }
   return items.filter((i) => i.count > 0);
 }
+
+const COUNT_ORDER: Record<string, number> = { not_counted: 0, out: 1, low: 2 };
+
+/** The booklets in use, in the order to count them: uncounted, out, low, then the rest. */
+export function countQueue(rows: TuteStockRow[], startId?: string): TuteStockRow[] {
+  const queue = rows
+    .filter((r) => r.is_active)
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => (COUNT_ORDER[a.r.status] ?? 3) - (COUNT_ORDER[b.r.status] ?? 3) || a.i - b.i)
+    .map(({ r }) => r);
+  const at = startId ? queue.findIndex((r) => r.tute_id === startId) : -1;
+  return at > 0 ? [...queue.slice(at), ...queue.slice(0, at)] : queue;
+}
