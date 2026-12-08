@@ -1,7 +1,10 @@
+import { cookies } from "next/headers";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TuteStockSkeleton } from "@/components/tutes/tute-stock-skeleton";
+import { STOCK_VIEW_COOKIE, readStockView } from "@/lib/tutes/rack";
 
-export default function Loading() {
+export default async function Loading() {
+  const view = readStockView((await cookies()).get(STOCK_VIEW_COOKIE)?.value);
   return (
     <div className="space-y-4">
       {/* PageHeader */}
@@ -12,7 +15,7 @@ export default function Loading() {
         </div>
         <Skeleton className="h-9 w-40 rounded-md" />
       </div>
-      <TuteStockSkeleton />
+      <TuteStockSkeleton view={view} />
     </div>
   );
 }

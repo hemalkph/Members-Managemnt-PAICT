@@ -20,6 +20,7 @@ import {
   type TuteTab,
 } from "@/components/tutes/shared";
 import { StockTab } from "@/components/tutes/stock-tab";
+import type { RackGroupBy, StockView } from "@/lib/tutes/rack";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -66,6 +67,8 @@ export function TuteWorkspace({
   canEdit,
   canSchedule,
   orderTuteId,
+  stockView,
+  rackGroup,
 }: {
   stock: TuteStockRow[];
   jobs: TutePrintJob[];
@@ -82,6 +85,8 @@ export function TuteWorkspace({
   canEdit: boolean;
   canSchedule: boolean;
   orderTuteId: string | null;
+  stockView: StockView;
+  rackGroup: RackGroupBy;
 }) {
   const router = useRouter();
   const reduce = useReducedMotion();
@@ -364,6 +369,8 @@ export function TuteWorkspace({
             onOpenReceive={openReceiveForTute}
             onOpenHistory={openHistoryFor}
             onDelete={setDeleting}
+            initialView={stockView}
+            initialGroup={rackGroup}
           />
         )}
 

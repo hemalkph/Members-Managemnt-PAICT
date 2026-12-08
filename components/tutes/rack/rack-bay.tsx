@@ -12,7 +12,9 @@ import { leftThisMonth, shelfVerdict } from "@/lib/tutes/helpers";
 import { stackMetrics } from "@/lib/tutes/rack";
 import { cn } from "@/lib/utils";
 
-const LAYER = "h-[5px] w-[68px] rounded-[2px] border border-foreground/10 bg-card";
+// Paper edges stay paper-coloured in both themes; a faint warm grey so a tall stack reads as sheets.
+const LAYER =
+  "h-[5px] w-[68px] rounded-[2px] border border-stone-300 bg-stone-50 dark:border-stone-500/60 dark:bg-stone-300";
 
 /**
  * One rack bay: the paper stack (one layer per 25 copies), the cover resting on top, a band round the copies
@@ -25,6 +27,7 @@ export const RackBay = memo(function RackBay({
   selected,
   delay,
   layoutOn,
+  height,
   onSelect,
 }: {
   row: TuteStockRow;
@@ -34,6 +37,8 @@ export const RackBay = memo(function RackBay({
   /** Settle delay in seconds; null skips the settle (too many bays, or nothing to animate). */
   delay: number | null;
   layoutOn: boolean;
+  /** Pile area height in px, the same for every bay on a shelf (see `bayHeight`), so short shelves stay compact. */
+  height: number;
   onSelect: (row: TuteStockRow) => void;
 }) {
   const reduce = useReducedMotion();
@@ -58,10 +63,11 @@ export const RackBay = memo(function RackBay({
       {/* The pile lifts off the shelf on hover and focus; the bin tag stays on the lip. */}
       <span
         className={cn(
-          "flex h-[180px] w-full flex-col items-center justify-end px-2 transition-transform duration-200 motion-reduce:transform-none",
+          "flex w-full flex-col items-center justify-end px-2 transition-transform duration-200 motion-reduce:transform-none",
           "group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5",
           selected && "-translate-y-1.5",
         )}
+        style={{ height }}
       >
         {m.pressLayers > 0 && (
           <span className="mb-1 flex items-end gap-1" aria-hidden>

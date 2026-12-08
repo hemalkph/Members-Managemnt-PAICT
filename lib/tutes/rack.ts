@@ -102,6 +102,16 @@ export function stackMetrics(
   return { kind: layers === 0 ? "empty" : "stack", layers, heldLayers, pressLayers };
 }
 
+/**
+ * Pile area height (px) for every bay on a shelf: room for the cover, the tallest stack and the tallest press
+ * ghost on that shelf, so a shelf of thin or uncounted stacks stays compact instead of showing empty space.
+ */
+export function bayHeight(metrics: Pick<ReturnType<typeof stackMetrics>, "layers" | "pressLayers">[]): number {
+  const layers = Math.max(0, ...metrics.map((m) => m.layers));
+  const press = Math.max(0, ...metrics.map((m) => m.pressLayers));
+  return 84 + layers * 6 + (press > 0 ? press * 6 + 4 : 0);
+}
+
 export type RackKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 
 /** Where an arrow key goes on the rack: along a shelf (carrying over at the ends) or to the shelf above or below. */

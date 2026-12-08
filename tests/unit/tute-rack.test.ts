@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TuteClassNeed, TuteStockRow } from "@/lib/supabase/database.types";
 import {
+  bayHeight,
   STOCK_VIEW_COOKIE,
   nextRackFocus,
   prefCookie,
@@ -177,4 +178,18 @@ describe("saved choices", () => {
     expect(prefCookie(STOCK_VIEW_COOKIE, "rack")).toBe(
       "tute-stock-view=rack; path=/admin/tutes; max-age=31536000; samesite=lax",
     ));
+});
+
+describe("bayHeight", () => {
+  it("fits the tallest pile on the shelf", () => {
+    expect(bayHeight([])).toBe(84);
+    expect(bayHeight([{ layers: 0, pressLayers: 0 }])).toBe(84);
+    expect(bayHeight([{ layers: 12, pressLayers: 4 }])).toBe(184);
+    expect(
+      bayHeight([
+        { layers: 2, pressLayers: 0 },
+        { layers: 0, pressLayers: 1 },
+      ]),
+    ).toBe(106);
+  });
 });

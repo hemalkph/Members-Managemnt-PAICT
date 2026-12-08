@@ -6,7 +6,7 @@ import { SlidingNumber } from "@/components/animate-ui/components/texts/sliding-
 import { RackBay } from "@/components/tutes/rack/rack-bay";
 import { rowLayoutAllowed, tween } from "@/lib/motion";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
-import { settleDelay, type RackShelfData } from "@/lib/tutes/rack";
+import { bayHeight, stackMetrics, settleDelay, type RackShelfData } from "@/lib/tutes/rack";
 import { cn } from "@/lib/utils";
 
 /** One rack shelf: its label and totals, then the bays standing on a plank that scrolls sideways on its own. */
@@ -35,6 +35,7 @@ export function RackShelf({
   const copies = shelf.rows.reduce((sum, r) => sum + Math.max(0, r.on_hand), 0);
   const layoutOn = rowLayoutAllowed(total);
   const n = shelf.rows.length;
+  const height = bayHeight(shelf.rows.map((r) => stackMetrics(r, held[r.tute_id] ?? 0)));
 
   return (
     <motion.section
@@ -71,6 +72,7 @@ export function RackShelf({
                   selected={selectedId === r.tute_id}
                   delay={settleDelay(startIndex + i, total)}
                   layoutOn={layoutOn}
+                  height={height}
                   onSelect={onSelect}
                 />
               </li>
