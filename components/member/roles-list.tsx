@@ -12,7 +12,7 @@ export function RolesList({ roles, emptyText = "No roles assigned yet." }: { rol
     <div className="grid gap-3">
       {[...groups.entries()].map(([section, items]) => (
         <div key={section} className="grid gap-1.5">
-          <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{section}</p>
+          <p className="text-muted-foreground text-xs font-medium">{section}</p>
           <div className="flex flex-wrap gap-1.5">
             {items.map((role) => (
               <Badge key={role.id} variant="secondary">

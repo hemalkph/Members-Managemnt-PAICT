@@ -12,11 +12,12 @@ export function LinkButton({
   href,
   children,
   className,
+  hoverScale,
   ...variants
-}: { href: string; children: React.ReactNode; className?: string } & VariantProps<typeof buttonVariants>) {
+}: { href: string; children: React.ReactNode; className?: string; hoverScale?: number } & VariantProps<typeof buttonVariants>) {
   return (
     <AnimateIcon animateOnHover className="inline-flex">
-      <Button asChild className={className} {...variants}>
+      <Button asChild className={className} hoverScale={hoverScale} {...variants}>
         <Link href={href}>{children}</Link>
       </Button>
     </AnimateIcon>

@@ -13,7 +13,6 @@ import {
   WalletIcon,
 } from "lucide-react";
 import { Sticker } from "@/components/sticker";
-import GradientText from "@/components/reactbits/gradient-text";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -37,7 +36,7 @@ const STEPS = [
   {
     icon: FileStackIcon,
     title: "Do your part on a paper",
-    text: "Open the paper and follow “Your part”: 1. download the work from the stage before, 2. upload yours, 3. mark your stage done – the next person gets it straight away. Reviews happen on WhatsApp.",
+    text: "Open the paper and follow “Your part”: 1. download the work from the stage before, 2. upload yours, 3. mark your stage done, and the next person gets it straight away. Reviews happen on WhatsApp.",
   },
   {
     icon: WalletIcon,
@@ -98,9 +97,9 @@ export function WelcomeGuide({ userId, firstName }: { userId: string; firstName:
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="overflow-hidden sm:max-w-md">
-        <div className="from-primary/15 to-chart-2/10 -mx-6 -mt-6 flex items-center justify-center bg-gradient-to-br py-3">
+        <div className="bg-muted -mx-6 -mt-6 flex items-center justify-center py-3">
           {/* The studying duck with the class logo behind it. */}
-          <Sticker name="study" size={112} loop />
+          <Sticker name="study" size={112} />
         </div>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -111,17 +110,11 @@ export function WelcomeGuide({ userId, firstName }: { userId: string; firstName:
             exit={{ opacity: 0, x: reduce ? 0 : -24 }}
             transition={{ duration: reduce ? 0 : 0.2 }}
           >
-            <div className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-full">
+            <div className="bg-muted text-muted-foreground flex size-10 items-center justify-center rounded-full">
               <s.icon className="size-5" />
             </div>
-            <DialogTitle className="text-xl">
-              {step === 0 ? (
-                <>
-                  Hi {firstName}! <GradientText>{s.title}</GradientText>
-                </>
-              ) : (
-                s.title
-              )}
+            <DialogTitle className="text-xl font-medium">
+              {step === 0 ? `${s.title}, ${firstName}` : s.title}
             </DialogTitle>
             <DialogDescription className="text-sm leading-relaxed">{s.text}</DialogDescription>
             {s.link && (
