@@ -21,7 +21,10 @@ export const SUBMISSION_STATUS = {
 export function StatusDot({ tone, label, className }: { tone: DotTone; label: string; className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2 text-sm whitespace-nowrap", className)}>
-      <span className={cn("size-2 shrink-0 rounded-full", DOT[tone])} aria-hidden />
+      <span
+        className={cn("size-2 shrink-0 rounded-full transition-colors duration-200 ease-(--ease-desk)", DOT[tone])}
+        aria-hidden
+      />
       {label}
     </span>
   );
