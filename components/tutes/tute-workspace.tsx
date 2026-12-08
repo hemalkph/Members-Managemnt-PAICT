@@ -92,6 +92,9 @@ export function TuteWorkspace({
   const reduce = useReducedMotion();
   const [tab, setTab] = useState<TuteTab>(initialTab);
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+  // Held here, not in StockTab, so the view and grouping survive a trip to another tab.
+  const [view, setView] = useState(stockView);
+  const [groupBy, setGroupBy] = useState(rackGroup);
   const [localCovers, setLocalCovers] = useState<Record<string, string | null>>({});
   const [uploadingCoverId, setUploadingCoverId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(() => {
@@ -369,8 +372,10 @@ export function TuteWorkspace({
             onOpenReceive={openReceiveForTute}
             onOpenHistory={openHistoryFor}
             onDelete={setDeleting}
-            initialView={stockView}
-            initialGroup={rackGroup}
+            view={view}
+            onViewChange={setView}
+            groupBy={groupBy}
+            onGroupChange={setGroupBy}
           />
         )}
 

@@ -20,16 +20,7 @@ const LAYER =
  * One rack bay: the paper stack (one layer per 25 copies), the cover resting on top, a band round the copies
  * held for Speed Post, a dashed ghost for copies at the press, and the bin tag on the shelf lip.
  */
-export const RackBay = memo(function RackBay({
-  row,
-  held,
-  coverUrl,
-  selected,
-  delay,
-  layoutOn,
-  height,
-  onSelect,
-}: {
+type RackBayProps = {
   row: TuteStockRow;
   held: number;
   coverUrl: string | null;
@@ -40,7 +31,34 @@ export const RackBay = memo(function RackBay({
   /** Pile area height in px, the same for every bay on a shelf (see `bayHeight`), so short shelves stay compact. */
   height: number;
   onSelect: (row: TuteStockRow) => void;
-}) {
+};
+
+/**
+ * Every save ends in a router refresh that rebuilds each row object, so plain memo would redraw all 70 bays.
+ * Compare the row's own values instead (its class lists are only used for grouping, a level up).
+ */
+export function bayPropsEqual(a: RackBayProps, b: RackBayProps): boolean {
+  for (const k of Object.keys(b) as (keyof RackBayProps)[]) {
+    if (k !== "row" && a[k] !== b[k]) return false;
+  }
+  if (a.row === b.row) return true;
+  for (const k of Object.keys(b.row) as (keyof TuteStockRow)[]) {
+    const x = a.row[k];
+    if (typeof x !== "object" && x !== b.row[k]) return false;
+  }
+  return true;
+}
+
+export const RackBay = memo(function RackBay({
+  row,
+  held,
+  coverUrl,
+  selected,
+  delay,
+  layoutOn,
+  height,
+  onSelect,
+}: RackBayProps) {
   const reduce = useReducedMotion();
   const canHover = useMediaQuery("(hover: hover)");
   const verdict = shelfVerdict(row);
@@ -58,14 +76,15 @@ export const RackBay = memo(function RackBay({
       initial={delay !== null && !reduce ? { opacity: 0, y: -8 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={tween("move", delay ?? 0)}
-      className="group flex w-28 shrink-0 snap-start flex-col items-center outline-none"
+      className="group flex w-28 shrink-0 scroll-mt-40 snap-start flex-col items-center outline-none"
     >
       {/* The pile lifts off the shelf on hover and focus; the bin tag stays on the lip. */}
       <span
         className={cn(
-          "flex w-full flex-col items-center justify-end px-2 transition-transform duration-200 motion-reduce:transform-none",
-          "group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5",
-          selected && "-translate-y-1.5",
+          // Tailwind 4 lifts with the translate property, so the lift is gated on motion-safe rather than reset.
+          "flex w-full flex-col items-center justify-end px-2 transition-[translate] duration-200",
+          "motion-safe:group-hover:-translate-y-1.5 motion-safe:group-focus-visible:-translate-y-1.5",
+          selected && "motion-safe:-translate-y-1.5",
         )}
         style={{ height }}
       >
@@ -130,25 +149,33 @@ export const RackBay = memo(function RackBay({
       </span>
 
       <span className="flex h-9 w-full items-center justify-center px-1.5">
-        <BinTag code={row.code} count={counted ? row.on_hand : null} tone={verdict.tone} selected={selected} />
+        <BinTag
+          code={row.code}
+          count={counted ? row.on_hand : null}
+          tone={verdict.tone}
+          selected={selected}
+          className="group-focus-visible:ring-ring/50 group-focus-visible:ring-2"
+        />
       </span>
     </motion.button>
   );
 
-  if (!canHover) return bay;
+  // The tooltip always wraps the bay so server and client render the same tree; only touch screens skip the card.
   const needed = leftThisMonth(row) + row.need_next;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{bay}</TooltipTrigger>
-      <TooltipContent side="top" className="grid gap-1">
-        <span className="text-foreground text-sm font-medium">{row.name}</span>
-        <span className="text-muted-foreground font-mono tabular-nums">
-          {counted ? row.on_hand : "?"} on hand, {needed} needed
-        </span>
-        {held > 0 && <span className="text-muted-foreground tabular-nums">{held} held for Speed Post</span>}
-        {row.in_print > 0 && <span className="text-muted-foreground tabular-nums">{row.in_print} at the press</span>}
-        <span className={VERDICT_TEXT_CLASS[verdict.tone]}>{verdict.label}</span>
-      </TooltipContent>
+      {canHover && (
+        <TooltipContent side="top" className="grid gap-1">
+          <span className="text-foreground text-sm font-medium">{row.name}</span>
+          <span className="text-muted-foreground font-mono tabular-nums">
+            {counted ? row.on_hand : "?"} on hand, {needed} needed
+          </span>
+          {held > 0 && <span className="text-muted-foreground tabular-nums">{held} held for Speed Post</span>}
+          {row.in_print > 0 && <span className="text-muted-foreground tabular-nums">{row.in_print} at the press</span>}
+          <span className={VERDICT_TEXT_CLASS[verdict.tone]}>{verdict.label}</span>
+        </TooltipContent>
+      )}
     </Tooltip>
   );
-});
+}, bayPropsEqual);

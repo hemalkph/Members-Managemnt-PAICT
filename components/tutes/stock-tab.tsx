@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   BookCopyIcon,
   ChevronDownIcon,
@@ -41,6 +41,7 @@ import {
   RACK_GROUP_COOKIE,
   STOCK_VIEW_COOKIE,
   nextRackFocus,
+  rackKeyIgnored,
   prefCookie,
   rackShelves,
   shelfGrid,
@@ -73,8 +74,10 @@ export function StockTab({
   onOpenReceive,
   onOpenHistory,
   onDelete,
-  initialView,
-  initialGroup,
+  view,
+  onViewChange,
+  groupBy,
+  onGroupChange,
 }: {
   rows: TuteStockRow[];
   moves: TuteMove[];
@@ -98,9 +101,11 @@ export function StockTab({
   onOpenReceive: (tuteId: string) => void;
   onOpenHistory: (tuteId: string) => void;
   onDelete: (row: TuteStockRow) => void;
-  /** The view and rack grouping remembered in cookies, read on the server so the first paint matches. */
-  initialView: StockView;
-  initialGroup: RackGroupBy;
+  /** The view and rack grouping, remembered in cookies read on the server so the first paint matches. */
+  view: StockView;
+  onViewChange: (next: StockView) => void;
+  groupBy: RackGroupBy;
+  onGroupChange: (next: RackGroupBy) => void;
 }) {
   const [search, setSearch] = useState("");
   // Typing stays instant; the list or rack catches up a frame later.
@@ -108,18 +113,28 @@ export function StockTab({
   const [selectedId, setSelectedId] = useState<string | null>(() => rows[0]?.tute_id ?? null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [unscheduledOpen, setUnscheduledOpen] = useState(false);
-  const [view, setView] = useState<StockView>(initialView);
-  const [groupBy, setGroupBy] = useState<RackGroupBy>(initialGroup);
   const [, startTransition] = useTransition();
 
   const changeView = (next: StockView) => {
     document.cookie = prefCookie(STOCK_VIEW_COOKIE, next);
-    startTransition(() => setView(next));
+    startTransition(() => onViewChange(next));
   };
   const changeGroup = (next: RackGroupBy) => {
     document.cookie = prefCookie(RACK_GROUP_COOKIE, next);
-    startTransition(() => setGroupBy(next));
+    startTransition(() => onGroupChange(next));
   };
+
+  // The wide Inspector sticks below the glass toolbar, whose height changes as it wraps.
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(0);
+  const hasRows = rows.length > 0;
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setToolbarHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hasRows]);
 
   const visibleRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -166,13 +181,7 @@ export function StockTab({
       const vertical = e.key === "ArrowDown" || e.key === "ArrowUp";
       const sideways = e.key === "ArrowLeft" || e.key === "ArrowRight";
       if (!vertical && !(onRack && sideways)) return;
-      const t = e.target;
-      if (
-        t instanceof Element &&
-        t.closest('input, textarea, select, [role="group"], [role="tablist"], [role="radiogroup"]')
-      ) {
-        return;
-      }
+      if (rackKeyIgnored(e)) return;
       const current = activeRow?.tute_id ?? null;
       let next: string | null;
       if (onRack) {
@@ -261,7 +270,7 @@ export function StockTab({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" style={{ "--stock-toolbar-h": `${toolbarHeight}px` } as React.CSSProperties}>
       {rows.length > 0 && (
         <>
           <TodoStrip
@@ -271,7 +280,10 @@ export function StockTab({
           />
 
           {/* The desk's glass toolbar: stays under the app header while the list or rack scrolls. */}
-          <div className="glass-bar sticky top-14 z-10 flex flex-wrap items-center gap-2 rounded-2xl border px-2 py-2 sm:px-3">
+          <div
+            ref={toolbarRef}
+            className="glass-bar sticky top-14 z-10 flex flex-wrap items-center gap-2 rounded-2xl border px-2 py-2 sm:px-3"
+          >
             <div className="max-w-full overflow-x-auto">
               <SlidingTabs
                 aria-label="Show booklets"
@@ -381,7 +393,7 @@ export function StockTab({
                 storage={rack.storage}
                 held={reserved}
                 coverUrls={coverUrls}
-                selectedId={inspectorOpen ? (activeRow?.tute_id ?? null) : null}
+                selectedId={activeRow?.tute_id ?? null}
                 collapseStorage={collapseUnscheduled}
                 storageOpen={unscheduledOpen}
                 onStorageOpenChange={setUnscheduledOpen}
@@ -440,6 +452,7 @@ export function StockTab({
               onOpenChange={setInspectorOpen}
               title={activeRow.name}
               contentKey={activeRow.tute_id}
+              className="xl:top-[calc(3.5rem+var(--stock-toolbar-h)+0.75rem)] xl:max-h-[calc(100dvh-var(--stock-toolbar-h)-4.75rem)]"
             >
               <TuteInspector
                 row={activeRow}

@@ -144,6 +144,19 @@ export function shelfCopies(rows: TuteStockRow[]): number {
   return rows.reduce((sum, r) => (r.status === "not_counted" ? sum : sum + Math.max(0, r.on_hand)), 0);
 }
 
+/**
+ * Arrow keys the rack must leave alone: ones a menu or other control already handled, and ones typed in a
+ * field or a switch.
+ */
+export function rackKeyIgnored(e: { defaultPrevented: boolean; target: EventTarget | null }): boolean {
+  if (e.defaultPrevented) return true;
+  const t = e.target as { closest?: (s: string) => unknown } | null;
+  return Boolean(
+    typeof t?.closest === "function" &&
+    t.closest('input, textarea, select, [role="group"], [role="tablist"], [role="radiogroup"], [role="menu"]'),
+  );
+}
+
 /** Settle delay for the bay at `index`: a short stagger that stops growing after 12, and none above 60 bays. */
 export function settleDelay(index: number, total: number): number | null {
   if (total > 60) return null;
