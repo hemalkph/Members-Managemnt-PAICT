@@ -297,48 +297,64 @@
 @utility glass-bar {
   background-color: color-mix(in oklch, var(--background) 72%, transparent);
   border-color: color-mix(in oklch, var(--foreground) 8%, transparent);
-  box-shadow: 0 8px 24px -16px rgb(15 23 42 / 0.25), inset 0 -1px 0 rgb(255 255 255 / 0.5);
+  box-shadow:
+    0 8px 24px -16px rgb(15 23 42 / 0.25),
+    inset 0 -1px 0 rgb(255 255 255 / 0.5);
   -webkit-backdrop-filter: blur(16px) saturate(1.5);
   backdrop-filter: blur(16px) saturate(1.5);
   @variant dark {
     background-color: color-mix(in oklch, var(--background) 55%, transparent);
-    box-shadow: 0 8px 24px -16px rgb(0 0 0 / 0.6), inset 0 -1px 0 rgb(255 255 255 / 0.06);
+    box-shadow:
+      0 8px 24px -16px rgb(0 0 0 / 0.6),
+      inset 0 -1px 0 rgb(255 255 255 / 0.06);
   }
 }
 @utility glass-panel {
   background-color: color-mix(in oklch, var(--popover) 85%, transparent);
   border-color: color-mix(in oklch, var(--foreground) 10%, transparent);
-  box-shadow: 0 16px 40px -16px rgb(15 23 42 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  box-shadow:
+    0 16px 40px -16px rgb(15 23 42 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.7);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
   backdrop-filter: blur(24px) saturate(1.6);
   @variant dark {
     background-color: color-mix(in oklch, var(--popover) 70%, transparent);
-    box-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.1);
+    box-shadow:
+      0 16px 40px -16px rgb(0 0 0 / 0.7),
+      inset 0 1px 0 rgb(255 255 255 / 0.1);
   }
 }
 @utility glass-pill {
   background-color: color-mix(in oklch, var(--background) 70%, transparent);
   border-color: color-mix(in oklch, var(--foreground) 10%, transparent);
-  box-shadow: 0 4px 14px -6px rgb(15 23 42 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.8);
+  box-shadow:
+    0 4px 14px -6px rgb(15 23 42 / 0.25),
+    inset 0 1px 0 rgb(255 255 255 / 0.8);
   -webkit-backdrop-filter: blur(12px) saturate(1.5);
   backdrop-filter: blur(12px) saturate(1.5);
   @variant dark {
     background-color: color-mix(in oklch, var(--background) 50%, transparent);
-    box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.12);
+    box-shadow:
+      0 4px 14px -6px rgb(0 0 0 / 0.6),
+      inset 0 1px 0 rgb(255 255 255 / 0.12);
   }
 }
 @utility glass-card {
   color: rgb(15 23 42);
   background-color: rgb(255 255 255 / 0.7);
   border-color: rgb(255 255 255 / 0.5);
-  box-shadow: 0 12px 40px -12px rgb(8 40 120 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.8);
+  box-shadow:
+    0 12px 40px -12px rgb(8 40 120 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.8);
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
   backdrop-filter: blur(24px) saturate(1.5);
   @variant dark {
     color: rgb(255 255 255);
     background-color: rgb(2 6 23 / 0.45);
     border-color: rgb(255 255 255 / 0.15);
-    box-shadow: 0 12px 40px -12px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.12);
+    box-shadow:
+      0 12px 40px -12px rgb(0 0 0 / 0.6),
+      inset 0 1px 0 rgb(255 255 255 / 0.12);
   }
 }
 /* A soft light that follows the pointer (--gx/--gy), only on hover. */
@@ -371,6 +387,52 @@
       0 4px 14px -6px rgb(0 0 0 / 0.6),
       inset 0 0 0 1px rgb(255 255 255 / 0.1),
       inset 0 1px 1px rgb(255 255 255 / 0.18);
+  }
+}
+
+/*
+ * The tute rack: neutral steel posts with slot notches, a recessed back wall, and shelf planks that are warm
+ * laminate in light mode and brushed steel in dark mode. Faint on purpose: covers and bin tags carry the eye.
+ */
+@utility rack-post {
+  background-color: oklch(0.78 0.005 250);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 14px, oklch(0.62 0.005 250) 14px 16px);
+  box-shadow:
+    inset 1px 0 0 rgb(255 255 255 / 0.5),
+    inset -1px 0 0 rgb(15 23 42 / 0.12);
+  @variant dark {
+    background-color: oklch(0.36 0.005 250);
+    background-image: repeating-linear-gradient(to bottom, transparent 0 14px, oklch(0.24 0.005 250) 14px 16px);
+    box-shadow:
+      inset 1px 0 0 rgb(255 255 255 / 0.08),
+      inset -1px 0 0 rgb(0 0 0 / 0.4);
+  }
+}
+@utility rack-back {
+  background-color: color-mix(in oklch, var(--muted) 40%, transparent);
+  box-shadow: inset 0 10px 12px -10px rgb(15 23 42 / 0.22);
+  @variant dark {
+    box-shadow: inset 0 10px 12px -10px rgb(0 0 0 / 0.6);
+  }
+}
+@utility rack-plank {
+  background-color: oklch(0.88 0.025 75);
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgb(120 80 30 / 0.04) 0 1px,
+    transparent 1px 7px,
+    rgb(120 80 30 / 0.03) 7px 9px,
+    transparent 9px 17px
+  );
+  box-shadow:
+    0 6px 10px -8px rgb(15 23 42 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+  @variant dark {
+    background-color: oklch(0.32 0.005 250);
+    background-image: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px);
+    box-shadow:
+      0 6px 10px -8px rgb(0 0 0 / 0.7),
+      inset 0 1px 0 oklch(1 0 0 / 0.12);
   }
 }
 
