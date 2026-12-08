@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, useTransition } from "react";
@@ -26,9 +27,7 @@ import {
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { FollowupDialog } from "@/components/fees/followup-dialog";
-import { TemplateEditor } from "@/components/fees/template-editor";
 import { UploadMonthDialog } from "@/components/fees/upload-month-dialog";
-import { WhatsAppQueueDialog } from "@/components/fees/whatsapp-queue-dialog";
 import { PageHeader } from "@/components/page-header";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { StatCard } from "@/components/stat-card";
@@ -60,6 +59,15 @@ import { feeWhatsAppUrl, renderFeeMessage, templateUsesTutes } from "@/lib/fees/
 import type { FeeFollowupStatus } from "@/lib/supabase/database.types";
 import { isClosedFollowup } from "@/lib/fees/renewals";
 import { cn } from "@/lib/utils";
+
+// Large parts that most visits never open: load them the first time they are needed.
+const TemplateEditor = dynamic(() => import("@/components/fees/template-editor").then((m) => m.TemplateEditor), {
+  ssr: false,
+});
+const WhatsAppQueueDialog = dynamic(
+  () => import("@/components/fees/whatsapp-queue-dialog").then((m) => m.WhatsAppQueueDialog),
+  { ssr: false },
+);
 
 type FilterBucket = "due_pending" | "due_new_wa" | "due_messaged" | "due_all" | "paid" | "new" | "excused_dropped";
 
@@ -122,6 +130,9 @@ export function FeeWorkspace({
   const defaultTemplateId = templates.find((t) => t.isDefault)?.id ?? templates[0]?.id ?? "";
   const [activeTemplateId, setActiveTemplateId] = useState(defaultTemplateId);
   const [queueOpen, setQueueOpen] = useState(false);
+  // Mounted from the first open on, so later closes still animate.
+  const [queueUsed, setQueueUsed] = useState(false);
+  if (queueOpen && !queueUsed) setQueueUsed(true);
   const [editingFollowup, setEditingFollowup] = useState<ComparedStudent | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pendingDeleteMonth, startDeleteMonth] = useTransition();
@@ -1126,7 +1137,7 @@ export function FeeWorkspace({
       )}
 
       {/* Guided WhatsApp Send Queue Modal */}
-      {selectedClass && currMonth && (
+      {queueUsed && selectedClass && currMonth && (
         <WhatsAppQueueDialog
           open={queueOpen}
           onOpenChange={setQueueOpen}

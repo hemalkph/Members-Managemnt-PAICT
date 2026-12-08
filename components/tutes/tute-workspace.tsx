@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -17,7 +18,6 @@ import {
 } from "@/components/tutes/shared";
 import { ShelfRibbon } from "@/components/tutes/shelf-ribbon";
 import { StockTab } from "@/components/tutes/stock-tab";
-import { TuteDialog } from "@/components/tutes/tute-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,6 +42,9 @@ import type { TuteSaveInput } from "@/lib/core/validation";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { uploadTuteCover } from "@/lib/tutes/cover-image";
 import type { TuteForecastCheck, TuteMove, TutePrinter, TutePrintJob } from "@/lib/tutes/queries";
+
+// The add/edit dialogs are large: load them the first time one opens.
+const TuteDialog = dynamic(() => import("@/components/tutes/tute-dialog").then((m) => m.TuteDialog), { ssr: false });
 
 export type { TuteTab } from "@/components/tutes/shared";
 

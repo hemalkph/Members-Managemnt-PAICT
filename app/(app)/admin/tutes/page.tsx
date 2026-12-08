@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
+import { TuteStockSkeleton } from "@/components/tutes/tute-stock-skeleton";
 import { TuteWorkspace, type TuteTab } from "@/components/tutes/tute-workspace";
 import { MonthSelect } from "@/components/month-select";
 import { requirePage } from "@/lib/auth";
@@ -22,16 +24,10 @@ export default async function TutesPage({ searchParams }: PageProps<"/admin/tute
   const { profile, canEdit } = await requirePage("tutes");
   const canSchedule = pageAccess(profile, "class_ops") === "edit" || pageAccess(profile, "fee_reminders") === "edit";
   const sp = await searchParams;
-  const supabase = await createClient();
-  // Backup for the 9:00 job: catch up on stock alerts after the page is sent.
-  await sendDueRemindersLater(supabase, "send_tute_stock_alerts");
-
   const month = isMonthKey(param(sp.month)) ? param(sp.month) : todayISO().slice(0, 7);
   const tab = TABS.find((t) => t === param(sp.tab)) ?? "stock";
   const orderParam = param(sp.order);
   const orderTuteId = uuid.safeParse(orderParam).success ? orderParam : null;
-
-  const data = await getTuteWorkspace(supabase, month);
 
   return (
     <div className="space-y-4">
@@ -40,14 +36,29 @@ export default async function TutesPage({ searchParams }: PageProps<"/admin/tute
         description="One shelf for every batch: keep the copies and see what to print."
         actions={<MonthSelect value={month} calendar />}
       />
-      <TuteWorkspace
-        {...data}
-        month={month}
-        tab={tab}
-        canEdit={canEdit}
-        canSchedule={canSchedule}
-        orderTuteId={orderTuteId}
-      />
+      <Suspense fallback={<TuteStockSkeleton />}>
+        <TutesData month={month} tab={tab} canEdit={canEdit} canSchedule={canSchedule} orderTuteId={orderTuteId} />
+      </Suspense>
     </div>
   );
+}
+
+/** The data part of the page, streamed in after the header. */
+async function TutesData({
+  month,
+  ...rest
+}: {
+  month: string;
+  tab: TuteTab;
+  canEdit: boolean;
+  canSchedule: boolean;
+  orderTuteId: string | null;
+}) {
+  const supabase = await createClient();
+  const [data] = await Promise.all([
+    getTuteWorkspace(supabase, month),
+    // Backup for the 9:00 job: catch up on stock alerts after the page is sent.
+    sendDueRemindersLater(supabase, "send_tute_stock_alerts"),
+  ]);
+  return <TuteWorkspace {...data} month={month} {...rest} />;
 }

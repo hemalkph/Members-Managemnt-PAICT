@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { FeeWorkspace } from "@/components/fees/fee-workspace";
+import { PageSkeleton } from "@/components/page-skeleton";
+import { RouteLoadingSignal } from "@/components/route-loading";
 import { requirePage } from "@/lib/auth";
 import { isMonthKey, todayISO } from "@/lib/core/month";
 import { compareClassMonths, type FeeComparisonResult } from "@/lib/fees/compare";
@@ -19,6 +22,29 @@ function param(value: string | string[] | undefined) {
 
 export default async function FeeRemindersPage({ searchParams }: PageProps<"/admin/fee-reminders">) {
   const { canEdit } = await requirePage("fee_reminders");
+  // The header needs the class list for its Upload button, so the whole workspace streams in together.
+  return (
+    <Suspense
+      fallback={
+        <>
+          <PageSkeleton stats={4} cards={6} layout="list" />
+          <RouteLoadingSignal />
+        </>
+      }
+    >
+      <FeeRemindersData searchParams={searchParams} canEdit={canEdit} />
+    </Suspense>
+  );
+}
+
+/** Everything that needs the database, streamed in behind the placeholder. */
+async function FeeRemindersData({
+  searchParams,
+  canEdit,
+}: {
+  searchParams: PageProps<"/admin/fee-reminders">["searchParams"];
+  canEdit: boolean;
+}) {
   const sp = await searchParams;
   const supabase = await createClient();
 
