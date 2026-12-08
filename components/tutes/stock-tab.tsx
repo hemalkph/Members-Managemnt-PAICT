@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   BookCopyIcon,
   ChevronDownIcon,
@@ -35,6 +35,7 @@ import { monthLabel } from "@/lib/core/month";
 import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { inferTuteKind, leftThisMonth, shelfVerdict } from "@/lib/tutes/helpers";
 import { SHELF_GROUPS, inShelfGroup, shelfGroupCounts } from "@/lib/tutes/desk";
+import { rackShelves, shelfGrid } from "@/lib/tutes/rack";
 import type { TodoItem } from "@/lib/class-desk/todos";
 import type { TuteMove, TutePrintJob } from "@/lib/tutes/queries";
 import { cn } from "@/lib/utils";
@@ -100,25 +101,16 @@ export function StockTab({
 
   const hasFilters = search.trim() !== "" || filter !== "all";
 
-  // Group into real-world urgency sections so problems and uncounted shelves jump out immediately.
-  const urgentRows = useMemo(() => visibleRows.filter((r) => r.status === "out" || r.status === "low"), [visibleRows]);
-  const uncountedRows = useMemo(() => visibleRows.filter((r) => r.status === "not_counted"), [visibleRows]);
-  const readyRows = useMemo(() => visibleRows.filter((r) => r.status === "ok"), [visibleRows]);
-  const unscheduledRows = useMemo(() => visibleRows.filter((r) => r.status === "not_scheduled"), [visibleRows]);
-
-  const hasActiveGroups = urgentRows.length > 0 || uncountedRows.length > 0 || readyRows.length > 0;
-  const collapseUnscheduled = !hasFilters && hasActiveGroups && unscheduledRows.length > 0;
+  // Urgency shelves, shared with the rack: problems and uncounted shelves first, not scheduled last.
+  const groups = useMemo(() => rackShelves(visibleRows, "status"), [visibleRows]);
+  const unscheduledRows = groups.storage;
+  const collapseUnscheduled = !hasFilters && groups.shelves.length > 0 && unscheduledRows.length > 0;
+  const showUnscheduled = !collapseUnscheduled || unscheduledOpen;
 
   // Ordered flat list for keyboard arrow navigation (matches visual band order).
   const orderedIds = useMemo(
-    () =>
-      [
-        ...urgentRows,
-        ...uncountedRows,
-        ...readyRows,
-        ...(!collapseUnscheduled || unscheduledOpen ? unscheduledRows : []),
-      ].map((r) => r.tute_id),
-    [urgentRows, uncountedRows, readyRows, unscheduledRows, collapseUnscheduled, unscheduledOpen],
+    () => shelfGrid(groups.shelves, groups.storage, showUnscheduled).flat(),
+    [groups, showUnscheduled],
   );
 
   // Resolve active inspected booklet safely even after filter changes or deletions.
@@ -308,21 +300,20 @@ export function StockTab({
         >
           {/* LEFT: Container-query-aware Printroom Shelf Index */}
           <div className="@container min-w-0 space-y-5">
-            {urgentRows.length > 0 && renderGroup("Needs print or restock", "bg-destructive", urgentRows)}
-
-            {uncountedRows.length > 0 &&
-              renderGroup(
-                "Waiting for shelf count",
-                "bg-muted-foreground/60",
-                uncountedRows,
-                canEdit ? (
-                  <Button size="sm" variant="outline" onClick={() => onCount(uncountedRows[0].tute_id)}>
-                    <ClipboardCheckIcon /> Count these
-                  </Button>
-                ) : undefined,
-              )}
-
-            {readyRows.length > 0 && renderGroup("Ready on shelf", "bg-success", readyRows)}
+            {groups.shelves.map((s) => (
+              <Fragment key={s.key}>
+                {renderGroup(
+                  s.title,
+                  s.dotClass ?? "bg-border",
+                  s.rows,
+                  s.key === "uncounted" && canEdit ? (
+                    <Button size="sm" variant="outline" onClick={() => onCount(s.rows[0].tute_id)}>
+                      <ClipboardCheckIcon /> Count these
+                    </Button>
+                  ) : undefined,
+                )}
+              </Fragment>
+            ))}
 
             {unscheduledRows.length > 0 &&
               (collapseUnscheduled ? (
