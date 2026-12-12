@@ -2608,6 +2608,30 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      mark_checks: {
+        Row: {
+          sheet_id: string;
+          part_id: string;
+          entry_version: number;
+          saved_marks: number;
+          check_marks: number;
+          corrected: boolean;
+          marked_by: string | null;
+          checked_by: string | null;
+          checked_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "mark_checks_sheet_id_fkey";
+            columns: ["sheet_id"];
+            isOneToOne: false;
+            referencedRelation: "mark_sheets";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       mark_entry_log: {
         Row: {
           id: number;
@@ -3238,6 +3262,28 @@ export type Database = {
         Returns: undefined;
       };
       mark_changes: { Args: { p_exam: string; p_since: string | null }; Returns: Json };
+      mark_student_progress: {
+        Args: { p_student: string };
+        Returns: {
+          exam_id: string;
+          name: string;
+          exam_date: string | null;
+          grades: Json;
+          max_marks: number;
+          on_exam: boolean;
+          marked: number;
+          waiting: number;
+          total: number | null;
+          place: number | null;
+          students: number;
+          average: number | null;
+        }[];
+      };
+      mark_check_save: {
+        Args: { p_sheet: string; p_part: string; p_marks: number };
+        Returns: { agrees: boolean; saved_marks: number; version: number }[];
+      };
+      mark_check_fix: { Args: { p_sheet: string; p_part: string }; Returns: number };
       al_campaign_import: {
         Args: {
           p_campaign_id: string;

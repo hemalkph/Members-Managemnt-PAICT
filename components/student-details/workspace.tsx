@@ -19,6 +19,7 @@ import { useUrlFilters } from "@/components/admin/url-filters";
 import { Inspector, INSPECTOR_WIDE } from "@/components/class-desk/inspector";
 import { EmptyState } from "@/components/empty-state";
 import { SlidingTabs } from "@/components/fx/sliding-tabs";
+import { StudentProgress } from "@/components/marks/student-progress";
 import { IndexBoxes } from "@/components/marks/index-boxes";
 import { PillSwitcher, type PillOption } from "@/components/rare-ui/pill-switcher";
 import { CohortStrip } from "@/components/student-details/cohort-strip";
@@ -455,6 +456,7 @@ export function StudentDetailsWorkspace({
                   </Detail>
                   <Detail label="Papers">{number(selected.papers)} written</Detail>
                 </dl>
+                <StudentProgress key={`progress-${selected.id}`} studentId={selected.id} />
                 {selected.toCheck && (
                   <p className="bg-warning/15 rounded-lg p-3 text-sm">
                     A marker added this student by hand. Join them to the same student below, or choose Edit and save to

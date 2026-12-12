@@ -14,6 +14,8 @@ import {
 } from "@/lib/core/validation";
 import { getStudentMatches, type StudentMatch } from "@/lib/marks/details-queries";
 import type { ImportOutcome } from "@/lib/marks/details-import";
+import { toPoints, type ProgressPoint } from "@/lib/marks/progress";
+import type { GradeStep } from "@/lib/marks/types";
 import type { Json } from "@/lib/supabase/database.types";
 
 const operator = () => getActionContext({ page: "student_details", edit: true });
@@ -91,4 +93,15 @@ export async function findMatchesAction(studentId: string): Promise<ActionResult
   } catch {
     return { ok: false, error: "The list could not be searched. Try again." };
   }
+}
+
+/** The final marks of one student across the exams, for everyone who can open the student list. */
+export async function getProgressAction(studentId: string): Promise<ActionResult<ProgressPoint[]>> {
+  const ctx = await getActionContext({ page: "student_details" });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(studentId);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { data, error } = await ctx.supabase.rpc("mark_student_progress", { p_student: parsed.data });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, data: toPoints(data.map((r) => ({ ...r, grades: r.grades as GradeStep[] }))) };
 }

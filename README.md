@@ -293,6 +293,6 @@ Yes. Open the site on a phone and choose **Add to Home Screen** to install it; t
 ## Credits
 
 - UI components from [shadcn/ui](https://ui.shadcn.com) (MIT) and animations from [React Bits](https://reactbits.dev) (MIT), adapted to TypeScript and Tailwind. All animations respect **Reduce motion**.
-- The folder, student ID boxes and year switcher on Student details come from [Rare UI](https://rareui.com) by Swami Malode.
+- The folder, student ID boxes, year switcher and exam tiles on Student details come from [Rare UI](https://rareui.com) by Swami Malode.
 - Other parts come from [Animate UI](https://animate-ui.com), [Aceternity UI](https://ui.aceternity.com), [Beautiful UI](https://www.beautifului.dev) and [Magic UI](https://magicui.design).
 - PDFs with [pdf-lib](https://pdf-lib.js.org) and [unpdf](https://github.com/unjs/unpdf); charts with [Recharts](https://recharts.org).

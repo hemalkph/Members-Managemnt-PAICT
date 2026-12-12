@@ -32,6 +32,8 @@ const GRADE: Record<string, string> = {
 const GRADE_FILL: Record<string, string> = { A: "bg-emerald-600", B: "bg-sky-600", C: "bg-violet-600", S: "bg-amber-600", F: "bg-rose-600" };
 export const gradeFill = (grade: string) => GRADE_FILL[grade] ?? "bg-muted-foreground";
 
+export const gradeTint = (grade: string | null) => GRADE[grade ?? ""] ?? "bg-destructive/10 text-destructive";
+
 /** The grade is never shown without the real mark beside it, so this takes both. */
 export function FinalMark({ score, className }: { score: Score; className?: string }) {
   if (score.state === "absent") return <span className={cn("text-muted-foreground text-sm", className)}>Absent</span>;
@@ -39,7 +41,7 @@ export function FinalMark({ score, className }: { score: Score; className?: stri
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <span className="font-mono tabular-nums">{markText(score.total)}</span>
-      <Badge variant="secondary" className={GRADE[score.grade ?? ""] ?? "bg-destructive/10 text-destructive"}>
+      <Badge variant="secondary" className={gradeTint(score.grade)}>
         {score.grade}
       </Badge>
     </span>
