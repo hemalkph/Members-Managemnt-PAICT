@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // A server action rejects when the connection drops. Uncaught inside a transition, that replaces the whole page
 // with the error screen, so every awaited action on the class desk pages is caught (or sits in a try).
-const FOLDERS = ["components/class-ops", "components/tutes", "components/fees", "components/class-desk"];
+const FOLDERS = ["components/class-ops", "components/tutes", "components/fees", "components/class-desk", "components/student-details", "components/marks"];
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => {
     const p = path.join(dir, f);

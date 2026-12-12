@@ -1334,3 +1334,152 @@ export const alRejectSubmissionSchema = z.object({
   note: z.string().trim().max(500).default(""),
 });
 export type AlRejectSubmissionInput = z.input<typeof alRejectSubmissionSchema>;
+
+// ---------------------------------------------------------------- student details (exam marking)
+// Loose on purpose: the database says what is wrong with each row, so one bad row never stops the file.
+export const detailsImportSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        row_no: z.int(),
+        name: z.string().max(500),
+        email: z.string().max(500),
+        student_no: z.string().max(100),
+        exam_year: z.int(),
+        district: z.string().max(500),
+        papers_written: z.int().nullable(),
+        seen: z.record(z.string().max(40), z.unknown()).optional(),
+      }),
+    )
+    .min(1, "There are no students to send")
+    .max(1000, "Send up to 1,000 students at a time"),
+  save: z.boolean(),
+});
+export type DetailsImportInput = z.infer<typeof detailsImportSchema>;
+
+export const studentDetailSchema = z.object({
+  id: uuid.nullable(),
+  no: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((v) => v === "" || /^[0-9A-Z][0-9A-Z/-]{0,29}$/.test(v), "The ID can only have letters, numbers, / and -"),
+  name: trimmed(1, 180, "Name"),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(200, "Email must be at most 200 characters")
+    .refine((v) => v === "" || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), "Enter a full email address"),
+  year: z.int("Choose an exam year").min(2020, "Choose an exam year").max(2040, "Choose an exam year"),
+  district: optionalText(80, "District"),
+  centre_id: uuid.nullable(),
+  /** updated_at of the student when the form was opened; null for a new student. */
+  seen: z.iso.datetime({ offset: true }).nullable(),
+});
+export type StudentDetailInput = z.infer<typeof studentDetailSchema>;
+
+export const studentMergeSchema = z.object({ from: uuid, into: uuid });
+
+// ------------------------------------------------------------------ Marks desk
+
+// Whether a mark fits the paper is decided by the database, one mark at a time, so one bad mark never stops the others.
+export const marksSaveSchema = z.object({
+  examId: uuid,
+  edits: z
+    .array(
+      z.object({
+        studentId: uuid,
+        partId: uuid,
+        status: z.enum(["waiting", "marked", "missing"]),
+        marks: z.number().nullable(),
+        version: z.int().min(0),
+        centreId: uuid.nullable(),
+      }),
+    )
+    .min(1, "There are no marks to send")
+    .max(200, "Send up to 200 marks at a time"),
+});
+
+export const openExamSchema = z.object({
+  examId: uuid,
+  passPercent: z.number("Type the pass mark").min(0, "The pass mark must be between 0 and 100").max(100, "The pass mark must be between 0 and 100"),
+  grades: z.array(z.object({ grade: z.string().max(3), min: z.number("Type a mark for every grade") })).max(10),
+  parts: z
+    .array(z.object({ id: uuid, max: z.number("Type the full marks").positive("Full marks must be more than 0").max(1000, "Full marks can be up to 1,000") }))
+    .min(1, "This exam has no papers yet"),
+});
+export type OpenExamInput = z.infer<typeof openExamSchema>;
+
+export const lockExamSchema = z.object({ examId: uuid, locked: z.boolean() });
+
+export const addSheetsSchema = z.object({
+  examId: uuid,
+  students: z.array(uuid).min(1, "Choose the students").max(5000, "Add up to 5,000 students at a time"),
+  centreId: uuid.nullable(),
+});
+
+export const addMarkStudentSchema = z.object({
+  examId: uuid,
+  name: z.string().trim().max(180, "The name is too long"),
+  no: z.string().trim().max(30, "The ID is too long"),
+  centreId: uuid.nullable(),
+});
+
+/** A missing key leaves that one as it is. */
+export const setSheetsSchema = z.object({
+  examId: uuid,
+  rows: z
+    .array(
+      z.object({
+        studentId: uuid,
+        centreId: uuid.nullable().optional(),
+        remarks: z.string().trim().max(300, "A remark can have up to 300 letters").optional(),
+      }),
+    )
+    .min(1, "Choose the students")
+    .max(1000, "Change up to 1,000 students at a time"),
+});
+
+/** The emails and IDs of a marks file, to find their students. */
+export const fileStudentsSchema = z.object({
+  emails: z.array(z.string().max(200)).max(2000, "A file can have up to 2,000 students"),
+  nos: z.array(z.string().max(30)).max(2000, "A file can have up to 2,000 students"),
+});
+
+export const exportMarksSchema = z.object({
+  examId: uuid,
+  kind: z.enum(["lms", "excel"]),
+  /** The students in the file. */
+  students: z.array(uuid).min(1, "There are no students to export").max(5000),
+  emails: z.boolean(),
+});
+
+export const assignSchema = z.object({
+  examId: uuid,
+  parts: z.array(uuid).min(1, "Choose a paper").max(20),
+  students: z.array(uuid).min(1, "Choose the students").max(5000),
+  userId: uuid.nullable(),
+});
+
+export const shareSchema = z.object({
+  examId: uuid,
+  parts: z.array(uuid).min(1, "Choose a paper").max(20),
+  users: z.array(uuid).min(1, "Choose who marks").max(50, "Choose up to 50 people"),
+  centreId: uuid.nullable(),
+  counts: z.array(z.int("Type whole numbers").min(0, "Type whole numbers")).max(50).nullable(),
+});
+
+export const markCheckSchema = z.object({
+  sheetId: uuid,
+  partId: uuid,
+  marks: z.number("Type a mark").min(0, "A mark cannot be below 0").max(1000, "This mark is too high"),
+});
+export const markFixSchema = markCheckSchema.omit({ marks: true });
+
+export const paperCountSchema = z.object({
+  examId: uuid,
+  centreId: uuid,
+  partId: uuid,
+  received: z.int("Type a whole number").min(0, "Type a number between 0 and 5,000").max(5000, "Type a number between 0 and 5,000").nullable(),
+});

@@ -3,12 +3,24 @@
 import { HoverPrefetchLink } from "@/components/hover-prefetch-link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 import { motion, useReducedMotion } from "motion/react";
 import { ChevronRightIcon, ChevronsUpDownIcon, LandmarkIcon, LogOutIcon, UserIcon } from "lucide-react";
 
 import { BrandLogo } from "@/components/brand-logo";
 import ShinyText from "@/components/reactbits/shiny-text";
-import { unsubscribePushEndpoint } from "@/lib/auth/client-signout";
+import { submitSignOut } from "@/lib/auth/client-signout";
+import { hasUnsent, leaveAnyway, sendBeforeSignOut } from "@/lib/marks/before-sign-out";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -99,6 +111,22 @@ export function AppSidebar({
         ? { ...item, badge: tuteAlerts }
         : item,
   );
+
+  /** Marks that could not be sent when signing out. */
+  const [unsent, setUnsent] = useState(0);
+  const signOut = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (hasUnsent()) {
+      const sending = toast.loading("Sending your marks");
+      const left = await sendBeforeSignOut();
+      toast.dismiss(sending);
+      if (left) {
+        setUnsent(left);
+        return;
+      }
+    }
+    await submitSignOut();
+  };
 
   const reduceMotion = useReducedMotion();
   const isActive = (item: NavItem) => {
@@ -225,8 +253,7 @@ export function AppSidebar({
                   </HoverPrefetchLink>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <form action="/auth/signout" method="post" onSubmit={signOutWithAlerts}>
-                  <input type="hidden" name="endpoint" />
+                <form action="/auth/signout" method="post" onSubmit={signOut}>
                   <DropdownMenuItem asChild variant="destructive">
                     <button type="submit" className="w-full">
                       <LogOutIcon /> Log out
@@ -239,6 +266,28 @@ export function AppSidebar({
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
+      <AlertDialog open={unsent > 0} onOpenChange={(open) => !open && setUnsent(0)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{unsent === 1 ? "1 mark is" : `${unsent} marks are`} not sent yet</AlertDialogTitle>
+            <AlertDialogDescription>
+              There is no connection. If you sign out, they stay on this device and are sent when you open the same exam
+              again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Stay signed in</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                leaveAnyway();
+                void submitSignOut();
+              }}
+            >
+              Sign out, keep them here
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Sidebar>
   );
 }
@@ -292,21 +341,4 @@ function NavFolderItem({
       )}
     </SidebarMenuItem>
   );
-}
-
-/**
- * Before logging out, switch this phone's alerts off and tell the server which
- * phone it was, so the next person on this device doesn't get them.
- */
-function signOutWithAlerts(event: React.FormEvent<HTMLFormElement>) {
-  const form = event.currentTarget;
-  if (form.dataset.ready) return; // second pass: let the browser submit
-  event.preventDefault();
-  void unsubscribePushEndpoint().then((endpoint) => {
-    if (endpoint) {
-      (form.elements.namedItem("endpoint") as HTMLInputElement).value = endpoint;
-    }
-    form.dataset.ready = "1";
-    form.requestSubmit();
-  });
 }

@@ -1,0 +1,143 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { signedAvatarUrls } from "@/lib/core/storage";
+import { toConfig, toCounts, toRows, type Changes } from "@/lib/marks/desk";
+import type { Centre } from "@/lib/marks/details-queries";
+import { DEFAULT_MAX } from "@/lib/marks/score";
+import type { ExamConfig, PaperCount, SheetRow, StudentLite, TeamMember } from "@/lib/marks/types";
+import { allRows } from "@/lib/supabase/all-rows";
+import type { Database } from "@/lib/supabase/database.types";
+
+type Client = SupabaseClient<Database>;
+const ID_CHUNK = 100; // ids in one web address
+
+export type DeskExam = { id: string; name: string; batch: string; date: string | null; state: "open" | "locked" | null };
+export type DeskData = {
+  config: ExamConfig;
+  rows: SheetRow[];
+  /** Everyone who can sit this exam: its exam year, and anyone else already on it. */
+  students: StudentLite[];
+  counts: PaperCount[];
+  now: string;
+  sheetsKey: string;
+};
+export type ExamPapers = { id: string; name: string; max: number }[];
+
+const year = (batch: string, date: string | null) => Number(/20[234]\d/.exec(batch)?.[0] ?? date?.slice(0, 4)) || null;
+
+/** Exams opened for marking, and for Operators the active ones that are not. Newest first. */
+export async function getDeskExams(supabase: Client, operator: boolean): Promise<DeskExam[]> {
+  const [opened, exams, batches] = await Promise.all([
+    supabase.from("mark_exams").select("exam_id, state"),
+    supabase.from("exams").select("id, name, batch_id, exam_date, is_active").order("exam_date", { ascending: false }).order("name"),
+    supabase.from("batches").select("id, name"),
+  ]);
+  for (const r of [opened, exams, batches]) if (r.error) throw new Error(r.error.message);
+  const state = new Map(opened.data!.map((x) => [x.exam_id, x.state]));
+  const batch = new Map(batches.data!.map((b) => [b.id, b.name]));
+  return exams
+    .data!.filter((e) => state.has(e.id) || (operator && e.is_active))
+    .map((e) => ({ id: e.id, name: e.name, batch: batch.get(e.batch_id) ?? "", date: e.exam_date, state: state.get(e.id) ?? null }));
+}
+
+/** The exam to show first: the one asked for, the last one used, then the open one nearest to today. */
+export function pickExam(exams: DeskExam[], asked: (string | null)[], today: string): DeskExam | null {
+  const opened = exams.filter((e) => e.state);
+  for (const id of asked) {
+    const exam = opened.find((e) => e.id === id);
+    if (exam) return exam;
+  }
+  const away = (e: DeskExam) => (e.date ? Math.abs(Date.parse(e.date) - Date.parse(today)) : Infinity);
+  const open = opened.filter((e) => e.state === "open");
+  return [...(open.length ? open : opened)].sort((a, b) => away(a) - away(b) || 0)[0] ?? null;
+}
+
+const STUDENT = "id, student_no, full_name, district, exam_year, centre_id, to_check" as const;
+type StudentRow = Pick<
+  Database["public"]["Tables"]["mark_students"]["Row"],
+  "id" | "student_no" | "full_name" | "district" | "exam_year" | "centre_id" | "to_check"
+>;
+export const toStudent = (s: StudentRow): StudentLite => ({
+  id: s.id,
+  no: s.student_no,
+  name: s.full_name,
+  district: s.district,
+  year: s.exam_year,
+  centreId: s.centre_id,
+  toCheck: s.to_check,
+});
+
+/** Everything the desk works with for one exam. null when the exam is not open for marking. */
+export async function getDesk(supabase: Client, exam: DeskExam): Promise<DeskData | null> {
+  const examYear = year(exam.batch, exam.date);
+  const [all, ofYear] = await Promise.all([
+    supabase.rpc("mark_changes", { p_exam: exam.id, p_since: null }),
+    examYear
+      ? allRows((from, to) =>
+          supabase.from("mark_students").select(STUDENT).eq("exam_year", examYear).order("id").range(from, to),
+        )
+      : [],
+  ]);
+  if (all.error) throw new Error(all.error.message);
+  if (!all.data) return null;
+  const changes = all.data as unknown as Changes;
+
+  const students = new Map(ofYear.map((s) => [s.id, toStudent(s)]));
+  const others = changes.sheets.map((s) => s.student_id).filter((id) => !students.has(id));
+  const chunks = Array.from({ length: Math.ceil(others.length / ID_CHUNK) }, (_, i) =>
+    supabase.from("mark_students").select(STUDENT).in("id", others.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK)),
+  );
+  for (const r of await Promise.all(chunks)) {
+    if (r.error) throw new Error(r.error.message);
+    for (const s of r.data) students.set(s.id, toStudent(s));
+  }
+  return {
+    config: { examId: exam.id, label: exam.name, year: examYear, ...toConfig(changes) },
+    rows: toRows(changes, students),
+    students: [...students.values()],
+    counts: toCounts(changes),
+    now: changes.now,
+    sheetsKey: changes.sheets_key,
+  };
+}
+
+/** Who marks, and the halls. The same for every exam, so it is read once when the page opens. */
+export async function getTeamAndCentres(supabase: Client): Promise<{ team: TeamMember[]; centres: Centre[] }> {
+  const [team, centres] = await Promise.all([
+    supabase.rpc("mark_team"),
+    supabase.from("centres").select("id, name, is_active").order("sort_order").order("name"),
+  ]);
+  if (team.error) throw new Error(team.error.message);
+  if (centres.error) throw new Error(centres.error.message);
+  const avatars = await signedAvatarUrls(supabase, team.data.map((m) => m.avatar_path));
+  return {
+    team: team.data.map((m) => ({
+      id: m.id,
+      fullName: m.full_name,
+      avatarUrl: (m.avatar_path && avatars.get(m.avatar_path)) ?? null,
+      roleNames: m.role_names,
+      markingRole: m.marking_role,
+      canEdit: m.can_edit,
+      daysOff: m.days_off as TeamMember["daysOff"],
+    })),
+    centres: centres.data.map((c) => ({ id: c.id, name: c.name, active: c.is_active })),
+  };
+}
+
+/** The papers of every exam that can still be opened, with the full marks to start from. */
+export async function getExamPapers(supabase: Client, examIds: string[]): Promise<Record<string, ExamPapers>> {
+  if (!examIds.length) return {};
+  const { data, error } = await supabase
+    .from("exam_parts")
+    .select("id, exam_id, name, max_marks, sort_order")
+    .in("exam_id", examIds)
+    .order("sort_order")
+    .order("name");
+  if (error) throw new Error(error.message);
+  const out: Record<string, ExamPapers> = {};
+  for (const p of data) (out[p.exam_id] ??= []).push({ id: p.id, name: p.name, max: p.max_marks });
+  // The owner's rule: two papers are out of 50 each, also where the exam still says 100.
+  for (const papers of Object.values(out))
+    if (papers.length === 2) for (const p of papers) if (p.max === 100) p.max = DEFAULT_MAX;
+  return out;
+}
