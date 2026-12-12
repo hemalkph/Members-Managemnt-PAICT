@@ -1,6 +1,6 @@
 // What a marker last used on the Marks desk, kept in cookies so the server draws the right view at once.
 
-export const DESK_VIEWS = ["mark", "all", "team"] as const;
+export const DESK_VIEWS = ["mark", "all", "results", "team"] as const;
 export type DeskView = (typeof DESK_VIEWS)[number];
 
 export type DeskPrefs = {

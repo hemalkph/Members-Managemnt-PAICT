@@ -16,6 +16,7 @@ import { entryOf } from "@/lib/marks/types";
 export const VIEWS: { value: DeskView; label: string }[] = [
   { value: "mark", label: "Mark" },
   { value: "all", label: "All students" },
+  { value: "results", label: "Results" },
   { value: "team", label: "Team" },
 ];
 export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "import" | "export";

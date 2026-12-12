@@ -24,9 +24,13 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocal
 const GRADE: Record<string, string> = {
   A: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   B: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  C: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  C: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
   S: "bg-amber-500/20 text-amber-800 dark:text-amber-300",
 };
+
+/** The same grades as solid marks in a chart. Checked to stay apart for colour blind readers, light and dark. */
+const GRADE_FILL: Record<string, string> = { A: "bg-emerald-600", B: "bg-sky-600", C: "bg-violet-600", S: "bg-amber-600", F: "bg-rose-600" };
+export const gradeFill = (grade: string) => GRADE_FILL[grade] ?? "bg-muted-foreground";
 
 /** The grade is never shown without the real mark beside it, so this takes both. */
 export function FinalMark({ score, className }: { score: Score; className?: string }) {
