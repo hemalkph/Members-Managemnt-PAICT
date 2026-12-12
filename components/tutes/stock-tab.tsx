@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/empty-state";
 import { BOOKLET_KIND_META, BookletEmblem, SupplyGauge, VERDICT_TEXT_CLASS } from "@/components/tutes/booklet-emblem";
 import type { DialogState, StockFilter } from "@/components/tutes/shared";
 import { BinTag } from "@/components/tutes/rack/bin-tag";
+import { EmptyRackArt } from "@/components/tutes/rack/empty-rack-art";
 import { RackView } from "@/components/tutes/rack/rack-view";
 import { TuteInspector } from "@/components/tutes/tute-inspector";
 import { Button } from "@/components/ui/button";
@@ -38,13 +39,16 @@ import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { inferTuteKind, leftThisMonth, shelfVerdict } from "@/lib/tutes/helpers";
 import { SHELF_GROUPS, inShelfGroup, shelfGroupCounts } from "@/lib/tutes/desk";
 import {
+  RACK_DENSITY_COOKIE,
   RACK_GROUP_COOKIE,
   STOCK_VIEW_COOKIE,
+  bayPrimaryAction,
   nextRackFocus,
   rackKeyIgnored,
   prefCookie,
   rackShelves,
   shelfGrid,
+  type RackDensity,
   type RackGroupBy,
   type RackKey,
   type RackPlace,
@@ -79,8 +83,11 @@ export function StockTab({
   onViewChange,
   groupBy,
   onGroupChange,
+  density,
+  onDensityChange,
   rackPlaces,
   onSavePlace,
+  onQuickCount,
 }: {
   rows: TuteStockRow[];
   moves: TuteMove[];
@@ -104,19 +111,24 @@ export function StockTab({
   onOpenReceive: (tuteId: string) => void;
   onOpenHistory: (tuteId: string) => void;
   onDelete: (row: TuteStockRow) => void;
-  /** The view and rack grouping, remembered in cookies read on the server so the first paint matches. */
+  /** The view, rack grouping and size, remembered in cookies read on the server so the first paint matches. */
   view: StockView;
   onViewChange: (next: StockView) => void;
   groupBy: RackGroupBy;
   onGroupChange: (next: RackGroupBy) => void;
+  density: RackDensity;
+  onDensityChange: (next: RackDensity) => void;
   /** Store-room places by tute id; the "Shelf places" grouping shows once any is set. */
   rackPlaces: Record<string, RackPlace>;
   onSavePlace: (tuteId: string, place: RackPlace | null) => Promise<boolean>;
+  onQuickCount: (tuteId: string, counted: number) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
   // Typing stays instant; the list or rack catches up a frame later.
   const query = useDeferredValue(search);
   const [selectedId, setSelectedId] = useState<string | null>(() => rows[0]?.tute_id ?? null);
+  const [bayActive, setBayActive] = useState(false);
+  const [quickCountOpen, setQuickCountOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [unscheduledOpen, setUnscheduledOpen] = useState(false);
   const [, startTransition] = useTransition();
@@ -131,6 +143,10 @@ export function StockTab({
   const changeGroup = (next: RackGroupBy) => {
     document.cookie = prefCookie(RACK_GROUP_COOKIE, next);
     startTransition(() => onGroupChange(next));
+  };
+  const changeDensity = (next: RackDensity) => {
+    document.cookie = prefCookie(RACK_DENSITY_COOKIE, next);
+    startTransition(() => onDensityChange(next));
   };
 
   // The wide Inspector sticks below the glass toolbar, whose height changes as it wraps.
@@ -183,10 +199,27 @@ export function StockTab({
   }, [selectedId, visibleRows, rows]);
 
   // Arrow keys move between booklets: ↑ ↓ in the list; along and between shelves on the rack.
+  // Pressing C opens inline quick count on the rack; Escape clears the active bay selection.
   useEffect(() => {
-    if (orderedIds.length < 2) return;
     const onRack = view === "rack";
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (onRack && e.key === "Escape" && (bayActive || inspectorOpen)) {
+        if (rackKeyIgnored(e)) return;
+        setQuickCountOpen(false);
+        setBayActive(false);
+        setInspectorOpen(false);
+        return;
+      }
+      if (onRack && canEdit && (e.key === "c" || e.key === "C") && activeRow) {
+        if (rackKeyIgnored(e)) return;
+        e.preventDefault();
+        setSelectedId(activeRow.tute_id);
+        setBayActive(true);
+        setQuickCountOpen(true);
+        return;
+      }
+      if (orderedIds.length < 2) return;
       const vertical = e.key === "ArrowDown" || e.key === "ArrowUp";
       const sideways = e.key === "ArrowLeft" || e.key === "ArrowRight";
       if (!vertical && !(onRack && sideways)) return;
@@ -205,22 +238,24 @@ export function StockTab({
       if (!next) return;
       e.preventDefault();
       setSelectedId(next);
+      setQuickCountOpen(false);
       if (onRack) {
         const id = next;
-        requestAnimationFrame(() =>
-          document
-            .querySelector(`[data-bay="${CSS.escape(id)}"]`)
-            ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-        );
+        requestAnimationFrame(() => {
+          const el = document.querySelector<HTMLElement>(`[data-bay="${CSS.escape(id)}"]`);
+          el?.focus({ preventScroll: true });
+          el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [orderedIds, grid, activeRow, view]);
+  }, [orderedIds, grid, activeRow, view, canEdit, bayActive, inspectorOpen]);
 
   // Stable, so a memoised rack bay only re-renders when its own booklet changes.
   const handleSelectRow = useCallback((row: TuteStockRow) => {
     setSelectedId(row.tute_id);
+    setBayActive(true);
     setInspectorOpen(true);
   }, []);
 
@@ -359,6 +394,7 @@ export function StockTab({
       {rows.length === 0 ? (
         <EmptyState
           icon={BookCopyIcon}
+          art={<EmptyRackArt />}
           title="No tutes in this batch yet"
           description="Add the batch's tutes here with their opening stock, then schedule them for each class and month."
           action={
@@ -403,11 +439,32 @@ export function StockTab({
                 storage={rack.storage}
                 held={reserved}
                 coverUrls={coverUrls}
-                selectedId={activeRow?.tute_id ?? null}
+                selectedId={bayActive || inspectorOpen ? (activeRow?.tute_id ?? null) : null}
+                activeRow={activeRow}
+                inspectorOpen={inspectorOpen}
+                quickCountOpen={quickCountOpen}
+                onQuickCountOpenChange={setQuickCountOpen}
+                hasOpenJob={activeRow ? (openJobsByTute.get(activeRow.tute_id) ?? []).length > 0 : false}
+                groupBy={rackGroup}
+                density={density}
+                onDensityChange={changeDensity}
+                canEdit={canEdit}
+                rackPlaces={rackPlaces}
                 collapseStorage={collapseUnscheduled}
                 storageOpen={unscheduledOpen}
                 onStorageOpenChange={setUnscheduledOpen}
                 onSelect={handleSelectRow}
+                onClearSelection={() => {
+                  setQuickCountOpen(false);
+                  setBayActive(false);
+                  setInspectorOpen(false);
+                }}
+                onToggleInspector={() => setInspectorOpen((v) => !v)}
+                onQuickCount={onQuickCount}
+                onGive={(r) => onOpenDialog({ kind: "issue", row: r })}
+                onReceive={onOpenReceive}
+                onOrder={(r) => onOpenDialog({ kind: "job", row: r })}
+                onSavePlace={onSavePlace}
                 storageLabel={storageLabel}
               />
             ) : (
@@ -446,7 +503,13 @@ export function StockTab({
               Click a booklet to see its classes and history.{" "}
               {view === "rack" ? (
                 <>
-                  <Kbd>↑</Kbd> <Kbd>↓</Kbd> <Kbd>←</Kbd> <Kbd>→</Kbd> move along the rack.
+                  <Kbd>↑</Kbd> <Kbd>↓</Kbd> <Kbd>←</Kbd> <Kbd>→</Kbd> move along the rack
+                  {canEdit && (
+                    <>
+                      {" · "}
+                      <Kbd>C</Kbd> quick count
+                    </>
+                  )}
                 </>
               ) : (
                 <>
@@ -540,17 +603,7 @@ function ShelfRow({
   const kind = inferTuteKind(row.name, row.code);
   const kindMeta = BOOKLET_KIND_META[kind];
 
-  const short = row.status === "out" || row.status === "low";
-  const mainAction =
-    row.status === "not_counted"
-      ? "count"
-      : short
-        ? hasOpenJob
-          ? "receive"
-          : "order"
-        : row.status === "not_scheduled"
-          ? "count"
-          : "give";
+  const mainAction = bayPrimaryAction(row, hasOpenJob);
 
   return (
     <div

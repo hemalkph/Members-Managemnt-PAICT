@@ -3,15 +3,19 @@ import { tutePlaceSchema } from "@/lib/core/validation";
 import type { TuteClassNeed, TuteStockRow } from "@/lib/supabase/database.types";
 import {
   bayHeight,
+  bayPrimaryAction,
   STOCK_VIEW_COOKIE,
   nextRackFocus,
+  nextShelfSlot,
   prefCookie,
   rackShelves,
+  readRackDensity,
   readRackGroup,
   readStockView,
   settleDelay,
   shelfCopies,
   shelfGrid,
+  shelfNameFromKey,
   stackMetrics,
 } from "@/lib/tutes/rack";
 
@@ -184,16 +188,42 @@ describe("saved choices", () => {
 });
 
 describe("bayHeight", () => {
-  it("fits the tallest pile on the shelf", () => {
-    expect(bayHeight([])).toBe(84);
-    expect(bayHeight([{ layers: 0, pressLayers: 0 }])).toBe(84);
-    expect(bayHeight([{ layers: 12, pressLayers: 4 }])).toBe(184);
+  it("fits the tallest pile on the shelf in both comfort and compact modes", () => {
+    expect(bayHeight([])).toBe(96);
+    expect(bayHeight([{ layers: 0, pressLayers: 0 }])).toBe(96);
+    expect(bayHeight([{ layers: 12, pressLayers: 4 }])).toBe(208);
     expect(
       bayHeight([
         { layers: 2, pressLayers: 0 },
         { layers: 0, pressLayers: 1 },
       ]),
-    ).toBe(106);
+    ).toBe(130);
+    expect(bayHeight([{ layers: 12, pressLayers: 4 }], "compact")).toBe(152);
+  });
+});
+
+describe("rack quick helpers", () => {
+  it("reads density cookie safely", () => {
+    expect(readRackDensity("compact")).toBe("compact");
+    expect(readRackDensity("comfort")).toBe("comfort");
+    expect(readRackDensity(undefined)).toBe("comfort");
+  });
+
+  it("extracts physical shelf name from place shelf keys", () => {
+    expect(shelfNameFromKey("place:B2")).toBe("B2");
+    expect(shelfNameFromKey("urgent")).toBeNull();
+  });
+
+  it("picks the next open slot on a physical shelf", () => {
+    expect(nextShelfSlot([row({ tute_id: "a" }), row({ tute_id: "b" })], { a: { shelf: "A", slot: 3 } })).toBe(4);
+    expect(nextShelfSlot([], {})).toBe(1);
+  });
+
+  it("picks the same primary action for rack dock and list rows", () => {
+    expect(bayPrimaryAction(row({ status: "not_counted" }), false)).toBe("count");
+    expect(bayPrimaryAction(row({ status: "low" }), true)).toBe("receive");
+    expect(bayPrimaryAction(row({ status: "out" }), false)).toBe("order");
+    expect(bayPrimaryAction(row({ status: "ok" }), false)).toBe("give");
   });
 });
 
@@ -228,6 +258,17 @@ describe("rackShelves by shelf place", () => {
     const rows = [row({ tute_id: "x" }), row({ tute_id: "y" })];
     const { shelves } = rackShelves(rows, "place", { x: { shelf: "10", slot: null }, y: { shelf: "2", slot: null } });
     expect(shelves.map((s) => s.title)).toEqual(["Shelf 2", "Shelf 10"]);
+  });
+
+  it("keeps placed unscheduled booklets on their physical shelf instead of hiding them in storage", () => {
+    const rows = [
+      row({ tute_id: "p", status: "not_scheduled", name: "Placed" }),
+      row({ tute_id: "u", status: "not_scheduled", name: "Unplaced" }),
+    ];
+    const { shelves, storage } = rackShelves(rows, "place", { p: { shelf: "A", slot: 1 } });
+    expect(shelves.map((s) => s.title)).toEqual(["Shelf A"]);
+    expect(ids(shelves)).toEqual([["p"]]);
+    expect(storage.map((r) => r.tute_id)).toEqual(["u"]);
   });
 });
 

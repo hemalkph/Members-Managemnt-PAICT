@@ -23,6 +23,7 @@ import { BinTag } from "@/components/tutes/rack/bin-tag";
 import { KIND, STATUS, type DialogState } from "@/components/tutes/shared";
 import { StatusDot } from "@/components/fx/status-dot";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -169,6 +170,7 @@ function TuteInspectorBody({
   const fileRef = useRef<HTMLInputElement>(null);
   const captureRef = useRef<HTMLInputElement>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [coverPreviewOpen, setCoverPreviewOpen] = useState(false);
   const left = leftThisMonth(row);
   const free = Math.max(row.on_hand - held, 0);
   const verdict = shelfVerdict(row);
@@ -220,8 +222,13 @@ function TuteInspectorBody({
             </>
           )}
           {coverUrl ? (
-            // A printed cover is there to be read: the lens magnifies it. Change it from the links beside it.
-            <Lens zoomFactor={2} lensSize={140} className="shrink-0 rounded-md">
+            // Click to inspect the full printed cover with the magnifying lens.
+            <button
+              type="button"
+              onClick={() => setCoverPreviewOpen(true)}
+              aria-label={`Inspect cover photo for ${row.name}`}
+              className="focus-visible:ring-ring/50 shrink-0 cursor-zoom-in rounded-md focus-visible:ring-[3px] focus-visible:outline-none"
+            >
               <BookletEmblem
                 name={row.name}
                 code={row.code}
@@ -230,7 +237,7 @@ function TuteInspectorBody({
                 size="lg"
                 glare
               />
-            </Lens>
+            </button>
           ) : canEdit ? (
             <button
               type="button"
@@ -459,7 +466,12 @@ function TuteInspectorBody({
             </div>
           )}
 
-          <ShelfPlaceRow place={place} canEdit={canEdit} onSave={(p) => onSavePlace(row.tute_id, p)} />
+          <ShelfPlaceRow
+            key={`${place?.shelf ?? ""}:${place?.slot ?? ""}`}
+            place={place}
+            canEdit={canEdit}
+            onSave={(p) => onSavePlace(row.tute_id, p)}
+          />
 
           {/* Class Demand Breakdown (always visible, no hidden popover!) */}
           <div className="space-y-2.5 p-4">
@@ -551,6 +563,22 @@ function TuteInspectorBody({
           </div>
         </div>
       </div>
+      {coverUrl && (
+        <Dialog open={coverPreviewOpen} onOpenChange={setCoverPreviewOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="text-base font-medium">{row.name}</DialogTitle>
+            </DialogHeader>
+            <Lens zoomFactor={2.2} lensSize={140} className="bg-muted mx-auto w-full max-w-xs rounded-lg border">
+              {/* eslint-disable-next-line @next/next/no-img-element -- Private signed Supabase URL */}
+              <img src={coverUrl} alt={`${row.name} full cover`} className="aspect-[3/4] w-full object-cover" />
+            </Lens>
+            <p className="text-muted-foreground text-center text-xs">
+              Hover or press and hold to magnify the printed cover
+            </p>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -623,14 +651,15 @@ function ShelfPlaceRow({
   }
 
   const name = shelf.trim();
-  const changed = name !== savedShelf || slot !== savedSlot;
+  const effectiveSlot = name ? slot : "";
+  const changed = name !== savedShelf || effectiveSlot !== savedSlot;
   return (
     <form
       className="space-y-2 p-4"
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);
-        await onSave(name ? { shelf: name, slot: slot ? Number(slot) : null } : null);
+        await onSave(name ? { shelf: name, slot: effectiveSlot ? Number(effectiveSlot) : null } : null);
         setSaving(false);
       }}
     >
@@ -641,14 +670,18 @@ function ShelfPlaceRow({
           placeholder="Shelf"
           maxLength={20}
           value={shelf}
-          onChange={(e) => setShelf(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setShelf(next);
+            if (!next.trim()) setSlot("");
+          }}
           className="h-8 min-w-0 flex-1"
         />
         <Input
           aria-label="Bay on the shelf"
           placeholder="Bay"
           inputMode="numeric"
-          value={slot}
+          value={effectiveSlot}
           onChange={(e) => setSlot(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3))}
           disabled={!name}
           className="h-8 w-20"

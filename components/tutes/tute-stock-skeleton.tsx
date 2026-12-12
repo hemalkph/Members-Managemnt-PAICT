@@ -26,17 +26,17 @@ export function TuteStockSkeleton({ view = "list" }: { view?: StockView }) {
       </div>
 
       {view === "rack" ? (
-        <div className="relative space-y-6 px-4 sm:px-5">
-          <div className="bg-muted absolute inset-y-0 left-0 w-2 rounded-sm" />
-          <div className="bg-muted absolute inset-y-0 right-0 w-2 rounded-sm" />
+        <div className="bg-card/40 border-foreground/8 relative space-y-6 overflow-hidden rounded-xl border px-4 py-4">
+          <div className="bg-muted absolute inset-y-0 left-0 w-4" />
+          <div className="bg-muted absolute inset-y-0 right-0 w-4" />
           {Array.from({ length: 3 }).map((_, s) => (
-            <div key={s} className="space-y-2">
-              <Skeleton className="h-4 w-56" />
-              <div className="bg-muted/40 overflow-hidden rounded-t-lg pt-3">
-                <div className="flex">
+            <div key={s} className="space-y-1.5">
+              <Skeleton className="mx-3 h-4 w-56" />
+              <div className="bg-muted/40 overflow-hidden border-y pt-4">
+                <div className="flex px-2">
                   {Array.from({ length: 5 }).map((_, b) => (
-                    <div key={b} className="flex w-28 shrink-0 flex-col items-center">
-                      <div className="flex h-[120px] flex-col items-center justify-end">
+                    <div key={b} className="flex w-36 shrink-0 flex-col items-center">
+                      <div className="flex h-[128px] flex-col items-center justify-end pb-3">
                         <Skeleton className="h-20 w-16 rounded-md" />
                         <Skeleton className="mt-px h-8 w-[68px] rounded-sm" />
                       </div>
@@ -46,7 +46,7 @@ export function TuteStockSkeleton({ view = "list" }: { view?: StockView }) {
                     </div>
                   ))}
                 </div>
-                <div className="bg-muted -mt-9 h-9" />
+                <div className="bg-muted -mt-16 h-16" />
               </div>
             </div>
           ))}

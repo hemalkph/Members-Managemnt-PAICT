@@ -77,6 +77,7 @@ describe("bayPropsEqual", () => {
   it("re-renders when a drawn field or a prop changes", () => {
     const a = props();
     expect(bayPropsEqual(a, { ...a, row: { ...a.row, on_hand: 95 } })).toBe(false);
+    expect(bayPropsEqual(a, { ...a, row: { ...a.row, print_by: "2026-12-15" } })).toBe(false);
     expect(bayPropsEqual(a, { ...a, selected: true })).toBe(false);
     expect(bayPropsEqual(a, { ...a, held: 5 })).toBe(false);
   });
