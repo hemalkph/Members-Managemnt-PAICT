@@ -1380,3 +1380,85 @@ export const studentDetailSchema = z.object({
 export type StudentDetailInput = z.infer<typeof studentDetailSchema>;
 
 export const studentMergeSchema = z.object({ from: uuid, into: uuid });
+
+// ------------------------------------------------------------------ Marks desk
+
+// Whether a mark fits the paper is decided by the database, one mark at a time, so one bad mark never stops the others.
+export const marksSaveSchema = z.object({
+  examId: uuid,
+  edits: z
+    .array(
+      z.object({
+        studentId: uuid,
+        partId: uuid,
+        status: z.enum(["waiting", "marked", "missing"]),
+        marks: z.number().nullable(),
+        version: z.int().min(0),
+        centreId: uuid.nullable(),
+      }),
+    )
+    .min(1, "There are no marks to send")
+    .max(200, "Send up to 200 marks at a time"),
+});
+
+export const openExamSchema = z.object({
+  examId: uuid,
+  passPercent: z.number("Type the pass mark").min(0, "The pass mark must be between 0 and 100").max(100, "The pass mark must be between 0 and 100"),
+  grades: z.array(z.object({ grade: z.string().max(3), min: z.number("Type a mark for every grade") })).max(10),
+  parts: z
+    .array(z.object({ id: uuid, max: z.number("Type the full marks").positive("Full marks must be more than 0").max(1000, "Full marks can be up to 1,000") }))
+    .min(1, "This exam has no papers yet"),
+});
+export type OpenExamInput = z.infer<typeof openExamSchema>;
+
+export const lockExamSchema = z.object({ examId: uuid, locked: z.boolean() });
+
+export const addSheetsSchema = z.object({
+  examId: uuid,
+  students: z.array(uuid).min(1, "Choose the students").max(5000, "Add up to 5,000 students at a time"),
+  centreId: uuid.nullable(),
+});
+
+export const addMarkStudentSchema = z.object({
+  examId: uuid,
+  name: z.string().trim().max(180, "The name is too long"),
+  no: z.string().trim().max(30, "The ID is too long"),
+  centreId: uuid.nullable(),
+});
+
+/** A missing key leaves that one as it is. */
+export const setSheetsSchema = z.object({
+  examId: uuid,
+  rows: z
+    .array(
+      z.object({
+        studentId: uuid,
+        centreId: uuid.nullable().optional(),
+        remarks: z.string().trim().max(300, "A remark can have up to 300 letters").optional(),
+      }),
+    )
+    .min(1, "Choose the students")
+    .max(1000, "Change up to 1,000 students at a time"),
+});
+
+export const assignSchema = z.object({
+  examId: uuid,
+  parts: z.array(uuid).min(1, "Choose a paper").max(20),
+  students: z.array(uuid).min(1, "Choose the students").max(5000),
+  userId: uuid.nullable(),
+});
+
+export const shareSchema = z.object({
+  examId: uuid,
+  parts: z.array(uuid).min(1, "Choose a paper").max(20),
+  users: z.array(uuid).min(1, "Choose who marks").max(50, "Choose up to 50 people"),
+  centreId: uuid.nullable(),
+  counts: z.array(z.int("Type whole numbers").min(0, "Type whole numbers")).max(50).nullable(),
+});
+
+export const paperCountSchema = z.object({
+  examId: uuid,
+  centreId: uuid,
+  partId: uuid,
+  received: z.int("Type a whole number").min(0, "Type a number between 0 and 5,000").max(5000, "Type a number between 0 and 5,000").nullable(),
+});

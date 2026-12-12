@@ -21,6 +21,9 @@ function isPrefetch(request: NextRequest) {
   );
 }
 
+/** The Marks desk asks for news by itself, so reading it must not count as someone being there. */
+const isPoll = (request: NextRequest) => request.method === "GET" && request.nextUrl.pathname.startsWith("/api/marks/");
+
 /** Refreshes the Supabase session cookie, enforces the idle timeout, and guards private pages. */
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -86,7 +89,7 @@ export async function updateSession(request: NextRequest) {
     return redirectTo("/");
   }
 
-  if (signedIn && !idleExpired && !isSignOut && !isConfirm && (lastActive === null || !isPrefetch(request))) {
+  if (signedIn && !idleExpired && !isSignOut && !isConfirm && (lastActive === null || !(isPrefetch(request) || isPoll(request)))) {
     const options = idleCookieOptions();
     request.cookies.set(LAST_ACTIVE_COOKIE, String(now));
     response.cookies.set(LAST_ACTIVE_COOKIE, String(now), options);

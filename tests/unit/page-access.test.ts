@@ -67,6 +67,14 @@ test("members can be given Student details, but not by default, and it needs the
   expect(ACTIVITY_CATEGORIES.marking.prefixes).toContain("student_details.");
 });
 
+test("the Marks desk can be given on its own, and needs the two-step code", () => {
+  const marker = { ...member, page_access: { marks: "edit" } };
+  expect(editablePages(member).map((p) => p.key)).toContain("marks");
+  expect(pageAccess({ ...member, page_access: null }, "marks")).toBe("none");
+  expect([pageAccess(marker, "marks"), pageAccess(marker, "student_details")]).toEqual(["edit", "none"]);
+  expect(pageNeedsTwoStep(member, "marks")).toBe(true);
+});
+
 test("every page that can be given has a place in the sidebar, with the same name and address", () => {
   const nav = new Map(ADMIN_NAV.map((n) => [n.page, n]));
   for (const p of PAGES) {

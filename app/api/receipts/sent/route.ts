@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { getActionContext } from "@/lib/auth";
 import { friendlyDbError } from "@/lib/core/action-result";
+import { sameSite } from "@/lib/core/same-site";
 import { uuid } from "@/lib/core/validation";
 
 /**
@@ -30,17 +31,4 @@ export async function POST(request: NextRequest) {
 
   revalidatePath("/admin/payments");
   return NextResponse.json({ sentAt: data });
-}
-
-/** The Origin's host must be the host the request was sent to (as Next's own server-action
- * check does), so it works on Vercel, on a LAN address and behind a proxy alike. */
-function sameSite(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host"))?.split(",")[0].trim();
-  if (!origin || !host) return false;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
 }
