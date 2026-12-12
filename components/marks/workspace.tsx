@@ -203,6 +203,7 @@ function Desk({
       ) : view === "results" ? (
         <ResultsView
           desk={desk}
+          people={people}
           centres={centres}
           state={results}
           onState={setResults}

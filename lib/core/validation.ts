@@ -1470,6 +1470,13 @@ export const shareSchema = z.object({
   counts: z.array(z.int("Type whole numbers").min(0, "Type whole numbers")).max(50).nullable(),
 });
 
+export const markCheckSchema = z.object({
+  sheetId: uuid,
+  partId: uuid,
+  marks: z.number("Type a mark").min(0, "A mark cannot be below 0").max(1000, "This mark is too high"),
+});
+export const markFixSchema = markCheckSchema.omit({ marks: true });
+
 export const paperCountSchema = z.object({
   examId: uuid,
   centreId: uuid,

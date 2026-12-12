@@ -11,7 +11,8 @@ import { EmptyState } from "@/components/empty-state";
 import { SlidingTabs } from "@/components/fx/sliding-tabs";
 import { IndexBoxes } from "@/components/marks/index-boxes";
 import { PaperCompare } from "@/components/marks/paper-compare";
-import { EntryText, FinalMark, gradeFill, markText, plural, shortPart, WROTE } from "@/components/marks/parts";
+import { EntryText, FinalMark, gradeFill, markText, plural, shortPart, WROTE, type People } from "@/components/marks/parts";
+import { SecondCheck } from "@/components/marks/second-check";
 import { ScoreSpreadChart } from "@/components/marks/score-spread-chart";
 import type { Desk } from "@/components/marks/use-desk";
 import { PillSwitcher } from "@/components/rare-ui/pill-switcher";
@@ -55,12 +56,14 @@ const one = (n: number) => n.toFixed(1);
 
 export function ResultsView({
   desk,
+  people,
   centres,
   state,
   onState,
   onOpen,
 }: {
   desk: Desk;
+  people: People;
   centres: Centre[];
   state: ResultsState;
   onState: (state: ResultsState) => void;
@@ -314,6 +317,8 @@ export function ResultsView({
           )}
         </>
       )}
+
+      {desk.me.operator && <SecondCheck desk={desk} people={people} centres={centres} />}
 
       <section ref={ledger} aria-label="Ranked students" className="scroll-mt-40 space-y-3">
         <div className="flex flex-wrap items-center gap-2">

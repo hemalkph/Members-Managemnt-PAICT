@@ -12,6 +12,8 @@ import {
   fileStudentsSchema,
   firstError,
   lockExamSchema,
+  markCheckSchema,
+  markFixSchema,
   openExamSchema,
   paperCountSchema,
   setSheetsSchema,
@@ -20,10 +22,12 @@ import {
   type OpenExamInput,
 } from "@/lib/core/validation";
 import { deskContext } from "@/lib/marks/access";
+import type { Check } from "@/lib/marks/check";
 import { inChunks } from "@/lib/marks/details-import";
 import { detailsSearch } from "@/lib/marks/details-filters";
 import { toStudent } from "@/lib/marks/queries";
 import type { EntryStatus, StudentLite } from "@/lib/marks/types";
+import { allRows } from "@/lib/supabase/all-rows";
 import type { Json } from "@/lib/supabase/database.types";
 
 // Marks are saved by /api/marks/save. Only opening and locking refresh the page: the desk keeps its own rows
@@ -249,4 +253,56 @@ export async function getHistoryAction(sheetId: string): Promise<ActionResult<Ma
       at: c.changed_at,
     })),
   };
+}
+
+/** The second checks of one exam. */
+export async function getChecksAction(examId: string): Promise<ActionResult<Check[]>> {
+  return run("operate", uuid, examId, async ({ supabase }, id) => {
+    try {
+      const rows = await allRows((from, to) =>
+        supabase
+          .from("mark_checks")
+          .select(
+            "sheet_id, part_id, entry_version, saved_marks, check_marks, corrected, marked_by, sheet:mark_sheets!inner(exam_id)",
+          )
+          .eq("sheet.exam_id", id)
+          .order("sheet_id")
+          .order("part_id")
+          .range(from, to),
+      );
+      const data = rows.map((c) => ({
+        sheetId: c.sheet_id,
+        partId: c.part_id,
+        version: c.entry_version,
+        saved: c.saved_marks,
+        typed: c.check_marks,
+        corrected: c.corrected,
+        markedBy: c.marked_by,
+      }));
+      return { data, error: null };
+    } catch (err) {
+      return { data: [], error: { message: (err as Error).message } };
+    }
+  });
+}
+
+/** Compare the mark read from a paper with the saved one. The saved mark is only told afterwards. */
+export async function checkMarkAction(
+  input: z.input<typeof markCheckSchema>,
+): Promise<ActionResult<{ agrees: boolean; saved_marks: number; version: number } | null>> {
+  return run("operate", markCheckSchema, input, async ({ supabase }, c) => {
+    const { data, error } = await supabase.rpc("mark_check_save", {
+      p_sheet: c.sheetId,
+      p_part: c.partId,
+      p_marks: c.marks,
+    });
+    return { data: data?.[0] ?? null, error };
+  });
+}
+
+/** Save the mark of your own check. The paper stays with its marker. Gives the new version of the mark. */
+export async function fixMarkAction(input: z.input<typeof markFixSchema>): Promise<ActionResult<number | null>> {
+  return run("operate", markFixSchema, input, ({ supabase }, c) =>
+    supabase.rpc("mark_check_fix", { p_sheet: c.sheetId, p_part: c.partId }),
+  );
 }
