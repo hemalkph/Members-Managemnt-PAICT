@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckIcon } from "lucide-react";
 import { AnswerSlip } from "@/components/marks/answer-slip";
@@ -10,6 +11,7 @@ import { centreOptions, plural, shortPart, type People } from "@/components/mark
 import { StudentSearch } from "@/components/marks/student-search";
 import type { Desk } from "@/components/marks/use-desk";
 import { PillSwitcher } from "@/components/rare-ui/pill-switcher";
+import { Button } from "@/components/ui/button";
 import { RubberSegment } from "@/components/reactbits/rubber-segment";
 import { newRow } from "@/lib/marks/desk";
 import type { Centre } from "@/lib/marks/details-queries";
@@ -75,6 +77,16 @@ export function MarkView({
     .flatMap((r) => partIds.map((p) => entryOf(r, p)))
     .filter((e) => e.markedBy === me.id && e.markedAt && Date.parse(e.markedAt) >= Date.parse(since))
     .map((e) => Date.parse(e.markedAt!));
+  const markedByMe = people.get(me.id)?.markingRole
+    ? rows.reduce((n, r) => n + partIds.filter((p) => entryOf(r, p).status === "marked" && entryOf(r, p).markedBy === me.id).length, 0)
+    : 0;
+  const logMarking = markedByMe > 0 && (
+    <Button asChild variant="outline" className="h-11 rounded-full md:h-9">
+      <Link href={`/work/marking?exam=${desk.examId}`}>
+        Log my marking <span className="text-muted-foreground font-mono tabular-nums">{markedByMe}</span>
+      </Link>
+    </Button>
+  );
   const [seen, setSeen] = useState(left);
   const [pileDone, setPileDone] = useState(false);
   if (left !== seen) {
@@ -142,8 +154,10 @@ export function MarkView({
               onOpenChange={setChoosingHall}
               className="h-11 md:h-9"
             />
+            {!pileDone && <div className="sm:ml-auto">{logMarking}</div>}
           </div>
         )}
+        {!open && logMarking && <div>{logMarking}</div>}
         <StudentSearch
           ref={search}
           students={desk.students}
@@ -185,7 +199,7 @@ export function MarkView({
             </motion.div>
           ) : pileDone ? (
             <motion.div key="done" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={tween("move")}>
-              <PileDone desk={desk} centreId={centreId} centres={centres} marked={mine.length} minutes={mine.length > 1 ? Math.round((Math.max(...mine) - Math.min(...mine)) / 60_000) : 0} />
+              <PileDone action={logMarking} desk={desk} centreId={centreId} centres={centres} marked={mine.length} minutes={mine.length > 1 ? Math.round((Math.max(...mine) - Math.min(...mine)) / 60_000) : 0} />
             </motion.div>
           ) : null}
         </AnimatePresence>
@@ -221,12 +235,14 @@ export function MarkView({
 }
 
 function PileDone({
+  action,
   desk,
   centreId,
   centres,
   marked,
   minutes,
 }: {
+  action: ReactNode;
   desk: Desk;
   centreId: string | null;
   centres: Centre[];
@@ -250,6 +266,7 @@ function PileDone({
             {g.marked} marked
           </p>
         ))}
+        {action && <div className="pt-3">{action}</div>}
       </div>
     </section>
   );

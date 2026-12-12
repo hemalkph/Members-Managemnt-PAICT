@@ -18,7 +18,7 @@ const ARIA: Record<Part, string> = { full: "full papers", mcq: "MCQ papers", ess
 /** One paper, or a set marked together (e.g. "RFP 04" = its MCQ and SE & Essay papers). */
 export type MarkingPaper = { id: string; paperIds: string[]; title: string; sub: string; parts: Part[] };
 
-type Counts = Record<string, Partial<Record<Part, string>>>;
+export type Counts = Record<string, Partial<Record<Part, string>>>;
 
 /**
  * Pick a paper, then enter how many papers were marked at each centre. A full
@@ -30,16 +30,19 @@ export function MarkingForm({
   canMcq,
   canEssay,
   canFull,
+  start,
 }: {
   papers: MarkingPaper[];
   centres: { id: string; name: string }[];
   canMcq: boolean;
   canEssay: boolean;
   canFull: boolean;
+  /** Filled in from the Marks desk. Nothing is sent until the member presses Send. */
+  start?: { paperId: string; counts: Counts };
 }) {
   const router = useRouter();
-  const [paperId, setPaperId] = useState(papers[0]?.id ?? "");
-  const [counts, setCounts] = useState<Counts>({});
+  const [paperId, setPaperId] = useState(start?.paperId ?? papers[0]?.id ?? "");
+  const [counts, setCounts] = useState<Counts>(start?.counts ?? {});
   const [pending, startTransition] = useTransition();
   const paper = papers.find((p) => p.id === paperId);
   const can: Record<Part, boolean> = { mcq: canMcq, essay: canEssay, full: canFull };
@@ -99,7 +102,7 @@ export function MarkingForm({
           value={paperId}
           onValueChange={(v) => {
             setPaperId(v);
-            setCounts({});
+            setCounts(start?.paperId === v ? start.counts : {});
           }}
         >
           <SelectTrigger id="marking-paper" className="w-full">
