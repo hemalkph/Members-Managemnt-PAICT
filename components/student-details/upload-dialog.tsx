@@ -178,6 +178,11 @@ export function UploadDialog({ initialFile, onClose }: { initialFile: File | nul
                 ))}
               </div>
             </fieldset>
+            {details.repeats > 0 && (
+              <p className="text-muted-foreground text-sm">
+                Students listed for more than one class are counted once.
+              </p>
+            )}
             {!details.hasIds && (
               <p className="text-sm">
                 This file has no student ID column. IDs already saved are kept, and new students are added without one.

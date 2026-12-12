@@ -83,6 +83,50 @@ describe("the student details file", () => {
     expect(out.rows.map((r) => r.email)).toEqual(["d@example.test"]);
   });
 
+  test("a student listed once for every class is one student", () => {
+    const out = parseDetailsSheets(
+      sheet(
+        HEADER,
+        ["Nadee Example", "n@example.test", "990001", "2027 A/L", "", "4"],
+        ["Kasun Madeup", "k@example.test", "990002", "2027 A/L", "Kandy", ""],
+        ["NADEE  example", "N@example.test", "", "2027 A/L", "Galle", "6"],
+        ["Nadee Example", "n@example.test", "990001", "2027 A/L", "Galle", ""],
+      ),
+    );
+    expect(out.problems).toEqual([]);
+    expect(out.repeats).toBe(2);
+    expect(out.rows).toHaveLength(2);
+    expect(out.rows[0]).toEqual({
+      rowNo: 2,
+      name: "Nadee Example",
+      email: "n@example.test",
+      studentNo: "990001",
+      year: 2027,
+      district: "Galle",
+      papers: 6,
+    });
+    expect(out.years).toEqual([{ year: 2027, count: 2, noId: 0 }]);
+  });
+
+  test("repeated rows that disagree on the ID or the year are held back", () => {
+    const out = parseDetailsSheets(
+      sheet(
+        HEADER,
+        ["Nadee Example", "n@example.test", "990001", "2027 A/L", "", ""],
+        ["Nadee Example", "n@example.test", "", "2027 A/L", "", ""],
+        ["Nadee Example", "n@example.test", "990009", "2027 A/L", "", ""],
+        ["Kasun Madeup", "k@example.test", "990002", "2026 A/L", "", ""],
+        ["Kasun Madeup", "k@example.test", "990002", "2027 A/L", "", ""],
+      ),
+    );
+    expect(out.rows).toEqual([]);
+    expect(out.repeats).toBe(0);
+    expect(out.problems).toEqual([
+      "Nadee Example has different details on different rows, n@example.test",
+      "Kasun Madeup has different details on different rows, k@example.test",
+    ]);
+  });
+
   test("the same email or ID twice in the file is held back, even far apart", () => {
     const out = parseDetailsSheets(
       sheet(
