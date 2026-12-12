@@ -19,6 +19,8 @@ export type DetailsFile = {
   rows: DetailRow[];
   years: { year: number; count: number; noId: number }[];
   problems: string[];
+  /** Rows joined into an earlier row of the same student. */
+  repeats: number;
   /** false when the file has no column for the student ID. */
   hasIds: boolean;
 };
@@ -63,6 +65,31 @@ const columnsOf = (row: string[]) => {
 const LIMITS = { name: 180, email: 200, no: 30, district: 80 } as const;
 const LIMIT_NAMES = { name: "a name", email: "an email", no: "an ID", district: "a district" } as const;
 
+/**
+ * The LMS lists a student once for every class they joined. Rows with the same email become one student
+ * when nothing on them disagrees. An empty cell disagrees with nothing.
+ */
+function joinRepeats(rows: DetailRow[]): DetailRow[] {
+  const agree = (a: string, b: string) => !a || !b || a.toLowerCase() === b.toLowerCase();
+  const groups = new Map<string, DetailRow[]>();
+  for (const r of rows) groups.set(r.email, [...(groups.get(r.email) ?? []), r]);
+  return [...groups.values()].flatMap((group) => {
+    const one = { ...group[0] };
+    for (const r of group.slice(1)) {
+      const same =
+        r.year === one.year &&
+        agree(r.name, one.name) &&
+        agree(r.studentNo, one.studentNo) &&
+        agree(r.district, one.district);
+      if (!same) return group;
+      one.studentNo ||= r.studentNo;
+      one.district ||= r.district;
+      if (r.papers !== null) one.papers = Math.max(one.papers ?? 0, r.papers);
+    }
+    return [one];
+  });
+}
+
 /** Rows that share a value, as "Nadee and Kasun have the same email". All of them are held back. */
 function holdBackRepeats(
   rows: DetailRow[],
@@ -76,8 +103,12 @@ function holdBackRepeats(
   for (const [shared, group] of groups) {
     if (group.length < 2) continue;
     group.forEach((r) => repeated.add(r));
-    const names = group.map((r) => r.name);
-    problems.push(`${names.slice(0, -1).join(", ")} and ${names.at(-1)} have the same ${what}, ${shared}`);
+    const names = [...new Set(group.map((r) => r.name))];
+    problems.push(
+      names.length === 1
+        ? `${names[0]} has different details on different rows, ${shared}`
+        : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} have the same ${what}, ${shared}`,
+    );
   }
   return rows.filter((r) => !repeated.has(r));
 }
@@ -128,6 +159,9 @@ export function parseDetailsSheets(sheets: XlsxSheet[]): DetailsFile {
       papers: cell("papers") && papers >= 0 && papers <= 10000 ? Math.round(papers) : null,
     });
   });
+  const listed = rows.length;
+  rows = joinRepeats(rows);
+  const repeats = listed - rows.length;
   rows = holdBackRepeats(rows, (r) => r.email, "email", problems);
   rows = holdBackRepeats(rows, (r) => r.studentNo, "student ID", problems);
 
@@ -137,7 +171,7 @@ export function parseDetailsSheets(sheets: XlsxSheet[]): DetailsFile {
       const own = rows.filter((r) => r.year === year);
       return { year, count: own.length, noId: own.filter((r) => !r.studentNo).length };
     });
-  return { rows, years, problems, hasIds: col.no >= 0 };
+  return { rows, years, problems, repeats, hasIds: col.no >= 0 };
 }
 
 export async function parseDetailsFile(fileName: string, buffer: ArrayBuffer): Promise<DetailsFile> {
