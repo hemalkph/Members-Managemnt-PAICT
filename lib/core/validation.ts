@@ -336,6 +336,8 @@ export const markPaidSchema = z
   .refine((v) => !v.paid || v.paid_on !== "", { message: "Choose the date it was paid", path: ["paid_on"] });
 export type MarkPaidInput = z.input<typeof markPaidSchema>;
 
+export const payoutIdsSchema = z.object({ ids: z.array(uuid).min(1, "Choose at least one member").max(500) });
+
 // ---------------------------------------------------------------- two-step login
 export const otpCodeSchema = z.object({
   code: z

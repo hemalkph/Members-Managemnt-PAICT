@@ -7,6 +7,7 @@ import {
   AlertTriangleIcon,
   BadgeCheckIcon,
   CircleDashedIcon,
+  CopyIcon,
   DownloadIcon,
   FileTextIcon,
   Loader2Icon,
@@ -33,6 +34,7 @@ import { markPaidAction } from "@/lib/actions/payments";
 import { canSendReceipt, paidReceiptQueue, unsentReceiptQueue } from "@/lib/payments/receipt";
 import { formatDate, formatLKR, maskAccountNumber } from "@/lib/core/format";
 import { cn } from "@/lib/utils";
+import { CopyBankButton, copyBankDetails } from "./copy-bank-details";
 import { MarkPaidDialog } from "./mark-paid-dialog";
 import { recordReceiptSent } from "./record-receipt-sent";
 import { ReceiptQueueDialog, receiptHref } from "./receipt-queue-dialog";
@@ -76,6 +78,17 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
   const someChecked = selectedUnpaid.length > 0 && !allChecked;
   const dialogRows = rows.filter((r) => dialogIds?.includes(r.id));
   const unsent = unsentReceiptQueue(rows);
+  // What the payer still needs: the ticked unpaid rows, or else every unpaid row with money owed.
+  const toCopy = (selectedUnpaid.length > 0 ? selectedUnpaid : unpaid).filter((r) => r.total > 0);
+  const [copying, setCopying] = useState(false);
+  const copyAll = async () => {
+    setCopying(true);
+    await copyBankDetails(
+      toCopy.map((r) => r.id),
+      toCopy.length === 1 ? `${toCopy[0].name}'s bank details` : `${toCopy.length} members' bank details`,
+    );
+    setCopying(false);
+  };
   const openQueue = (queueRows: PayoutRow[]) => setQueue((q) => ({ rows: queueRows, run: q.run + 1, open: true }));
 
   // Runs alongside the WhatsApp link opening; never blocks it.
@@ -115,6 +128,12 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
           {rows.length} payslip{rows.length === 1 ? "" : "s"} · {unpaid.length} not paid yet
         </p>
         <div className="flex flex-wrap gap-2">
+          {toCopy.length > 0 && (
+            <Button variant="outline" onClick={copyAll} disabled={copying}>
+              {copying ? <Loader2Icon className="animate-spin" /> : <CopyIcon />}
+              {selectedUnpaid.length > 0 ? `Copy ${toCopy.length} bank details` : "Copy unpaid bank details"}
+            </Button>
+          )}
           {unsent.length > 0 && (
             <Button variant="outline" onClick={() => openQueue(unsent)}>
               <MessageCircleIcon /> Send {unsent.length} receipt{unsent.length === 1 ? "" : "s"}
@@ -181,6 +200,7 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
                 <TableCell className="hidden text-xs lg:table-cell">
                   {r.bankName ? (
                     <div className="flex items-start gap-1.5">
+                      <CopyBankButton id={r.id} name={r.name} />
                       <div className="text-muted-foreground">
                         {r.bankName}
                         <br />
@@ -236,6 +256,11 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
                           <DownloadIcon /> Download PDF
                         </a>
                       </DropdownMenuItem>
+                      {r.total > 0 && (
+                        <DropdownMenuItem onSelect={() => void copyBankDetails([r.id], `${r.name}'s bank details`)}>
+                          <CopyIcon /> Copy bank details
+                        </DropdownMenuItem>
+                      )}
                       {canSendReceipt(r) && (
                         <DropdownMenuItem asChild disabled={!r.waPhone}>
                           <a
