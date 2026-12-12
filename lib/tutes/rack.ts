@@ -2,7 +2,10 @@ import type { TuteStockRow } from "@/lib/supabase/database.types";
 import { inferTuteKind, type TuteBookletKind } from "@/lib/tutes/helpers";
 
 /** How the rack sorts booklets onto shelves. The list always uses "status". */
-export type RackGroupBy = "status" | "type" | "class";
+export type RackGroupBy = "status" | "type" | "class" | "place";
+
+/** Where a booklet stands in the store room: a shelf label and, optionally, its bay on that shelf. */
+export type RackPlace = { shelf: string; slot: number | null };
 
 export type RackShelfData = { key: string; title: string; dotClass?: string; rows: TuteStockRow[] };
 
@@ -38,9 +41,11 @@ const byTitle = (a: RackShelfData, b: RackShelfData) => a.title.localeCompare(b.
 export function rackShelves(
   rows: TuteStockRow[],
   groupBy: RackGroupBy,
+  places: Record<string, RackPlace> = {},
 ): { shelves: RackShelfData[]; storage: TuteStockRow[] } {
-  const storage = rows.filter((r) => r.status === "not_scheduled");
-  const active = rows.filter((r) => r.status !== "not_scheduled");
+  const placedUnscheduled = groupBy === "place" ? (r: TuteStockRow) => Boolean(places[r.tute_id]?.shelf) : () => false;
+  const storage = rows.filter((r) => r.status === "not_scheduled" && !placedUnscheduled(r));
+  const active = rows.filter((r) => r.status !== "not_scheduled" || placedUnscheduled(r));
   let shelves: RackShelfData[];
 
   if (groupBy === "status") {
@@ -53,6 +58,27 @@ export function rackShelves(
   } else if (groupBy === "type") {
     const kinds = active.map((r) => inferTuteKind(r.name, r.code));
     shelves = TYPE_SHELVES.map(({ key, title }) => ({ key, title, rows: active.filter((_, i) => kinds[i] === key) }));
+  } else if (groupBy === "place") {
+    const byShelf = new Map<string, RackShelfData>();
+    const unplaced: TuteStockRow[] = [];
+    for (const r of active) {
+      const label = places[r.tute_id]?.shelf;
+      if (!label) unplaced.push(r);
+      else {
+        const shelf = byShelf.get(label) ?? { key: `place:${label}`, title: `Shelf ${label}`, rows: [] };
+        shelf.rows.push(r);
+        byShelf.set(label, shelf);
+      }
+    }
+    // Bays in slot order (a booklet with no bay goes after the numbered ones), then by name.
+    const slot = (r: TuteStockRow) => places[r.tute_id]?.slot ?? Infinity;
+    for (const shelf of byShelf.values()) {
+      shelf.rows.sort((a, b) => slot(a) - slot(b) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    }
+    shelves = [
+      ...[...byShelf.values()].sort(byTitle),
+      { key: "unplaced", title: "No shelf place yet", rows: unplaced },
+    ];
   } else {
     const byClass = new Map<string, RackShelfData>();
     const several: TuteStockRow[] = [];
@@ -102,14 +128,47 @@ export function stackMetrics(
   return { kind: layers === 0 ? "empty" : "stack", layers, heldLayers, pressLayers };
 }
 
+export type RackDensity = "comfort" | "compact";
+
 /**
  * Pile area height (px) for every bay on a shelf: room for the cover, the tallest stack and the tallest press
  * ghost on that shelf, so a shelf of thin or uncounted stacks stays compact instead of showing empty space.
  */
-export function bayHeight(metrics: Pick<ReturnType<typeof stackMetrics>, "layers" | "pressLayers">[]): number {
+export function bayHeight(
+  metrics: Pick<ReturnType<typeof stackMetrics>, "layers" | "pressLayers">[],
+  density: RackDensity = "comfort",
+): number {
   const layers = Math.max(0, ...metrics.map((m) => m.layers));
   const press = Math.max(0, ...metrics.map((m) => m.pressLayers));
-  return 84 + layers * 6 + (press > 0 ? press * 6 + 4 : 0);
+  const layerStep = density === "compact" ? 4 : 6;
+  const coverRoom = density === "compact" ? 72 : 96;
+  return coverRoom + layers * layerStep + (press > 0 ? press * layerStep + 16 : 0);
+}
+
+/** Primary action for one booklet, shared between the rack quick-action bar and the list row. */
+export function bayPrimaryAction(
+  row: Pick<TuteStockRow, "status">,
+  hasOpenJob: boolean,
+): "count" | "receive" | "order" | "give" {
+  if (row.status === "not_counted") return "count";
+  if (row.status === "out" || row.status === "low") return hasOpenJob ? "receive" : "order";
+  if (row.status === "not_scheduled") return "count";
+  return "give";
+}
+
+/** Extracts the physical shelf name from a place-grouped shelf key (`"place:A"` -> `"A"`), or null otherwise. */
+export function shelfNameFromKey(key: string): string | null {
+  return key.startsWith("place:") ? key.slice("place:".length) : null;
+}
+
+/** Picks the next bay slot number when dropping a booklet onto a physical shelf. */
+export function nextShelfSlot(rows: Pick<TuteStockRow, "tute_id">[], places: Record<string, RackPlace>): number {
+  let max = 0;
+  for (const r of rows) {
+    const slot = places[r.tute_id]?.slot ?? 0;
+    if (slot > max) max = slot;
+  }
+  return max < 999 ? max + 1 : 999;
 }
 
 export type RackKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
@@ -165,12 +224,16 @@ export function settleDelay(index: number, total: number): number | null {
 
 export const STOCK_VIEW_COOKIE = "tute-stock-view";
 export const RACK_GROUP_COOKIE = "tute-rack-group";
+export const RACK_DENSITY_COOKIE = "tute-rack-density";
 export type StockView = "list" | "rack";
 
 export const readStockView = (raw: string | null | undefined): StockView => (raw === "rack" ? "rack" : "list");
 
 export const readRackGroup = (raw: string | null | undefined): RackGroupBy =>
-  raw === "type" || raw === "class" ? raw : "status";
+  raw === "type" || raw === "class" || raw === "place" ? raw : "status";
+
+export const readRackDensity = (raw: string | null | undefined): RackDensity =>
+  raw === "compact" ? "compact" : "comfort";
 
 /** A `document.cookie` line that remembers a choice on the Tute stock page for a year. */
 export const prefCookie = (name: string, value: string) =>

@@ -11,10 +11,13 @@ import { isMonthKey, todayISO } from "@/lib/core/month";
 import { uuid } from "@/lib/core/validation";
 import { getTuteWorkspace } from "@/lib/tutes/queries";
 import {
+  RACK_DENSITY_COOKIE,
   RACK_GROUP_COOKIE,
   STOCK_VIEW_COOKIE,
+  readRackDensity,
   readRackGroup,
   readStockView,
+  type RackDensity,
   type RackGroupBy,
   type StockView,
 } from "@/lib/tutes/rack";
@@ -41,6 +44,7 @@ export default async function TutesPage({ searchParams }: PageProps<"/admin/tute
   const jar = await cookies();
   const stockView = readStockView(jar.get(STOCK_VIEW_COOKIE)?.value);
   const rackGroup = readRackGroup(jar.get(RACK_GROUP_COOKIE)?.value);
+  const rackDensity = readRackDensity(jar.get(RACK_DENSITY_COOKIE)?.value);
 
   return (
     <div className="space-y-4">
@@ -58,6 +62,7 @@ export default async function TutesPage({ searchParams }: PageProps<"/admin/tute
           orderTuteId={orderTuteId}
           stockView={stockView}
           rackGroup={rackGroup}
+          rackDensity={rackDensity}
         />
       </Suspense>
     </div>
@@ -76,6 +81,7 @@ async function TutesData({
   orderTuteId: string | null;
   stockView: StockView;
   rackGroup: RackGroupBy;
+  rackDensity: RackDensity;
 }) {
   const supabase = await createClient();
   const [data] = await Promise.all([

@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { tutePlaceSchema } from "@/lib/core/validation";
 import type { TuteClassNeed, TuteStockRow } from "@/lib/supabase/database.types";
 import {
   bayHeight,
+  bayPrimaryAction,
   STOCK_VIEW_COOKIE,
   nextRackFocus,
+  nextShelfSlot,
   prefCookie,
   rackShelves,
+  readRackDensity,
   readRackGroup,
   readStockView,
   settleDelay,
   shelfCopies,
   shelfGrid,
+  shelfNameFromKey,
   stackMetrics,
 } from "@/lib/tutes/rack";
 
@@ -172,7 +177,8 @@ describe("saved choices", () => {
   });
   it("reads the grouping, else status", () => {
     expect(readRackGroup("class")).toBe("class");
-    expect(readRackGroup("place")).toBe("status");
+    expect(readRackGroup("place")).toBe("place");
+    expect(readRackGroup("shelf")).toBe("status");
     expect(readRackGroup(null)).toBe("status");
   });
   it("writes a year-long cookie for the page only", () =>
@@ -182,16 +188,42 @@ describe("saved choices", () => {
 });
 
 describe("bayHeight", () => {
-  it("fits the tallest pile on the shelf", () => {
-    expect(bayHeight([])).toBe(84);
-    expect(bayHeight([{ layers: 0, pressLayers: 0 }])).toBe(84);
-    expect(bayHeight([{ layers: 12, pressLayers: 4 }])).toBe(184);
+  it("fits the tallest pile on the shelf in both comfort and compact modes", () => {
+    expect(bayHeight([])).toBe(96);
+    expect(bayHeight([{ layers: 0, pressLayers: 0 }])).toBe(96);
+    expect(bayHeight([{ layers: 12, pressLayers: 4 }])).toBe(208);
     expect(
       bayHeight([
         { layers: 2, pressLayers: 0 },
         { layers: 0, pressLayers: 1 },
       ]),
-    ).toBe(106);
+    ).toBe(130);
+    expect(bayHeight([{ layers: 12, pressLayers: 4 }], "compact")).toBe(152);
+  });
+});
+
+describe("rack quick helpers", () => {
+  it("reads density cookie safely", () => {
+    expect(readRackDensity("compact")).toBe("compact");
+    expect(readRackDensity("comfort")).toBe("comfort");
+    expect(readRackDensity(undefined)).toBe("comfort");
+  });
+
+  it("extracts physical shelf name from place shelf keys", () => {
+    expect(shelfNameFromKey("place:B2")).toBe("B2");
+    expect(shelfNameFromKey("urgent")).toBeNull();
+  });
+
+  it("picks the next open slot on a physical shelf", () => {
+    expect(nextShelfSlot([row({ tute_id: "a" }), row({ tute_id: "b" })], { a: { shelf: "A", slot: 3 } })).toBe(4);
+    expect(nextShelfSlot([], {})).toBe(1);
+  });
+
+  it("picks the same primary action for rack dock and list rows", () => {
+    expect(bayPrimaryAction(row({ status: "not_counted" }), false)).toBe("count");
+    expect(bayPrimaryAction(row({ status: "low" }), true)).toBe("receive");
+    expect(bayPrimaryAction(row({ status: "out" }), false)).toBe("order");
+    expect(bayPrimaryAction(row({ status: "ok" }), false)).toBe("give");
   });
 });
 
@@ -205,5 +237,57 @@ describe("shelfCopies", () => {
         row({ on_hand: -4, status: "out" }),
       ]),
     ).toBe(150);
+  });
+});
+
+describe("rackShelves by shelf place", () => {
+  it("lays shelves out by label and bays by slot, with unplaced booklets last", () => {
+    const rows = [
+      row({ tute_id: "a", name: "A" }),
+      row({ tute_id: "b", name: "B" }),
+      row({ tute_id: "c", name: "C" }),
+      row({ tute_id: "d", name: "D" }),
+    ];
+    const places = { a: { shelf: "B", slot: 2 }, b: { shelf: "A", slot: null }, c: { shelf: "B", slot: 1 } };
+    const { shelves } = rackShelves(rows, "place", places);
+    expect(shelves.map((s) => s.title)).toEqual(["Shelf A", "Shelf B", "No shelf place yet"]);
+    expect(ids(shelves)).toEqual([["b"], ["c", "a"], ["d"]]);
+  });
+
+  it("sorts shelf labels as numbers where they are numbers", () => {
+    const rows = [row({ tute_id: "x" }), row({ tute_id: "y" })];
+    const { shelves } = rackShelves(rows, "place", { x: { shelf: "10", slot: null }, y: { shelf: "2", slot: null } });
+    expect(shelves.map((s) => s.title)).toEqual(["Shelf 2", "Shelf 10"]);
+  });
+
+  it("keeps placed unscheduled booklets on their physical shelf instead of hiding them in storage", () => {
+    const rows = [
+      row({ tute_id: "p", status: "not_scheduled", name: "Placed" }),
+      row({ tute_id: "u", status: "not_scheduled", name: "Unplaced" }),
+    ];
+    const { shelves, storage } = rackShelves(rows, "place", { p: { shelf: "A", slot: 1 } });
+    expect(shelves.map((s) => s.title)).toEqual(["Shelf A"]);
+    expect(ids(shelves)).toEqual([["p"]]);
+    expect(storage.map((r) => r.tute_id)).toEqual(["u"]);
+  });
+});
+
+describe("tutePlaceSchema", () => {
+  const id = "4b0f3c1e-8f2a-4c7e-9a51-0d6e2f7b8c90";
+  const parse = (rack_shelf: string | null, rack_slot: number | null) =>
+    tutePlaceSchema.safeParse({ tute_id: id, rack_shelf, rack_slot });
+
+  it("trims the shelf and treats a blank one as no place", () => {
+    expect(parse("  B2 ", 4).data).toEqual({ tute_id: id, rack_shelf: "B2", rack_slot: 4 });
+    expect(parse("   ", null).data).toEqual({ tute_id: id, rack_shelf: null, rack_slot: null });
+  });
+
+  it("rejects a long shelf, a bay out of range and a bay with no shelf", () => {
+    expect(parse("x".repeat(21), null).success).toBe(false);
+    expect(parse("A", 0).success).toBe(false);
+    expect(parse("A", 1000).success).toBe(false);
+    expect(parse("A", 2.5).success).toBe(false);
+    expect(parse(null, 3).success).toBe(false);
+    expect(parse("  ", 3).success).toBe(false);
   });
 });

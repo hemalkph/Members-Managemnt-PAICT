@@ -20,7 +20,7 @@ import {
   type TuteTab,
 } from "@/components/tutes/shared";
 import { StockTab } from "@/components/tutes/stock-tab";
-import type { RackGroupBy, StockView } from "@/lib/tutes/rack";
+import type { RackDensity, RackGroupBy, RackPlace, StockView } from "@/lib/tutes/rack";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,7 +35,14 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { MoreMenu } from "@/components/class-desk/more-menu";
 import { SlidingTabs } from "@/components/fx/sliding-tabs";
-import { deleteTuteAction, saveTuteAction, setPrintJobStatusAction, setTuteCoverAction } from "@/lib/actions/tutes";
+import {
+  countTuteAction,
+  deleteTuteAction,
+  saveTuteAction,
+  setPrintJobStatusAction,
+  setTuteCoverAction,
+  setTutePlaceAction,
+} from "@/lib/actions/tutes";
 import type { ActionResult } from "@/lib/core/action-result";
 import { shiftMonth, todayISO } from "@/lib/core/month";
 import type { TuteSaveInput } from "@/lib/core/validation";
@@ -59,6 +66,7 @@ export function TuteWorkspace({
   report,
   reserved,
   coverUrls,
+  rackPlaces,
   pace,
   papers,
   classes,
@@ -69,6 +77,7 @@ export function TuteWorkspace({
   orderTuteId,
   stockView,
   rackGroup,
+  rackDensity,
 }: {
   stock: TuteStockRow[];
   jobs: TutePrintJob[];
@@ -77,6 +86,7 @@ export function TuteWorkspace({
   report: TuteForecastCheck[];
   reserved: Record<string, number>;
   coverUrls: Record<string, string>;
+  rackPlaces: Record<string, RackPlace>;
   pace: { samples: number; needed: number };
   papers: PaperOption[];
   classes: ClassOption[];
@@ -87,6 +97,7 @@ export function TuteWorkspace({
   orderTuteId: string | null;
   stockView: StockView;
   rackGroup: RackGroupBy;
+  rackDensity: RackDensity;
 }) {
   const router = useRouter();
   const reduce = useReducedMotion();
@@ -95,7 +106,9 @@ export function TuteWorkspace({
   // Held here, not in StockTab, so the view and grouping survive a trip to another tab.
   const [view, setView] = useState(stockView);
   const [groupBy, setGroupBy] = useState(rackGroup);
+  const [density, setDensity] = useState(rackDensity);
   const [localCovers, setLocalCovers] = useState<Record<string, string | null>>({});
+  const [localPlaces, setLocalPlaces] = useState<Record<string, RackPlace | null>>({});
   const [uploadingCoverId, setUploadingCoverId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(() => {
     if (!canEdit || !orderTuteId) return null;
@@ -269,6 +282,50 @@ export function TuteWorkspace({
     });
   };
 
+  const handleQuickCount = async (tuteId: string, counted: number) => {
+    const res = await countTuteAction({ tute_id: tuteId, counted, note: "" }).catch(() => null);
+    if (!res?.ok) {
+      toast.error(res ? res.error : "Could not save. Check the connection and try again");
+      return false;
+    }
+    toast.success(res.message);
+    router.refresh();
+    return true;
+  };
+
+  const effectiveRackPlaces = useMemo<Record<string, RackPlace>>(() => {
+    const merged: Record<string, RackPlace> = { ...rackPlaces };
+    for (const [id, p] of Object.entries(localPlaces)) {
+      if (p === null) delete merged[id];
+      else merged[id] = p;
+    }
+    return merged;
+  }, [rackPlaces, localPlaces]);
+
+  const handleSavePlace = async (tuteId: string, place: RackPlace | null, allowUndo = true): Promise<boolean> => {
+    const previous = effectiveRackPlaces[tuteId] ?? null;
+    setLocalPlaces((prev) => ({ ...prev, [tuteId]: place }));
+    const res = await setTutePlaceAction({
+      tute_id: tuteId,
+      rack_shelf: place?.shelf ?? null,
+      rack_slot: place?.slot ?? null,
+    }).catch(() => null);
+    if (!res?.ok) {
+      setLocalPlaces((prev) => ({ ...prev, [tuteId]: previous }));
+      toast.error(res ? res.error : "Could not save. Check the connection and try again");
+      return false;
+    }
+    const changed = previous?.shelf !== place?.shelf || previous?.slot !== place?.slot;
+    toast.success(
+      res.message,
+      allowUndo && changed
+        ? { action: { label: "Undo", onClick: () => void handleSavePlace(tuteId, previous, false) } }
+        : undefined,
+    );
+    router.refresh();
+    return true;
+  };
+
   const handleRemoveCover = (tuteId: string) => {
     setUploadingCoverId(tuteId);
     startTransition(async () => {
@@ -376,6 +433,11 @@ export function TuteWorkspace({
             onViewChange={setView}
             groupBy={groupBy}
             onGroupChange={setGroupBy}
+            density={density}
+            onDensityChange={setDensity}
+            rackPlaces={effectiveRackPlaces}
+            onSavePlace={handleSavePlace}
+            onQuickCount={handleQuickCount}
           />
         )}
 

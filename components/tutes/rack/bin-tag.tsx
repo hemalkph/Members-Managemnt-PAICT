@@ -4,7 +4,7 @@ import type { ShelfVerdictTone } from "@/lib/tutes/helpers";
 import { cn } from "@/lib/utils";
 
 /**
- * The bin tag clipped to the shelf lip: the booklet's code and how many copies are on the shelf.
+ * The bin tag clipped to the shelf's aluminum rail: the booklet's code and how many copies are on the shelf.
  * The dot carries the verdict colour, so a tall stack that is still short reads as short.
  */
 export function BinTag({
@@ -24,8 +24,9 @@ export function BinTag({
   return (
     <span
       className={cn(
-        "bg-background/85 inline-flex h-6 max-w-full items-center gap-1.5 rounded-md border px-1.5 text-xs shadow-xs transition-shadow",
-        selected && "ring-ring/50 ring-2",
+        "bg-background/92 border-foreground/12 inline-flex h-6 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs shadow-[0_1px_2px_rgb(15_23_42/0.14),inset_0_1px_0_rgb(255_255_255/0.75)] transition-[box-shadow,border-color]",
+        "dark:bg-card/90 dark:border-white/14 dark:shadow-[0_1px_3px_rgb(0_0_0/0.55),inset_0_1px_0_rgb(255_255_255/0.12)]",
+        selected && "ring-ring/60 border-primary/50 ring-2",
         className,
       )}
     >
