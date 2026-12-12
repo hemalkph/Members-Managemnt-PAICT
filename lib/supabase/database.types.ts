@@ -2496,6 +2496,40 @@ export type Database = {
         };
         Relationships: [];
       };
+      // Written only through the mark_* functions.
+      mark_students: {
+        Row: {
+          id: string;
+          student_no: string | null;
+          full_name: string;
+          name_key: string;
+          exam_year: number;
+          district: string;
+          centre_id: string | null;
+          papers_written: number;
+          to_check: boolean;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      mark_student_contacts: {
+        Row: { student_id: string; email: string };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "mark_student_contacts_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: true;
+            referencedRelation: "mark_students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       approved_work_summary: {
@@ -3009,6 +3043,45 @@ export type Database = {
       al_results_team: {
         Args: Record<PropertyKey, never>;
         Returns: { id: string; full_name: string; is_admin: boolean }[];
+      };
+      mark_students_import: {
+        Args: { p_rows: Json; p_save: boolean };
+        Returns: {
+          row_no: number;
+          outcome: "new" | "updated" | "same" | "look";
+          student_id: string | null;
+          changes: Json;
+        }[];
+      };
+      mark_student_save: {
+        Args: {
+          p_id: string | null;
+          p_no: string;
+          p_name: string;
+          p_email: string;
+          p_year: number;
+          p_district: string;
+          p_centre?: string | null;
+          p_seen?: string | null;
+        };
+        Returns: string;
+      };
+      mark_student_merge: { Args: { p_from: string; p_into: string }; Returns: undefined };
+      mark_students_search: {
+        Args: { p_q: string; p_year: number | null; p_limit?: number };
+        Returns: {
+          id: string;
+          student_no: string | null;
+          full_name: string;
+          district: string;
+          exam_year: number;
+          centre_id: string | null;
+          to_check: boolean;
+        }[];
+      };
+      mark_students_summary: {
+        Args: Record<PropertyKey, never>;
+        Returns: { exam_year: number; students: number; no_id: number; to_check: number }[];
       };
       al_campaign_import: {
         Args: {
