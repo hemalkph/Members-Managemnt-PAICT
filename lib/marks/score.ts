@@ -13,6 +13,7 @@ export const DEFAULT_GRADES: GradeStep[] = [
 ];
 export const DEFAULT_PASS = 35;
 export const DEFAULT_MAX = 50;
+export const WROTE = { full: "Full paper", mcq: "MCQ only", essay: "Essay only" } as const;
 
 export type Score = {
   /** waiting: nothing marked yet. partial: one paper marked, another still waiting. absent: wrote nothing. */

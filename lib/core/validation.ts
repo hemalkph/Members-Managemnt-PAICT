@@ -1441,6 +1441,14 @@ export const setSheetsSchema = z.object({
     .max(1000, "Change up to 1,000 students at a time"),
 });
 
+export const exportMarksSchema = z.object({
+  examId: uuid,
+  kind: z.enum(["lms", "excel"]),
+  /** The students in the file. */
+  students: z.array(uuid).min(1, "There are no students to export").max(5000),
+  emails: z.boolean(),
+});
+
 export const assignSchema = z.object({
   examId: uuid,
   parts: z.array(uuid).min(1, "Choose a paper").max(20),

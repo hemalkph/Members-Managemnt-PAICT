@@ -8,6 +8,7 @@ import {
   addMarkStudentSchema,
   addSheetsSchema,
   assignSchema,
+  exportMarksSchema,
   firstError,
   lockExamSchema,
   openExamSchema,
@@ -18,6 +19,7 @@ import {
   type OpenExamInput,
 } from "@/lib/core/validation";
 import { deskContext } from "@/lib/marks/access";
+import { inChunks } from "@/lib/marks/details-import";
 import { detailsSearch } from "@/lib/marks/details-filters";
 import { toStudent } from "@/lib/marks/queries";
 import type { EntryStatus, StudentLite } from "@/lib/marks/types";
@@ -114,6 +116,27 @@ export async function removeSheetAction(sheetId: string): Promise<ActionResult> 
   return run("enter", uuid, sheetId, async ({ supabase }, id) => {
     const { error } = await supabase.rpc("mark_sheet_remove", { p_sheet: id });
     return { data: undefined, error };
+  });
+}
+
+/** Writes the export in the activity log, and gives the emails of its students when the file has them. */
+export async function exportMarksAction(
+  input: z.input<typeof exportMarksSchema>,
+): Promise<ActionResult<{ id: string; email: string }[]>> {
+  return run("operate", exportMarksSchema, input, async ({ supabase }, e) => {
+    const chunks = e.emails ? inChunks(e.students, 100) : []; // ids in one web address
+    const found = await Promise.all(
+      chunks.map((ids) => supabase.from("mark_student_contacts").select("student_id, email").in("student_id", ids)),
+    );
+    const failed = found.find((r) => r.error);
+    if (failed) return { data: [], error: failed.error };
+    const { error } = await supabase.rpc("mark_exported", {
+      p_exam: e.examId,
+      p_kind: e.kind,
+      p_students: e.students.length,
+      p_emails: e.emails,
+    });
+    return { data: found.flatMap((r) => r.data ?? []).map((c) => ({ id: c.student_id, email: c.email })), error };
   });
 }
 

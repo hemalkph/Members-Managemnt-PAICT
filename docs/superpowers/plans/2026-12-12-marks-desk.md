@@ -654,27 +654,38 @@ An entry without a database row is implicitly `{ status: "waiting", marks: null,
 - [ ] **Step 4: Run** tests and browser-verify with POSTs blocked against real `2027 RFP 04 Marks.xlsx` (55 ready, 17 needing review). Expected: PASS.
 - [ ] **Step 5: Commit** `Bring filled marks files into the Marks desk`.
 
+**Changed while building:** the marks of a file go through the same queue as typed marks (`desk.enter`), so a dropped connection, a clash and a refused mark behave as they do everywhere else. `matchFileAction` only looks up the emails and Student IDs of the file. Names are compared in the browser.
+
 ---
 
-### Task 14: Clean LMS CSV and Full Marks CSV exports
+### Task 14: Export marks (LMS file and Excel file)
+
+The owner gave the file the LMS accepts (`marks-sample.csv`). It replaces the earlier guess of `Student Email,Student Name,Marks,Notes`.
 
 **Files:**
-- Create: `lib/marks/export.ts`
-- Modify: `lib/actions/marks.ts`, `components/marks/top-bar.tsx`
-- Test: `tests/unit/marks-export.test.ts`
+- Create: `lib/marks/export.ts`, `components/marks/export-dialog.tsx`, `supabase/migrations/20270116000095_marks_exported.sql`
+- Modify: `lib/actions/marks.ts`, `lib/core/validation.ts`, `components/marks/top-bar.tsx`, `components/marks/workspace.tsx`, `lib/notifications/activity.ts`
+- Test: `tests/unit/marks-export.test.ts`, `tests/db/marks-exported.test.ts`
 
-**Interfaces:**
-- `lmsCsv(rows, emails: Map<string, string>, config)` → `{ csv: string; noEmail: string[]; waiting: number }` with exact headings `Student Email,Student Name,Marks,Notes` (complete students only, real emails from `mark_student_contacts`, reports omitted partial/no-email rows clearly).
-- The `Marks` column is the final mark out of 100, as real marks. `Notes` holds the grade and, for one paper, `MCQ only` or `Essay only`.
-- `marksCsv(rows, config, centres, ranks)` → MCQ, Essay, final mark, what they wrote, grade, pass, ranks: full results & ranks CSV (no emails; Operators and admins only).
-- `exportMarksAction({ examId, kind: "lms" | "full" })` (both kinds need `mark_is_operator()`, checked in the action as well as hidden in the menu; writes `marks.exported` activity line).
-- Both CSVs start with UTF-8 BOM (via `toCsv`) so Sinhala opens cleanly in Excel, and prefix cells starting with `=`, `+`, `-`, `@`, `\t`, `\r` with `'` to block spreadsheet formula injection.
+**LMS file, exactly as the sample:**
+- Headings `"Index","Marks"`. Index is the Student ID, Marks is the final mark out of 100 as a real mark.
+- Every value in quotes, lines end in `\n`, no BOM, no empty last line.
+- Only finished students who have a Student ID. Everyone left out is listed with the reason.
+- The columns, their order and their headings can be changed. One click goes back to the LMS format.
 
-- [ ] **Step 1: Write failing unit tests** (exact LMS header, an MCQ-only 30 exported as `30` with the note `F, MCQ only`, real emails not IDs, partial students excluded & counted, missing-email students listed, a marker and a viewer refused for both kinds, `=1+1` neutralized as `'=1+1`, UTF-8 BOM & Sinhala preservation).
-- [ ] **Step 2: Run** test. Expected: FAIL.
-- [ ] **Step 3: Implement** `export.ts` and action wiring.
-- [ ] **Step 4: Run** full verification gate. Expected: PASS.
-- [ ] **Step 5: Commit** `Download marks for the LMS`. Hand over Phase 3 (live import of `RFP 04` as owner-approved acceptance test).
+**Excel file:** CSV with a BOM, and any of these columns in any order with any heading: Student ID, name, email, exam year, district, hall, each paper, final mark, paper written, grade, pass or fail, rank, hall rank, status, remarks, marked by, marked on.
+
+**Filters for both:** status (Excel only), full or one paper, pass or fail, grades, halls, marks from and to. Sorted by Student ID, rank, name or hall. Ranks always count everyone, also when a filter is on.
+
+**Rules:**
+- Operators only. Emails are read on the server only when their column is chosen. Every export is written to the activity log.
+- Columns and headings are remembered in the browser. Filters are not, because a forgotten filter would leave students out without anyone noticing.
+- Nothing can be downloaded while a mark on this device is not saved or needs a choice.
+- Two columns with the same heading, or an empty heading, are refused.
+- A text cell starting with `=`, `+`, `-`, `@`, tab or return gets `'` in front.
+
+- [ ] **Step 1: Write failing unit tests** (byte for byte the sample file, one-paper mark unscaled, no ID and unfinished left out with a reason, rank unchanged by a filter, every filter, changed headings and order, `=1+1` neutralised, Sinhala and BOM, remembered columns from an exam with other papers).
+- [ ] **Step 2: Run** tests. Expected: FAIL. **Step 3: Implement. Step 4: Run** all checks and test the window in a browser.
 
 ---
 

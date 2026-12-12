@@ -668,3 +668,35 @@ describe("live changes and paper counts", () => {
     expect(await q("select received from public.mark_paper_counts where exam_id = $1", [exam])).toEqual([]);
   });
 });
+
+describe("exporting", () => {
+  const EXPORT = "select public.mark_exported($1, $2, $3, $4)";
+  const last = async () => {
+    await asOwner(db);
+    return (await q("select actor_id, summary, details from public.activity_log where action = 'marks.exported' and entity_id = $1 order by id desc limit 1", [exam]))[0];
+  };
+  test("an Operator's export is written down", async () => {
+    await as(operator);
+    await q(EXPORT, [exam, "lms", 72, false]);
+    expect((await last()).summary).toBe(`Exported the marks of 72 students in ${examName} for the LMS`);
+    await as(operator);
+    await q(EXPORT, [exam, "excel", 1, true]);
+    expect(await last()).toEqual({
+      actor_id: operator.kind === "user" && operator.id,
+      summary: `Exported the marks of 1 student in ${examName}, with their emails`,
+      details: { kind: "excel", students: 1, emails: true },
+    });
+  });
+  test("markers and viewers cannot, and an empty or unknown export is refused", async () => {
+    for (const who of [anna, viewer, outsider]) {
+      await as(who);
+      expect(await message(EXPORT, [exam, "lms", 1, false])).toBe("Only an Operator can do this.");
+    }
+    await as(operator);
+    expect(await message(EXPORT, [exam, "lms", 0, false])).toBe("There is nothing to export.");
+    expect(await message(EXPORT, [exam, "pdf", 1, false])).toBe("There is nothing to export.");
+    await newExam(false);
+    await as(operator);
+    expect(await message(EXPORT, [exam, "lms", 1, false])).toBe("This exam is not open for marking.");
+  });
+});

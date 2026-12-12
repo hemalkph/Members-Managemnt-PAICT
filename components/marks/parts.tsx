@@ -7,7 +7,7 @@ import type { Score } from "@/lib/marks/score";
 import type { EntryStatus, Part, TeamMember } from "@/lib/marks/types";
 import { cn } from "@/lib/utils";
 
-export const WROTE = { full: "Full paper", mcq: "MCQ only", essay: "Essay only" } as const;
+export { WROTE } from "@/lib/marks/score";
 
 /** 51.75, and 51 rather than 51.00. */
 export const markText = (n: number | null) => (n === null ? "" : String(n));

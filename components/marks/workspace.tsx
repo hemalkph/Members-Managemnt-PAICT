@@ -34,6 +34,7 @@ const ShortcutsSheet = dynamic(() => import("@/components/marks/shortcuts-sheet"
 const NeedsLook = dynamic(() => import("@/components/marks/needs-look").then((m) => m.NeedsLook));
 const ShareDialog = dynamic(() => import("@/components/marks/share-dialog").then((m) => m.ShareDialog));
 const AddSheetsDialog = dynamic(() => import("@/components/marks/add-sheets-dialog").then((m) => m.AddSheetsDialog));
+const ExportDialog = dynamic(() => import("@/components/marks/export-dialog").then((m) => m.ExportDialog));
 
 const ICONS = { mark: PencilLineIcon, all: ListIcon, team: UsersIcon };
 /** A short drop in the connection is not worth a line on the page. */
@@ -258,6 +259,7 @@ function Desk({
         <ShareDialog desk={desk} bulk={bulk} team={team} centres={centres} today={today} canGiveAccess={canGiveAccess} onClose={close} />
       )}
       {dialog === "add" && <AddSheetsDialog desk={desk} centres={centres} onClose={close} />}
+      {dialog === "export" && <ExportDialog desk={desk} centres={centres} people={people} onClose={close} onLook={() => setDialog("look")} />}
     </div>
   );
 }

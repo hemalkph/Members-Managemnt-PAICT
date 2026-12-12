@@ -3193,6 +3193,10 @@ export type Database = {
         Args: { p_exam: string; p_pass: number; p_grades: Json; p_parts: Json };
         Returns: undefined;
       };
+      mark_exported: {
+        Args: { p_exam: string; p_kind: string; p_students: number; p_emails: boolean };
+        Returns: undefined;
+      };
       mark_exam_lock: { Args: { p_exam: string; p_locked: boolean }; Returns: undefined };
       mark_sheets_add: { Args: { p_exam: string; p_students: string[]; p_centre: string | null }; Returns: number };
       mark_student_add: {

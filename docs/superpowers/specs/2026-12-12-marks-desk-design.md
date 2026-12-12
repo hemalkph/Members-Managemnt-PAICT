@@ -302,7 +302,7 @@ Members mark stacks for an hour straight, often on mid-range Android phones over
 - Automated WhatsApp/SMS/email broadcasting of marks to students or parents.
 - OCR / photo scanning of paper cover sheets or OMR bubble sheets.
 - Per-question sub-mark breakdowns (marks are recorded per exam part, e.g., MCQ and SE & Essay).
-- `.xlsx` export generation (exports are UTF-8 BOM CSV files that open cleanly in Excel and upload straight into the LMS).
+- `.xlsx` export generation. Exports are CSV files. The LMS file copies the owner's sample exactly (`"Index","Marks"`, every value in quotes, no BOM). The Excel file has a BOM, and its columns and filters are chosen in the export window.
 - Any modification to `Concession students`, `Student results`, or `A/L Results`.
 
 ---

@@ -38,6 +38,7 @@ const operate: [string, () => Promise<{ ok: boolean }>][] = [
   ["add students", () => marks.addSheetsAction({ examId: exam, students: [id], centreId: null })],
   ["assign", () => marks.assignAction({ examId: exam, parts: [id], students: [id], userId: id })],
   ["share", () => marks.shareAction({ examId: exam, parts: [id], users: [id], centreId: null, counts: null })],
+  ["export", () => marks.exportMarksAction({ examId: exam, kind: "lms", students: [id], emails: false })],
   ["count", () => marks.setCountAction({ examId: exam, centreId: id, partId: id, received: 4 })],
 ];
 const enter: [string, () => Promise<{ ok: boolean }>][] = [
@@ -143,5 +144,30 @@ describe("opening the page", () => {
     expect(readPrefs(jar({ marks_view: "zzz" })).view).toBe("mark");
     expect(readExam(jar({ marks_exam: exam }))).toBe(exam);
     expect(deskCookie("centre", null)).toContain("max-age=0");
+  });
+});
+
+describe("emails of students", () => {
+  const from = vi.fn();
+  const operator = { ...OPERATOR, supabase: { rpc, from } };
+  const contacts = (error: object | null = null) =>
+    from.mockReset().mockReturnValue({ select: () => ({ in: async () => ({ data: [{ student_id: id, email: "anna@example.test" }], error }) }) });
+  const file = (emails: boolean) => marks.exportMarksAction({ examId: exam, kind: "excel", students: [id], emails });
+
+  test("are read only for a file that has them", async () => {
+    contacts();
+    getActionContext.mockResolvedValue(operator);
+    expect(await file(false)).toEqual({ ok: true, data: [] });
+    expect(from).not.toHaveBeenCalled();
+    expect(await file(true)).toEqual({ ok: true, data: [{ id, email: "anna@example.test" }] });
+    expect(rpc).toHaveBeenLastCalledWith("mark_exported", { p_exam: exam, p_kind: "excel", p_students: 1, p_emails: true });
+  });
+  test("are not given when the export could not be written in the activity log", async () => {
+    contacts();
+    getActionContext.mockResolvedValue(operator);
+    rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "No" } });
+    const res = await file(true);
+    expect(res.ok).toBe(false);
+    expect(JSON.stringify(res)).not.toContain("anna@");
   });
 });
