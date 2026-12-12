@@ -18,7 +18,7 @@ export const VIEWS: { value: DeskView; label: string }[] = [
   { value: "all", label: "All students" },
   { value: "team", label: "Team" },
 ];
-export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "export";
+export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "import" | "export";
 
 export function TopBar({
   desk,
@@ -91,6 +91,7 @@ export function TopBar({
           {me.operator && (
             <>
               {item("add", "Add students")}
+              {!locked && item("import", "Bring in an Excel file")}
               {item("share", "Share out papers")}
               {item("export", "Export marks")}
               <DropdownMenuSeparator />

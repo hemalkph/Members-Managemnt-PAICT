@@ -9,6 +9,7 @@ import {
   addSheetsSchema,
   assignSchema,
   exportMarksSchema,
+  fileStudentsSchema,
   firstError,
   lockExamSchema,
   openExamSchema,
@@ -116,6 +117,33 @@ export async function removeSheetAction(sheetId: string): Promise<ActionResult> 
   return run("enter", uuid, sheetId, async ({ supabase }, id) => {
     const { error } = await supabase.rpc("mark_sheet_remove", { p_sheet: id });
     return { data: undefined, error };
+  });
+}
+
+/** The students a marks file names by email, or by an ID that is not in this year's list. */
+export async function fileStudentsAction(
+  input: z.input<typeof fileStudentsSchema>,
+): Promise<ActionResult<{ students: StudentLite[]; emails: { email: string; id: string }[] }>> {
+  return run("operate", fileStudentsSchema, input, async ({ supabase }, { emails, nos }) => {
+    const students = "id, student_no, full_name, district, exam_year, centre_id, to_check" as const;
+    const [byEmail, byNo] = await Promise.all([
+      Promise.all(
+        inChunks(emails, 50).map((list) =>
+          supabase.from("mark_student_contacts").select(`email, student:mark_students!inner(${students})`).in("email", list),
+        ),
+      ),
+      Promise.all(inChunks(nos, 100).map((list) => supabase.from("mark_students").select(students).in("student_no", list))),
+    ]);
+    const error = [...byEmail, ...byNo].find((r) => r.error)?.error ?? null;
+    const contacts = byEmail.flatMap((r) => r.data ?? []);
+    const found = [...contacts.map((c) => c.student), ...byNo.flatMap((r) => r.data ?? [])].map(toStudent);
+    return {
+      data: {
+        students: [...new Map(found.map((s) => [s.id, s])).values()],
+        emails: contacts.map((c) => ({ email: c.email, id: c.student.id })),
+      },
+      error,
+    };
   });
 }
 

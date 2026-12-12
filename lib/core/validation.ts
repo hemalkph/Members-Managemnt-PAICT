@@ -1441,6 +1441,12 @@ export const setSheetsSchema = z.object({
     .max(1000, "Change up to 1,000 students at a time"),
 });
 
+/** The emails and IDs of a marks file, to find their students. */
+export const fileStudentsSchema = z.object({
+  emails: z.array(z.string().max(200)).max(2000, "A file can have up to 2,000 students"),
+  nos: z.array(z.string().max(30)).max(2000, "A file can have up to 2,000 students"),
+});
+
 export const exportMarksSchema = z.object({
   examId: uuid,
   kind: z.enum(["lms", "excel"]),

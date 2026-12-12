@@ -170,4 +170,12 @@ describe("emails of students", () => {
     expect(res.ok).toBe(false);
     expect(JSON.stringify(res)).not.toContain("anna@");
   });
+  test("of a marks file are looked up by Operators only", async () => {
+    contacts();
+    for (const person of [null, VIEWER, MARKER]) {
+      getActionContext.mockResolvedValue(person && { ...person, supabase: { rpc, from } });
+      expect((await marks.fileStudentsAction({ emails: ["anna@example.test"], nos: [] })).ok).toBe(false);
+    }
+    expect(from).not.toHaveBeenCalled();
+  });
 });
