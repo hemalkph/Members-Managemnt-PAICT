@@ -24,6 +24,8 @@ const surfaces: [string, string][] = [
   ["components/animate-ui/components/radix/drawer.tsx", "glass-panel"],
   ["components/ui/context-menu.tsx", "glass-panel"],
   ["components/student-details/workspace.tsx", "glass-bar"],
+  ["components/marks/top-bar.tsx", "glass-bar"],
+  ["components/21st/selection-dock.tsx", "glass-pill"],
 ];
 
 describe("glass on the floating layer", () => {
@@ -37,7 +39,7 @@ describe("glass on the floating layer", () => {
     for (const l of rows) expect(l).not.toMatch(/glass-|backdrop-blur/);
   });
 
-  it.each(["components/admin/review-cards.tsx", "components/ui/table.tsx", "components/ui/card.tsx", "components/student-details/cohort-strip.tsx"])(
+  it.each(["components/admin/review-cards.tsx", "components/ui/table.tsx", "components/ui/card.tsx", "components/student-details/cohort-strip.tsx", "components/marks/grid-row.tsx", "components/reactbits/swipe-row.tsx"])(
     "%s stays solid",
     (file) => {
       expect(read(file)).not.toMatch(/glass-|backdrop-blur/);

@@ -19,6 +19,8 @@ const MARKING_FOLDERS = [
   "components/beautiful-ui",
   "components/rare-ui",
   "components/magicui",
+  "components/21st",
+  "components/liquid-glass",
 ];
 const BANNED: [string, RegExp][] = [
   ["transition-all", /transition-all/],

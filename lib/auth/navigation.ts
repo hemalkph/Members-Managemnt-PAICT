@@ -15,6 +15,7 @@ import {
   GraduationCapIcon,
   IdCardIcon,
   ClipboardPenLineIcon,
+  PencilLineIcon,
   ContactRoundIcon,
   ListTodoIcon,
   FileTextIcon,
@@ -325,6 +326,15 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
     keywords: "post speed post parcels address labels tracking courier dispatch send tutes online students",
     section: "Manage",
     folder: "Students",
+  },
+  {
+    page: "marks",
+    title: "Marks desk",
+    href: "/admin/marks",
+    icon: PencilLineIcon,
+    keywords: "marking marks enter mcq essay papers rfp exam results grades share",
+    section: "Manage",
+    folder: "Marking",
   },
   {
     page: "student_details",
