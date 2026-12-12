@@ -42,6 +42,8 @@ export function PillSwitcher({
   options,
   value,
   onChange,
+  open: openNow,
+  onOpenChange,
   className,
 }: {
   /** What is being chosen, for screen readers and the search box. */
@@ -49,9 +51,17 @@ export function PillSwitcher({
   options: PillOption[];
   value: string;
   onChange: (value: string) => void;
+  /** To open it from elsewhere, for example with a key. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openHere, setOpenHere] = useState(false);
+  const open = openNow ?? openHere;
+  const setOpen = (next: boolean) => {
+    setOpenHere(next);
+    onOpenChange?.(next);
+  };
   const selected = options.find((o) => o.value === value) ?? options[0];
   return (
     <Popover open={open} onOpenChange={setOpen}>
