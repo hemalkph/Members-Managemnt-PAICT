@@ -12,6 +12,14 @@ const FOLDERS = [
   "components/fees",
   "components/animate-ui/components/texts",
 ];
+// The marking pages use two weights only, so semibold is out there too.
+const MARKING_FOLDERS = [
+  "components/student-details",
+  "components/marks",
+  "components/beautiful-ui",
+  "components/rare-ui",
+  "components/magicui",
+];
 const BANNED: [string, RegExp][] = [
   ["transition-all", /transition-all/],
   ["hover scale", /hover:scale/],
@@ -32,9 +40,13 @@ const files = (dir: string): string[] =>
 // Shows WhatsApp's own _italic_ markup as WhatsApp draws it.
 const ALLOWED = new Set(["components/fees/whatsapp-preview.tsx"]);
 
-describe.each(FOLDERS)("%s stays unslopped", (folder) => {
+describe.each([...FOLDERS, ...MARKING_FOLDERS])("%s stays unslopped", (folder) => {
   it.each(BANNED)("has no %s", (_name, re) => {
     const hits = files(folder).filter((f) => !ALLOWED.has(f) && re.test(readFileSync(f, "utf8")));
     expect(hits).toEqual([]);
   });
+});
+
+it.each(MARKING_FOLDERS)("%s has no semibold text", (folder) => {
+  expect(files(folder).filter((f) => /font-semibold/.test(readFileSync(f, "utf8")))).toEqual([]);
 });

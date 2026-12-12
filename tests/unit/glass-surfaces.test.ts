@@ -22,6 +22,8 @@ const surfaces: [string, string][] = [
   ["components/animate-ui/components/radix/dialog.tsx", "glass-panel"],
   ["components/animate-ui/components/radix/popover.tsx", "glass-panel"],
   ["components/animate-ui/components/radix/drawer.tsx", "glass-panel"],
+  ["components/ui/context-menu.tsx", "glass-panel"],
+  ["components/student-details/workspace.tsx", "glass-bar"],
 ];
 
 describe("glass on the floating layer", () => {
@@ -30,12 +32,12 @@ describe("glass on the floating layer", () => {
   });
 
   // Glass on rows and cards that scroll would make phones stutter.
-  it("review table rows stay solid", () => {
-    const rows = read("components/admin/review-table.tsx").split("\n").filter((l) => l.includes("TableRow"));
+  it.each(["components/admin/review-table.tsx", "components/student-details/workspace.tsx"])("%s rows stay solid", (file) => {
+    const rows = read(file).split("\n").filter((l) => l.includes("TableRow"));
     for (const l of rows) expect(l).not.toMatch(/glass-|backdrop-blur/);
   });
 
-  it.each(["components/admin/review-cards.tsx", "components/ui/table.tsx", "components/ui/card.tsx"])(
+  it.each(["components/admin/review-cards.tsx", "components/ui/table.tsx", "components/ui/card.tsx", "components/student-details/cohort-strip.tsx"])(
     "%s stays solid",
     (file) => {
       expect(read(file)).not.toMatch(/glass-|backdrop-blur/);

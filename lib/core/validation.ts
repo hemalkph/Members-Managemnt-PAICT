@@ -1334,3 +1334,49 @@ export const alRejectSubmissionSchema = z.object({
   note: z.string().trim().max(500).default(""),
 });
 export type AlRejectSubmissionInput = z.input<typeof alRejectSubmissionSchema>;
+
+// ---------------------------------------------------------------- student details (exam marking)
+// Loose on purpose: the database says what is wrong with each row, so one bad row never stops the file.
+export const detailsImportSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        row_no: z.int(),
+        name: z.string().max(500),
+        email: z.string().max(500),
+        student_no: z.string().max(100),
+        exam_year: z.int(),
+        district: z.string().max(500),
+        papers_written: z.int().nullable(),
+        seen: z.record(z.string().max(40), z.unknown()).optional(),
+      }),
+    )
+    .min(1, "There are no students to send")
+    .max(1000, "Send up to 1,000 students at a time"),
+  save: z.boolean(),
+});
+export type DetailsImportInput = z.infer<typeof detailsImportSchema>;
+
+export const studentDetailSchema = z.object({
+  id: uuid.nullable(),
+  no: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((v) => v === "" || /^[0-9A-Z][0-9A-Z/-]{0,29}$/.test(v), "The ID can only have letters, numbers, / and -"),
+  name: trimmed(1, 180, "Name"),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(200, "Email must be at most 200 characters")
+    .refine((v) => v === "" || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), "Enter a full email address"),
+  year: z.int("Choose an exam year").min(2020, "Choose an exam year").max(2040, "Choose an exam year"),
+  district: optionalText(80, "District"),
+  centre_id: uuid.nullable(),
+  /** updated_at of the student when the form was opened; null for a new student. */
+  seen: z.iso.datetime({ offset: true }).nullable(),
+});
+export type StudentDetailInput = z.infer<typeof studentDetailSchema>;
+
+export const studentMergeSchema = z.object({ from: uuid, into: uuid });
