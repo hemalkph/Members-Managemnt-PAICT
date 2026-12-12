@@ -15,6 +15,7 @@ import {
   GraduationCapIcon,
   IdCardIcon,
   ClipboardPenLineIcon,
+  ContactRoundIcon,
   ListTodoIcon,
   FileTextIcon,
   HistoryIcon,
@@ -55,6 +56,7 @@ export type NavItem = {
 export const NAV_FOLDERS = {
   Money: WalletIcon,
   Students: BackpackIcon,
+  Marking: ClipboardPenLineIcon,
   Settings: WrenchIcon,
   "My work": ListChecksIcon,
   Account: UserIcon,
@@ -323,6 +325,15 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
     keywords: "post speed post parcels address labels tracking courier dispatch send tutes online students",
     section: "Manage",
     folder: "Students",
+  },
+  {
+    page: "student_details",
+    title: "Student details",
+    href: "/admin/student-details",
+    icon: ContactRoundIcon,
+    keywords: "students id index email upload details operator list roster marking",
+    section: "Manage",
+    folder: "Marking",
   },
   {
     page: "structure",
