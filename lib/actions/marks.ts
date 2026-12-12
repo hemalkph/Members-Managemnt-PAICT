@@ -30,7 +30,7 @@ import type { EntryStatus, StudentLite } from "@/lib/marks/types";
 import { allRows } from "@/lib/supabase/all-rows";
 import type { Json } from "@/lib/supabase/database.types";
 
-// Marks are saved by /api/marks/save. Only opening and locking refresh the page: the desk keeps its own rows
+// Marks are saved by /api/marks/save. Only opening, locking and removing an exam refresh the page: the desk keeps its own rows
 // and gets every change through its 15 second update, so a refresh would only interrupt typing.
 
 type Context = NonNullable<Awaited<ReturnType<typeof deskContext>>>;
@@ -68,6 +68,16 @@ export async function openExamAction(input: OpenExamInput): Promise<ActionResult
 export async function lockExamAction(input: { examId: string; locked: boolean }): Promise<ActionResult> {
   const res = await run("operate", lockExamSchema, input, async ({ supabase }, e) => {
     const { error } = await supabase.rpc("mark_exam_lock", { p_exam: e.examId, p_locked: e.locked });
+    return { data: undefined, error };
+  });
+  if (res.ok) revalidatePath("/admin/marks");
+  return res;
+}
+
+/** Take an exam with no marks off the desk, so it can be set up again. */
+export async function removeExamAction(examId: string): Promise<ActionResult> {
+  const res = await run("operate", uuid, examId, async ({ supabase }, id) => {
+    const { error } = await supabase.rpc("mark_exam_remove", { p_exam: id });
     return { data: undefined, error };
   });
   if (res.ok) revalidatePath("/admin/marks");
