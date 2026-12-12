@@ -2530,6 +2530,100 @@ export type Database = {
           },
         ];
       };
+      mark_exams: {
+        Row: {
+          exam_id: string;
+          pass_percent: number;
+          grades: Json;
+          state: "open" | "locked";
+          opened_by: string | null;
+          opened_at: string;
+          locked_by: string | null;
+          locked_at: string | null;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      mark_sheets: {
+        Row: {
+          id: string;
+          exam_id: string;
+          student_id: string;
+          centre_id: string | null;
+          remarks: string;
+          added_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "mark_sheets_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "mark_students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      mark_entries: {
+        Row: {
+          sheet_id: string;
+          part_id: string;
+          status: "waiting" | "marked" | "missing";
+          marks: number | null;
+          assigned_to: string | null;
+          assigned_by: string | null;
+          assigned_at: string | null;
+          marked_by: string | null;
+          marked_at: string | null;
+          version: number;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "mark_entries_sheet_id_fkey";
+            columns: ["sheet_id"];
+            isOneToOne: false;
+            referencedRelation: "mark_sheets";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      mark_paper_counts: {
+        Row: {
+          exam_id: string;
+          centre_id: string;
+          part_id: string;
+          received: number;
+          set_by: string | null;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      mark_entry_log: {
+        Row: {
+          id: number;
+          sheet_id: string;
+          part_id: string;
+          old_status: "waiting" | "marked" | "missing";
+          old_marks: number | null;
+          new_status: "waiting" | "marked" | "missing";
+          new_marks: number | null;
+          changed_by: string | null;
+          changed_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: {
       approved_work_summary: {
@@ -3083,6 +3177,63 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: { exam_year: number; students: number; no_id: number; to_check: number }[];
       };
+      mark_team: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          id: string;
+          full_name: string;
+          avatar_path: string | null;
+          role_names: string[];
+          marking_role: boolean;
+          can_edit: boolean;
+          days_off: Json;
+        }[];
+      };
+      mark_exam_open: {
+        Args: { p_exam: string; p_pass: number; p_grades: Json; p_parts: Json };
+        Returns: undefined;
+      };
+      mark_exam_lock: { Args: { p_exam: string; p_locked: boolean }; Returns: undefined };
+      mark_sheets_add: { Args: { p_exam: string; p_students: string[]; p_centre: string | null }; Returns: number };
+      mark_student_add: {
+        Args: { p_exam: string; p_name: string; p_no: string | null; p_centre: string | null };
+        Returns: string;
+      };
+      mark_sheet_set: { Args: { p_exam: string; p_rows: Json }; Returns: number };
+      mark_sheet_remove: { Args: { p_sheet: string }; Returns: undefined };
+      mark_save: {
+        Args: { p_exam: string; p_rows: Json };
+        Returns: {
+          student_id: string;
+          part_id: string;
+          sheet_id: string | null;
+          status: "waiting" | "marked" | "missing";
+          marks: number | null;
+          version: number;
+          result: "saved" | "clash" | "not_yours" | "refused";
+          reason: string | null;
+          by_name: string | null;
+        }[];
+      };
+      mark_assign: {
+        Args: { p_exam: string; p_parts: string[]; p_students: string[]; p_user: string | null };
+        Returns: number;
+      };
+      mark_share: {
+        Args: {
+          p_exam: string;
+          p_parts: string[];
+          p_users: string[];
+          p_centre?: string | null;
+          p_counts?: number[] | null;
+        };
+        Returns: { user_id: string; given: number; students: string[] }[];
+      };
+      mark_count_set: {
+        Args: { p_exam: string; p_centre: string; p_part: string; p_received: number | null };
+        Returns: undefined;
+      };
+      mark_changes: { Args: { p_exam: string; p_since: string | null }; Returns: Json };
       al_campaign_import: {
         Args: {
           p_campaign_id: string;
