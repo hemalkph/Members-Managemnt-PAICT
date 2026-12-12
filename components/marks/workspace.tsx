@@ -37,6 +37,7 @@ const NeedsLook = dynamic(() => import("@/components/marks/needs-look").then((m)
 const ShareDialog = dynamic(() => import("@/components/marks/share-dialog").then((m) => m.ShareDialog));
 const AddSheetsDialog = dynamic(() => import("@/components/marks/add-sheets-dialog").then((m) => m.AddSheetsDialog));
 const ExportDialog = dynamic(() => import("@/components/marks/export-dialog").then((m) => m.ExportDialog));
+const RemoveExamDialog = dynamic(() => import("@/components/marks/remove-exam-dialog").then((m) => m.RemoveExamDialog));
 const ImportDialog = dynamic(() => import("@/components/marks/import-dialog").then((m) => m.ImportDialog));
 
 const ICONS = { mark: PencilLineIcon, all: ListIcon, results: ChartColumnIcon, team: UsersIcon };
@@ -68,11 +69,16 @@ export function MarksWorkspace({ data, ...props }: Props & { data: DeskData | nu
     startTransition(() => router.push(`/admin/marks?exam=${examId}`, { scroll: false }));
   };
 
+  const removed = () => {
+    remember("exam", null);
+    startTransition(() => router.replace("/admin/marks", { scroll: false }));
+  };
+
   return (
     <>
       <h1 className="sr-only">Marks desk</h1>
       {data ? (
-        <Desk key={data.config.examId} {...props} data={data} onExam={go} onOpenExam={() => setOpening(true)} />
+        <Desk key={data.config.examId} {...props} data={data} onExam={go} onOpenExam={() => setOpening(true)} onRemoved={removed} />
       ) : (
         <EmptyState
           icon={PencilLineIcon}
@@ -108,7 +114,8 @@ function Desk({
   canGiveAccess,
   onExam,
   onOpenExam,
-}: Props & { data: DeskData; onExam: (id: string) => void; onOpenExam: () => void }) {
+  onRemoved,
+}: Props & { data: DeskData; onExam: (id: string) => void; onOpenExam: () => void; onRemoved: () => void }) {
   const desk = useDesk(data, me);
   const bulk = useBulk(desk);
   const [view, setView] = useState<DeskView>(prefs.view);
@@ -272,6 +279,7 @@ function Desk({
         />
       )}
       {dialog === "lock" && <LockExamDialog desk={desk} bulk={bulk} onClose={close} />}
+      {dialog === "remove" && <RemoveExamDialog desk={desk} onClose={close} onRemoved={onRemoved} />}
       {dialog === "keys" && <ShortcutsSheet onClose={close} />}
       {dialog === "look" && <NeedsLook desk={desk} exams={exams} onClose={close} />}
       {dialog === "share" && (

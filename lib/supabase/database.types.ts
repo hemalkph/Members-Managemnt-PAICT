@@ -3222,6 +3222,7 @@ export type Database = {
         Returns: undefined;
       };
       mark_exam_lock: { Args: { p_exam: string; p_locked: boolean }; Returns: undefined };
+      mark_exam_remove: { Args: { p_exam: string }; Returns: undefined };
       mark_sheets_add: { Args: { p_exam: string; p_students: string[]; p_centre: string | null }; Returns: number };
       mark_student_add: {
         Args: { p_exam: string; p_name: string; p_no: string | null; p_centre: string | null };

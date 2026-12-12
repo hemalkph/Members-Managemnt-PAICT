@@ -136,6 +136,7 @@ describe("who can do what", () => {
     const calls: [string, unknown[]][] = [
       [OPEN, [exam, 35, GRADES, "[]"]],
       ["select public.mark_exam_lock($1, true)", [exam]],
+      ["select public.mark_exam_remove($1)", [exam]],
       ["select public.mark_sheets_add($1, $2, null)", [exam, [s]]],
       ["select public.mark_assign($1, $2, $3, $4)", [exam, [mcq], [s], ben.id]],
       ["select * from public.mark_share($1, $2, $3)", [exam, [mcq], [ben.id]]],
@@ -176,7 +177,11 @@ describe("who can do what", () => {
       expect(await outcome(db, `insert into public.${table} default values`), table).toBe("42501");
     }
     await as({ kind: "anon" });
-    for (const sql of ["select * from public.mark_team()", "select * from public.mark_sheets"])
+    for (const sql of [
+      "select * from public.mark_team()",
+      "select * from public.mark_sheets",
+      "select public.mark_exam_remove(gen_random_uuid())",
+    ])
       expect(await outcome(db, sql)).toBe("42501");
   });
 });
@@ -395,6 +400,53 @@ describe("opening and locking an exam", () => {
     expect(triggers.map((t) => t.tgname)).toEqual(
       expect.arrayContaining(["exam_parts_guard_max", "exam_parts_guard_mark_max"]),
     );
+  });
+});
+
+describe("removing an exam from the desk", () => {
+  const REMOVE = "select public.mark_exam_remove($1)";
+  const left = async () => {
+    await asOwner(db);
+    return (
+      await q(
+        `select (select count(*)::int from public.mark_exams where exam_id = $1) as desk,
+           (select count(*)::int from public.mark_sheets where exam_id = $1) as sheets,
+           (select count(*)::int from public.mark_paper_counts where exam_id = $1) as counts,
+           (select count(*)::int from public.exam_parts where exam_id = $1) as parts`,
+        [exam],
+      )
+    )[0];
+  };
+
+  test("the list goes, the exam and the students stay, and it can be opened again", async () => {
+    const list = await students(2);
+    await as(operator);
+    await q("select public.mark_assign($1, $2, $3, $4)", [exam, [mcq], list, anna.id]);
+    await q("select public.mark_count_set($1, $2, $3, 5)", [exam, hall, mcq]);
+    expect(await message(REMOVE, [exam])).toBe("ok");
+    expect(await left()).toEqual({ desk: 0, sheets: 0, counts: 0, parts: 2 });
+    expect(await q("select 1 from public.mark_students where id = any($1)", [list])).toHaveLength(2);
+    const log = await q("select action, summary from public.activity_log where entity_id = $1 order by id", [exam]);
+    expect(log.at(-1)).toEqual({ action: "marks.removed", summary: `Removed ${examName} from the Marks desk` });
+    await as(operator);
+    expect(await message(REMOVE, [exam])).toBe("This exam is not open for marking.");
+    expect(await message(OPEN, [exam, 35, GRADES, "[]"])).toBe("ok");
+  });
+
+  test("one finished paper, or a lock, keeps the exam", async () => {
+    const [a, b] = await students(2);
+    await as(anna);
+    await save({ student_id: a, part_id: mcq, status: "missing" });
+    await as(operator);
+    expect(await message(REMOVE, [exam])).toBe("1 paper already has a mark. Clear it first.");
+    await save({ student_id: b, part_id: mcq, marks: 0 });
+    expect(await message(REMOVE, [exam])).toBe("2 papers already have marks. Clear them first.");
+    expect(await left()).toMatchObject({ desk: 1, sheets: 2 });
+
+    await newExam();
+    await as(operator);
+    await q("select public.mark_exam_lock($1, true)", [exam]);
+    expect(await message(REMOVE, [exam])).toBe(`${examName} is locked.`);
   });
 });
 

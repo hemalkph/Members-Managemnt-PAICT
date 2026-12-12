@@ -19,7 +19,7 @@ export const VIEWS: { value: DeskView; label: string }[] = [
   { value: "results", label: "Results" },
   { value: "team", label: "Team" },
 ];
-export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "import" | "export";
+export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "import" | "export" | "remove";
 
 export function TopBar({
   desk,
@@ -99,6 +99,7 @@ export function TopBar({
               {!locked && item("settings", "Full marks and grades")}
               {item("lock", locked ? "Unlock this exam" : "Lock this exam")}
               {item("open", "Open another exam")}
+              {!locked && item("remove", "Remove from Marks desk")}
               <DropdownMenuSeparator />
             </>
           )}
