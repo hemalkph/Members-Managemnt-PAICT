@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}));
 const revalidatePath = vi.fn();
 vi.mock("next/cache", () => ({ revalidatePath: (...a: unknown[]) => revalidatePath(...a) }));
 
-const { findMatchesAction, importDetailsAction, mergeStudentsAction, saveStudentAction } =
+const { findMatchesAction, getSavedStudentsAction, importDetailsAction, mergeStudentsAction, saveStudentAction } =
   await import("@/lib/actions/student-details");
 const { detailsSearch, readDetailsFilters } = await import("@/lib/marks/details-filters");
 
@@ -49,7 +49,8 @@ describe("student details actions", () => {
     expect(await saveStudentAction(student)).toEqual(denied);
     expect(await mergeStudentsAction({ from: randomUUID(), into: randomUUID() })).toEqual(denied);
     expect(await findMatchesAction(randomUUID())).toEqual(denied);
-    expect(getActionContext.mock.calls).toEqual(Array(4).fill([{ page: "student_details", edit: true }]));
+    expect(await getSavedStudentsAction([2027])).toEqual(denied);
+    expect(getActionContext.mock.calls).toEqual(Array(5).fill([{ page: "student_details", edit: true }]));
     expect(rpc).not.toHaveBeenCalled();
   });
 

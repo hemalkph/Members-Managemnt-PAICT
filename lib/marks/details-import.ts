@@ -1,6 +1,8 @@
 // What an upload of the student details file would change, sorted into groups to read.
 
+import { nameKey } from "@/lib/marks/names";
 import type { DetailRow } from "@/lib/marks/parse-details";
+import type { StudentLite } from "@/lib/marks/types";
 
 /** Rows sent in one request. */
 export const IMPORT_CHUNK = 500;
@@ -12,16 +14,24 @@ export type ImportOutcome = {
   changes: { reason?: string } & Record<string, [unknown, unknown] | string | undefined>;
 };
 
+type Changes = ImportOutcome["changes"];
+/** A row to save, with what was read about it, so nothing else is changed by it. */
+export type ToSend = { row: DetailRow; seen?: Changes };
+export type ChangedRow = { row: DetailRow; changes: [field: string, from: string, to: string][] };
+
 export type ImportPlan = {
   fresh: DetailRow[];
-  /** Name, ID, year, district or email changed. */
-  changed: { row: DetailRow; changes: [field: string, from: string, to: string][] }[];
-  /** Only the number of papers written went up. */
-  papersOnly: DetailRow[];
+  /** Saved students who get a detail that was empty. Students to check take everything from the file. */
+  filled: ChangedRow[];
+  /** Saved students whose name, year or district is not what the file says. They keep their own. */
+  different: ChangedRow[];
   look: { row: DetailRow; reason: string }[];
-  same: number;
-  /** What was read for each row, sent back with the save so nothing else is changed by it. */
-  seen: Map<number, ImportOutcome["changes"]>;
+  /** Students in the file who were saved before. */
+  saved: number;
+  /** Students whose number of papers written changed. It is the LMS's own count, so it follows the file. */
+  papers: number;
+  /** Each saved student with changes, as the file has them and with their own details kept. */
+  updates: { file: ToSend; kept: ToSend | null }[];
 };
 
 const FIELDS: Record<string, string> = {
@@ -30,36 +40,86 @@ const FIELDS: Record<string, string> = {
   email: "Email",
   exam_year: "Exam year",
   district: "District",
-  papers_written: "Papers written",
 };
+
+const listed = (changes: Changes) =>
+  Object.entries(changes).flatMap(([field, pair]): ChangedRow["changes"] =>
+    Array.isArray(pair) && FIELDS[field] ? [[FIELDS[field], String(pair[0] ?? ""), String(pair[1] ?? "")]] : [],
+  );
+
+/** Saved details that the file would replace. An empty one is only filled in, and papers written always follows the file. */
+const replaced = (changes: Changes) =>
+  Object.entries(changes).filter(
+    ([field, pair]) => !changes.to_check && field !== "papers_written" && Array.isArray(pair) && pair[0] !== null && pair[0] !== "",
+  );
+
+/** The same row with the saved details put back. null when nothing is left to save. */
+function keepSaved(row: DetailRow, changes: Changes): ToSend | null {
+  const back = Object.fromEntries(replaced(changes));
+  const old = (field: string) => (back[field] as [unknown, unknown] | undefined)?.[0];
+  const seen = Object.fromEntries(Object.entries(changes).filter(([field]) => !(field in back)));
+  if (!Object.keys(seen).length) return null;
+  return {
+    row: {
+      ...row,
+      name: (old("full_name") as string | undefined) ?? row.name,
+      year: (old("exam_year") as number | undefined) ?? row.year,
+      district: (old("district") as string | undefined) ?? row.district,
+    },
+    seen,
+  };
+}
 
 export function planImport(rows: DetailRow[], outcomes: ImportOutcome[]): ImportPlan {
   const byNo = new Map(rows.map((r) => [r.rowNo, r]));
-  const plan: ImportPlan = {
-    fresh: [],
-    changed: [],
-    papersOnly: [],
-    look: [],
-    same: rows.length - outcomes.length,
-    seen: new Map(outcomes.map((o) => [o.row_no, o.changes])),
-  };
-  for (const o of outcomes) {
-    const row = byNo.get(o.row_no);
+  const plan: ImportPlan = { fresh: [], filled: [], different: [], look: [], saved: 0, papers: 0, updates: [] };
+  for (const { row_no, outcome, changes } of outcomes) {
+    const row = byNo.get(row_no);
     if (!row) continue;
-    if (o.outcome === "new") plan.fresh.push(row);
-    else if (o.outcome === "look") plan.look.push({ row, reason: o.changes.reason ?? "Check this student" });
+    if (outcome === "new") plan.fresh.push(row);
+    else if (outcome === "look") plan.look.push({ row, reason: changes.reason ?? "Check this student" });
     else {
-      const changes = Object.entries(o.changes).flatMap(([field, pair]): [string, string, string][] =>
-        Array.isArray(pair) && FIELDS[field] ? [[FIELDS[field], String(pair[0] ?? ""), String(pair[1] ?? "")]] : [],
-      );
-      if (changes.length === 1 && changes[0][0] === FIELDS.papers_written) plan.papersOnly.push(row);
-      else plan.changed.push({ row, changes });
+      const kept = keepSaved(row, changes);
+      plan.updates.push({ file: { row, seen: changes }, kept });
+      const filled = listed(kept?.seen ?? {});
+      if (changes.to_check) filled.push(["To check", "Yes", "No"]);
+      if (filled.length) plan.filled.push({ row, changes: filled });
+      const other = listed(Object.fromEntries(replaced(changes)));
+      if (other.length) plan.different.push({ row, changes: other });
+      if (changes.papers_written) plan.papers++;
     }
   }
+  plan.saved = rows.length - plan.fresh.length - plan.look.length;
   return plan;
 }
 
-export const toImportRow = (r: DetailRow, seen?: ImportPlan["seen"]) => ({
+/** What the save button sends. `held` are the new students not added because their name is saved already. */
+export function toSave(plan: ImportPlan, useFile: boolean, held: ReadonlySet<number>): ToSend[] {
+  return [
+    ...plan.fresh.filter((r) => !held.has(r.rowNo)).map((row) => ({ row, seen: {} })),
+    ...plan.updates.flatMap(({ file, kept }) => (useFile ? file : (kept ?? []))),
+  ];
+}
+
+/**
+ * New students whose name is saved already in the same exam year, by row. Two different IDs are two people,
+ * so only a name where one of the two has no ID is asked about.
+ */
+export function sameNames(fresh: DetailRow[], saved: StudentLite[]): Map<number, StudentLite[]> {
+  const byName = new Map<string, StudentLite[]>();
+  for (const s of saved) {
+    const key = nameKey(s.name);
+    if (key) byName.set(`${s.year} ${key}`, [...(byName.get(`${s.year} ${key}`) ?? []), s]);
+  }
+  return new Map(
+    fresh.flatMap((r) => {
+      const same = (byName.get(`${r.year} ${nameKey(r.name)}`) ?? []).filter((s) => !r.studentNo || !s.no);
+      return same.length ? [[r.rowNo, same] as const] : [];
+    }),
+  );
+}
+
+export const toImportRow = ({ row: r, seen }: ToSend) => ({
   row_no: r.rowNo,
   name: r.name,
   email: r.email,
@@ -67,7 +127,7 @@ export const toImportRow = (r: DetailRow, seen?: ImportPlan["seen"]) => ({
   exam_year: r.year,
   district: r.district,
   papers_written: r.papers,
-  seen: seen?.get(r.rowNo),
+  seen,
 });
 
 export function inChunks<T>(rows: T[], size = IMPORT_CHUNK): T[][] {

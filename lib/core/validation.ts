@@ -1355,6 +1355,7 @@ export const detailsImportSchema = z.object({
     .max(1000, "Send up to 1,000 students at a time"),
   save: z.boolean(),
 });
+export const examYearsSchema = z.array(z.int()).min(1).max(30);
 export type DetailsImportInput = z.infer<typeof detailsImportSchema>;
 
 export const studentDetailSchema = z.object({
