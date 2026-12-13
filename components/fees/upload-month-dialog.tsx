@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { AlertTriangleIcon, FileUpIcon, InfoIcon, XIcon } from "lucide-react";
+import { AlertTriangleIcon, FileUpIcon, InfoIcon, SearchIcon, XIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { FileUpload } from "@/components/aceternity/file-upload";
@@ -25,6 +25,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { importFeeMonthAction } from "@/lib/actions/fees";
 import { monthLabel } from "@/lib/core/month";
 import {
+  LEFT_OUT_LABEL,
+  matchesStudentSearch,
+  pickedStudents,
   formatExcludedSummary,
   parseStudentCsv,
   parseStudentXlsx,
@@ -43,6 +46,10 @@ type GroupMapping = {
   /** Existing fee_class ID, or "__new__" to create a new class inside the selected batch. */
   target: string;
   newName: string;
+  /** student_keys ticked to save: every paid student to start, no left-out ones. */
+  picked: Set<string>;
+  /** Search text for this class's student list. */
+  query: string;
 };
 
 function buildMonthOptions(baseMonth: string): string[] {
@@ -88,23 +95,35 @@ function initialMappings(
   batchClasses: FeeClassItem[],
   activeClassId: string | null,
 ): GroupMapping[] {
-  return groups.map((g) => {
-    const detected = g.detectedName.trim();
-    if (!detected) {
-      // Export had no Classes column -> map to active class if available.
-      return {
-        include: true,
-        target: activeClassId && batchClasses.some((c) => c.id === activeClassId) ? activeClassId : "__new__",
-        newName: "",
-      };
-    }
-    const existing = batchClasses.find((c) => c.name.trim().toLowerCase() === detected.toLowerCase());
-    if (existing) {
-      return { include: true, target: existing.id, newName: detected };
-    }
-    // Never blindly overwrite a differently named active class — create its own isolated class instead!
-    return { include: true, target: "__new__", newName: detected };
-  });
+  return groups.map((g) => ({
+    ...initialTarget(g, batchClasses, activeClassId),
+    picked: new Set(g.students.map((s) => s.student_key)),
+    query: "",
+  }));
+}
+
+function initialTarget(
+  g: DetectedClassGroup,
+  batchClasses: FeeClassItem[],
+  activeClassId: string | null,
+): Omit<GroupMapping, "picked" | "query"> {
+  // A class with only left-out students starts unticked.
+  const include = g.students.length > 0;
+  const detected = g.detectedName.trim();
+  if (!detected) {
+    // Export had no Classes column -> map to active class if available.
+    return {
+      include,
+      target: activeClassId && batchClasses.some((c) => c.id === activeClassId) ? activeClassId : "__new__",
+      newName: "",
+    };
+  }
+  const existing = batchClasses.find((c) => c.name.trim().toLowerCase() === detected.toLowerCase());
+  if (existing) {
+    return { include, target: existing.id, newName: detected };
+  }
+  // Never blindly overwrite a differently named active class — create its own isolated class instead!
+  return { include, target: "__new__", newName: detected };
 }
 
 export function UploadMonthDialog({
@@ -160,7 +179,12 @@ export function UploadMonthDialog({
     setBatchId(nextBatchId);
     if (parsed) {
       const nextClasses = classes.filter((c) => c.batchId === nextBatchId);
-      setMappings(initialMappings(parsed.groups, nextClasses, activeClassId));
+      // Keep the ticked students, only the target classes change.
+      setMappings((prev) =>
+        initialMappings(parsed.groups, nextClasses, activeClassId).map((m, i) =>
+          prev[i] ? { ...m, include: prev[i].include, picked: prev[i].picked, query: prev[i].query } : m,
+        ),
+      );
     }
   };
 
@@ -196,12 +220,29 @@ export function UploadMonthDialog({
     setMappings((prev) => prev.map((m, i) => (i === idx ? { ...m, ...patch } : m)));
   };
 
+  /** Tick or untick some students of one class. */
+  const tickStudents = (idx: number, keys: string[], on: boolean) => {
+    setMappings((prev) =>
+      prev.map((m, i) => {
+        if (i !== idx) return m;
+        const picked = new Set(m.picked);
+        for (const k of keys) {
+          if (on) picked.add(k);
+          else picked.delete(k);
+        }
+        return { ...m, picked, include: on ? true : m.include };
+      }),
+    );
+  };
+
   // Detect any target-class collisions (non-overlap guard!).
   const selectedEntries = useMemo(() => {
     if (!parsed) return [];
     return parsed.groups
       .map((group, idx) => ({ group, mapping: mappings[idx], idx }))
-      .filter((x) => x.mapping?.include);
+      .filter((x) => x.mapping?.include)
+      .map((x) => ({ ...x, pick: pickedStudents(x.group, x.mapping.picked) }))
+      .filter((x) => x.pick.students.length > 0);
   }, [parsed, mappings]);
 
   const conflictReason = useMemo(() => {
@@ -244,12 +285,12 @@ export function UploadMonthDialog({
         batch_id: batchId,
         month,
         file_name: parsed.fileName,
-        groups: selectedEntries.map(({ group, mapping }) => ({
+        groups: selectedEntries.map(({ mapping, pick }) => ({
           class_id: mapping.target === "__new__" ? "" : mapping.target,
           new_class_name: mapping.target === "__new__" ? mapping.newName.trim() : "",
-          raw_row_count: group.rawRowCount,
-          duplicates_merged: group.duplicatesMerged,
-          rows: group.students.map((s) => ({
+          raw_row_count: pick.rawRowCount,
+          duplicates_merged: pick.duplicatesMerged,
+          rows: pick.students.map((s) => ({
             student_key: s.student_key,
             full_name: s.full_name,
             email_norm: s.email_norm,
@@ -295,8 +336,8 @@ export function UploadMonthDialog({
         <DialogHeader>
           <DialogTitle>Upload a month&apos;s paid list</DialogTitle>
           <DialogDescription>
-            A Paid Students or Enrollment export. Each class in the file is found and kept apart, and rows that were not
-            paid are left out
+            A Paid Students or Enrollment export. Each class in the file is found and kept apart. Rows that were not paid
+            are left out, and you can tick any student in or out before saving
           </DialogDescription>
         </DialogHeader>
 
@@ -459,8 +500,11 @@ export function UploadMonthDialog({
                         )}
                         {group.excludedRows.total > 0 && (
                           <p className="text-muted-foreground text-xs">
-                            Auto-skipped {formatExcludedSummary(group.excludedRows)} payment attempt
-                            {group.excludedRows.total === 1 ? "" : "s"} before counting unique paid students.
+                            Left out {formatExcludedSummary(group.excludedRows)} payment attempt
+                            {group.excludedRows.total === 1 ? "" : "s"}.
+                            {group.leftOut.length > 0
+                              ? " Tick any of them below to save them as paid."
+                              : " Each of them also paid, so they are already counted."}
                           </p>
                         )}
                         {group.mergedNames.length > 0 && (
@@ -513,65 +557,139 @@ export function UploadMonthDialog({
                       </p>
                     )}
 
-                    {/* Mini preview of first 4 students */}
-                    {map.include && group.students.length > 0 && (
+                    {map.include && (
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         transition={tween("move")}
-                        className="overflow-x-auto pl-6"
+                        className="space-y-2 sm:ml-6"
                       >
-                        <table className="w-full text-xs">
-                          <thead className="text-muted-foreground border-b text-left">
-                            <tr>
-                              <th className="py-1 pr-2 font-medium">Student</th>
-                              <th className="py-1 pr-2 font-medium">WhatsApp</th>
-                              <th className="py-1 font-medium">Label / Fee</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {group.students.slice(0, 8).map((s) => {
-                              const phone = pickContactPhone(s.whatsapp_norm);
+                        <div className="relative">
+                          <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+                          <Input
+                            type="search"
+                            value={map.query}
+                            onChange={(e) => updateMapping(idx, { query: e.target.value })}
+                            placeholder="Search name, email or phone"
+                            aria-label={`Search students in ${group.detectedName || "this class"}`}
+                            className="h-8 pl-8 text-base sm:text-xs"
+                          />
+                        </div>
+                        <div className="max-h-80 overflow-auto rounded-lg border">
+                          <table className="w-full text-xs">
+                            <thead className="text-muted-foreground bg-background sticky top-0 z-10 border-b text-left">
+                              <tr>
+                                <th className="w-8 py-1.5 pl-2.5" aria-label="Save" />
+                                <th className="py-1.5 pr-2 font-medium">Student</th>
+                                <th className="py-1.5 pr-2 font-medium">WhatsApp</th>
+                                <th className="py-1.5 pr-2.5 font-medium">Label / Fee</th>
+                              </tr>
+                            </thead>
+                            {(
+                              [
+                                ["Paid", group.students],
+                                ["Left out", group.leftOut],
+                              ] as const
+                            ).map(([title, list]) => {
+                              if (list.length === 0) return null;
+                              const ticked = list.filter((s) => map.picked.has(s.student_key)).length;
+                              // Select all acts only on the students the search shows.
+                              const shown = list.filter((s) => matchesStudentSearch(s, map.query));
+                              const shownTicked = shown.filter((s) => map.picked.has(s.student_key)).length;
+                              const sectionId = `grp-${idx}-${title === "Paid" ? "paid" : "out"}`;
                               return (
-                                <tr key={s.student_key} className="border-b last:border-0">
-                                  <td className="py-1 pr-2">
-                                    <span className="font-medium">{s.full_name}</span>
-                                    {s.raw_email && (
-                                      <span className="text-muted-foreground block truncate text-[11px]">
-                                        {s.raw_email}
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="py-1 pr-2 tabular-nums">
-                                    {phone.number ? (
-                                      formatPhoneDisplay(phone.number)
-                                    ) : (
-                                      <span className="text-muted-foreground">
-                                        {s.mobile_norm ? `Mobile ${formatPhoneDisplay(s.mobile_norm)}` : ""}
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="py-1">
-                                    {s.export_label ? (
-                                      <Badge variant="outline" className="text-[10px]">
-                                        {s.export_label}
-                                      </Badge>
-                                    ) : s.amount !== null ? (
+                                <tbody key={title}>
+                                  <tr className="bg-muted/50 border-b">
+                                    <td className="py-1.5 pl-2.5">
+                                      <Checkbox
+                                        id={sectionId}
+                                        checked={
+                                          shown.length > 0 && shownTicked === shown.length
+                                            ? true
+                                            : shownTicked === 0
+                                              ? false
+                                              : "indeterminate"
+                                        }
+                                        disabled={shown.length === 0}
+                                        onCheckedChange={(v) =>
+                                          tickStudents(
+                                            idx,
+                                            shown.map((s) => s.student_key),
+                                            v === true,
+                                          )
+                                        }
+                                        aria-label={`Tick all ${map.query.trim() ? "shown " : ""}${title.toLowerCase()} students`}
+                                      />
+                                    </td>
+                                    <td colSpan={3} className="py-1.5 pr-2.5">
+                                      <label htmlFor={sectionId} className="cursor-pointer font-medium">
+                                        {title}
+                                      </label>{" "}
                                       <span className="text-muted-foreground tabular-nums">
-                                        Rs. {s.amount.toLocaleString("en-LK")}
+                                        {ticked} of {list.length} ticked
+                                        {map.query.trim() && ` · ${shown.length} shown`}
                                       </span>
-                                    ) : null}
-                                  </td>
-                                </tr>
+                                    </td>
+                                  </tr>
+                                  {shown.map((s) => {
+                                    const phone = pickContactPhone(s.whatsapp_norm);
+                                    const on = map.picked.has(s.student_key);
+                                    const rowId = `${sectionId}-${s.student_key}`;
+                                    return (
+                                      <tr
+                                        key={s.student_key}
+                                        className={cn("border-b last:border-0", !on && "text-muted-foreground")}
+                                      >
+                                        <td className="py-1 pl-2.5">
+                                          <Checkbox
+                                            id={rowId}
+                                            checked={on}
+                                            onCheckedChange={(v) => tickStudents(idx, [s.student_key], v === true)}
+                                          />
+                                        </td>
+                                        <td className="py-1 pr-2">
+                                          <label htmlFor={rowId} className="cursor-pointer">
+                                            <span className="font-medium">{s.full_name}</span>
+                                            {s.left_out_reason && (
+                                              <Badge variant="outline" className="ml-1.5 text-[10px]">
+                                                {LEFT_OUT_LABEL[s.left_out_reason]}
+                                              </Badge>
+                                            )}
+                                            {s.raw_email && (
+                                              <span className="text-muted-foreground block truncate text-[11px]">
+                                                {s.raw_email}
+                                              </span>
+                                            )}
+                                          </label>
+                                        </td>
+                                        <td className="py-1 pr-2 tabular-nums">
+                                          {phone.number ? (
+                                            formatPhoneDisplay(phone.number)
+                                          ) : (
+                                            <span className="text-muted-foreground">
+                                              {s.mobile_norm ? `Mobile ${formatPhoneDisplay(s.mobile_norm)}` : ""}
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-1 pr-2.5">
+                                          {s.export_label ? (
+                                            <Badge variant="outline" className="text-[10px]">
+                                              {s.export_label}
+                                            </Badge>
+                                          ) : s.amount !== null ? (
+                                            <span className="text-muted-foreground tabular-nums">
+                                              Rs. {s.amount.toLocaleString("en-LK")}
+                                            </span>
+                                          ) : null}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
                               );
                             })}
-                          </tbody>
-                        </table>
-                        {group.students.length > 8 && (
-                          <p className="text-muted-foreground mt-1 text-xs">
-                            and {group.students.length - 8} more in {group.detectedName || "this class"}
-                          </p>
-                        )}
+                          </table>
+                        </div>
                       </motion.div>
                     )}
                   </div>
@@ -597,7 +715,7 @@ export function UploadMonthDialog({
             onClick={runImport}
             doneLabel="Saved"
           >
-            Save {selectedEntries.reduce((n, e) => n + e.group.students.length, 0)} students
+            Save {selectedEntries.reduce((n, e) => n + e.pick.students.length, 0)} students
           </StatefulButton>
         </DialogFooter>
       </DialogContent>
