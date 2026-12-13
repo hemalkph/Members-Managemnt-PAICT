@@ -62,7 +62,10 @@ export function MarkView({
   const [recent, setRecent] = useState<string[]>(() =>
     rows
       .flatMap((r) => {
-        const at = config.parts.map((p) => entryOf(r, p.id)).filter((e) => e.markedBy === me.id && e.markedAt).map((e) => Date.parse(e.markedAt!));
+        const at = config.parts
+          .map((p) => entryOf(r, p.id))
+          .filter((e) => e.markedBy === me.id && e.markedAt)
+          .map((e) => Date.parse(e.markedAt!));
         return at.length ? { id: r.student.id, at: Math.max(...at) } : [];
       })
       .sort((a, b) => b.at - a.at)
@@ -76,13 +79,21 @@ export function MarkView({
   const marking = chosen ? [chosen] : partIds;
 
   // The pile is done when the last waiting paper given to this person is marked.
-  const left = rows.reduce((n, r) => n + partIds.filter((p) => entryOf(r, p).status === "waiting" && entryOf(r, p).assignedTo === me.id).length, 0);
+  const left = rows.reduce(
+    (n, r) =>
+      n + partIds.filter((p) => entryOf(r, p).status === "waiting" && entryOf(r, p).assignedTo === me.id).length,
+    0,
+  );
   const mine = rows
     .flatMap((r) => partIds.map((p) => entryOf(r, p)))
     .filter((e) => e.markedBy === me.id && e.markedAt && Date.parse(e.markedAt) >= Date.parse(since))
     .map((e) => Date.parse(e.markedAt!));
   const markedByMe = people.get(me.id)?.markingRole
-    ? rows.reduce((n, r) => n + partIds.filter((p) => entryOf(r, p).status === "marked" && entryOf(r, p).markedBy === me.id).length, 0)
+    ? rows.reduce(
+        (n, r) =>
+          n + partIds.filter((p) => entryOf(r, p).status === "marked" && entryOf(r, p).markedBy === me.id).length,
+        0,
+      )
     : 0;
   const logMarking = markedByMe > 0 && (
     <Button asChild variant="outline" className="h-11 rounded-full md:h-9">
@@ -136,7 +147,12 @@ export function MarkView({
   const answers = row?.sheetId ? desk.answers.filter((a) => a.sheetId === row.sheetId) : [];
 
   return (
-    <div className={cn("grid gap-6", answers.length ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "xl:grid-cols-[minmax(0,1fr)_20rem]")}>
+    <div
+      className={cn(
+        "grid gap-6",
+        answers.length ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "xl:grid-cols-[minmax(0,1fr)_20rem]",
+      )}
+    >
       <div className="grid content-start gap-4">
         {open && me.canEnter && (
           <div className="flex flex-wrap items-center gap-3">
@@ -209,8 +225,21 @@ export function MarkView({
               />
             </motion.div>
           ) : pileDone ? (
-            <motion.div key="done" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={tween("move")}>
-              <PileDone action={logMarking} desk={desk} centreId={centreId} centres={centres} marked={mine.length} minutes={mine.length > 1 ? Math.round((Math.max(...mine) - Math.min(...mine)) / 60_000) : 0} />
+            <motion.div
+              key="done"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={tween("move")}
+            >
+              <PileDone
+                action={logMarking}
+                desk={desk}
+                centreId={centreId}
+                centres={centres}
+                marked={mine.length}
+                minutes={mine.length > 1 ? Math.round((Math.max(...mine) - Math.min(...mine)) / 60_000) : 0}
+              />
             </motion.div>
           ) : null}
         </AnimatePresence>
@@ -233,14 +262,28 @@ export function MarkView({
           answers={answers}
           parts={config.parts}
           name={row.student.name}
+          no={row.student.no}
+          exam={config.label}
           className="sticky top-32 hidden h-[calc(100dvh-10rem)] lg:flex"
         />
       ) : (
         <JustMarked desk={desk} rows={pile} onOpen={(id) => desk.students.get(id) && show(desk.students.get(id)!)} />
       )}
       {row && reading && (
-        <StepSheet open onOpenChange={setReading} title={row.student.name} description="The answer this student sent online">
-          <AnswerPanel answers={answers} parts={config.parts} name={row.student.name} className="h-[75dvh] border-0 p-0" />
+        <StepSheet
+          open
+          onOpenChange={setReading}
+          title={row.student.name}
+          description="The answer this student sent online"
+        >
+          <AnswerPanel
+            answers={answers}
+            parts={config.parts}
+            name={row.student.name}
+            no={row.student.no}
+            exam={config.label}
+            className="h-[75dvh] border-0 p-0"
+          />
         </StepSheet>
       )}
       {adding !== null && (
@@ -292,8 +335,8 @@ function PileDone({
         </p>
         {gaps.map((g) => (
           <p key={g.partId} className="text-muted-foreground">
-            {centres.find((c) => c.id === g.centreId)?.name}, {desk.config.parts.find((p) => p.id === g.partId)?.name}: {g.received} received,{" "}
-            {g.marked} marked
+            {centres.find((c) => c.id === g.centreId)?.name}, {desk.config.parts.find((p) => p.id === g.partId)?.name}:{" "}
+            {g.received} received, {g.marked} marked
           </p>
         ))}
         {action && <div className="pt-3">{action}</div>}

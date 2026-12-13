@@ -24,16 +24,29 @@ const EXT: Record<string, string> = {
   "image/heif": ".heif",
 };
 
+/** "250004 Lasindu Nimsara RFP 05 MCQ.jpg", without characters a file name can't hold. */
+export const fileName = (bits: (string | null)[], ext: string) =>
+  bits
+    .filter(Boolean)
+    .join(" ")
+    .replace(/[\\/:*?"<>|]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim() + ext;
+
 /** The answer a student sent online, read through the app, so markers need no Google access. */
 export function AnswerPanel({
   answers,
   parts,
   name,
+  no,
+  exam,
   className,
 }: {
   answers: Answer[];
   parts: Part[];
   name: string;
+  no: string | null;
+  exam: string;
   className?: string;
 }) {
   const [partId, setPartId] = useState(answers[0]?.partId ?? "");
@@ -111,7 +124,7 @@ export function AnswerPanel({
           </span>
           {now.state === "shown" && (
             <Button asChild variant="outline" size="sm" className="h-11 md:h-8">
-              <a href={now.url} download={`${name} ${part ? shortPart(part) : "answer"}${now.ext}`}>
+              <a href={now.url} download={fileName([no, name, exam, part ? shortPart(part) : "answer"], now.ext)}>
                 <DownloadIcon strokeWidth={1.5} /> Download
               </a>
             </Button>
