@@ -102,7 +102,7 @@ describe("the Excel file", () => {
     const all = cols(...columnsFor("excel", config, true).map((c) => c.key));
     const { cells } = buildExport(rows, setup("excel", { columns: all }), about);
     expect(Object.fromEntries(all.map((c, i) => [c.key, cells[0][i]]))).toEqual({
-      index: "990001", name: "Anna", email: "anna@example.test", year: "2027", district: "Galle", hall: "Online",
+      index: "990001", name: "Anna", email: "anna@example.test", formEmail: "", year: "2027", district: "Galle", hall: "Online",
       "part:MCQ": "40", "part:SE & Essay": "38", final: "78", wrote: "Full paper", grade: "A", result: "Pass",
       rank: "1", hallRank: "1", status: "Done", remarks: "", markedBy: "Nadee Silva", markedOn: "2026-12-13",
     });
@@ -161,3 +161,21 @@ describe("the chosen columns", () => {
     for (const bad of [null, "", "{", "[]", '[{"key":1}]']) expect(readColumns(bad, "lms", config)).toEqual(lms);
   });
 });
+
+describe("emails in the Excel file", () => {
+  test("the LMS email and the Form emails stay apart, and an email is never written twice", () => {
+    const rows = [row("990001", "Anna", 30, 30), row("990002", "Bella", 20, 20)];
+    const table = buildExport(rows, setup("excel", { columns: cols("index", "email", "formEmail") }), {
+      ...about,
+      formEmails: new Map([
+        ["Anna", ["anna@example.test", "anna.form@example.test"]],
+        ["Bella", ["bella@example.test"]],
+      ]),
+    });
+    expect(table.cells).toEqual([
+      ["990001", "anna@example.test", "anna.form@example.test"],
+      ["990002", "", "bella@example.test"],
+    ]);
+  });
+});
+

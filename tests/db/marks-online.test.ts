@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import type pg from "pg";
 import { actAs, asOwner, createBatch, createPerson, outcome, session, type Actor } from "./helpers";
 
-const MIGRATION = "supabase/migrations/20270121000100_online_answers.sql";
+const MIGRATIONS = ["supabase/migrations/20270121000100_online_answers.sql", "supabase/migrations/20270122000101_online_matching.sql"];
 type Person = Actor & { id: string };
 
 let db: pg.Client;
@@ -35,15 +35,14 @@ const person = async (name: string, page_access: object, halls: string[] = []): 
   return { kind: "user", id, aal: "aal2" };
 };
 let nextNo = 6001;
-const student = async (email?: string) => {
+const student = async (email?: string, name = "Student Example", no = `99${nextNo++}`) => {
   await asOwner(db);
-  const no = `99${nextNo++}`;
-  const id = (await q("insert into public.mark_students (full_name, student_no, exam_year) values ('Student Example', $1, 2027) returning id", [no]))[0].id;
+  const id = (await q("insert into public.mark_students (full_name, student_no, exam_year) values ($2, $1, 2027) returning id", [no, name]))[0].id;
   if (email) await q("insert into public.mark_student_contacts (student_id, email) values ($1, $2)", [id, email]);
   return { id, no };
 };
 const FILE = (n: number) => `file${String(n).padStart(8, "0")}x`;
-type Row = { row: number; no?: string; email?: string; file?: string; sent?: string; count?: number; student?: string };
+type Row = { row: number; no?: string; name?: string; email?: string; file?: string; sent?: string; count?: number; student?: string };
 const BRING = "select public.mark_online_bring_in($1, $2::jsonb, $3) as r";
 const bring = async (rows: Row[], save = true) => (await q(BRING, [paper, JSON.stringify(rows), save]))[0].r;
 const answers = async () => {
@@ -76,10 +75,9 @@ beforeEach(async () => {
 });
 afterAll(() => db.end());
 
-test("the migration runs twice", async () => {
+test("the migrations run twice", async () => {
   await asOwner(db);
-  await db.query(readFileSync(MIGRATION, "utf8"));
-  await db.query(readFileSync(MIGRATION, "utf8"));
+  for (const m of [...MIGRATIONS, ...MIGRATIONS]) await db.query(readFileSync(m, "utf8"));
 });
 
 describe("the sheet link", () => {
@@ -116,7 +114,7 @@ describe("checking the sheet", () => {
     expect(r.rows).toEqual([{ row: 2, verdict: "added", count: 1, student: { id: a.id, name: "Student Example", no: a.no } }]);
     expect(await answers()).toEqual([{ student_id: a.id, centre_id: online, file_id: FILE(1), sent_count: 1 }]);
     await as(onlineMarker);
-    const again = await bring([{ row: 2, no: a.no, file: FILE(1), sent: "2026-12-13T04:00:00Z" }]);
+    const again = await bring([{ row: 2, no: a.no, email: "a@example.test", file: FILE(1), sent: "2026-12-13T04:00:00Z" }]);
     expect([again.added, again.rows[0].verdict]).toEqual([0, "same"]);
   });
 
@@ -130,30 +128,51 @@ describe("checking the sheet", () => {
     expect(await answers()).toEqual([{ student_id: a.id, centre_id: online, file_id: FILE(2), sent_count: 2 }]);
   });
 
-  test("an ID and an email of two students, or an unknown ID, wait for a look", async () => {
-    const a = await student("a2@example.test");
-    const b = await student("b2@example.test");
+  test("an ID one digit off is sure only when the name agrees", async () => {
+    const a = await student(undefined, "Samadhi Sathsari", "970018");
+    await student(undefined, "Tharushi Example", "970208");
     await as(onlineMarker);
     const r = await bring([
-      { row: 2, no: a.no, email: "b2@example.test", file: FILE(4) },
-      { row: 3, no: "990", email: "b2@example.test", file: FILE(5) },
-      { row: 4, no: "123", email: "nobody@example.test", file: FILE(6) },
+      { row: 2, no: "97008", name: "samadhi  sathsari", file: FILE(4) },
+      { row: 3, no: "97008", name: "Someone Else", file: FILE(5) },
+    ]);
+    expect(r.rows.map((x: { row: number; student: { id: string } }) => [x.row, x.student.id])).toEqual([[2, a.id]]);
+    // Two IDs are a digit away from 97008 and the name is no one's, so there is nothing to suggest.
+    expect(r.look).toEqual([{ row: 3, reason: "unknown_id", suggest: null }]);
+  });
+
+  test("unknown, missing or someone else's IDs wait for a look, with a suggestion by name", async () => {
+    const a = await student("a2@example.test", "Nimal Perera");
+    const b = await student("b2@example.test", "Kamala Silva");
+    await as(onlineMarker);
+    const r = await bring([
+      { row: 2, no: a.no, name: "Kamala Silva", email: "a2@example.test", file: FILE(4) },
+      { row: 3, no: "123", name: "Kamala Silva", file: FILE(5) },
+      { row: 4, name: "Kamala Silva", file: FILE(6) },
       { row: 5, no: a.no, file: "" },
     ]);
+    const kamala = { id: b.id, name: "Kamala Silva", no: b.no };
     expect(r.look).toEqual([
-      { row: 2, reason: "two_students", suggest: { id: a.id, name: "Student Example", no: a.no } },
-      { row: 3, reason: "unknown_id", suggest: { id: b.id, name: "Student Example", no: b.no } },
-      { row: 4, reason: "no_match", suggest: null },
+      { row: 2, reason: "name_differs", suggest: kamala },
+      { row: 3, reason: "unknown_id", suggest: kamala },
+      { row: 4, reason: "no_id", suggest: kamala },
       { row: 5, reason: "no_file", suggest: null },
     ]);
     expect(await answers()).toEqual([]);
   });
 
-  test("an email alone is enough when the row has no ID", async () => {
-    const a = await student("a3@example.test");
+  test("the Form's email never finds a student, and is kept apart from the LMS email", async () => {
+    const a = await student("lms@example.test", "Nimal Perera");
     await as(onlineMarker);
-    expect((await bring([{ row: 2, email: "a3@example.test", file: FILE(7) }])).added).toBe(1);
-    expect((await answers()).map((x) => x.student_id)).toEqual([a.id]);
+    expect((await bring([{ row: 2, email: "lms@example.test", file: FILE(7) }])).look[0].reason).toBe("no_id");
+    await bring([{ row: 2, no: a.no, name: "Nimal", email: " Form@Example.test ", file: FILE(7) }]);
+    await as(operator);
+    expect(await q("select * from public.mark_form_emails($1, $2)", [exam, [a.id]])).toEqual([
+      { student_id: a.id, email: "form@example.test" },
+    ]);
+    await as(onlineMarker);
+    expect(await outcome(db, "select * from public.mark_form_emails($1, $2)", [exam, [a.id]])).toBe("42501");
+    expect(await outcome(db, "select form_email from public.mark_answers")).toBe("42501");
   });
 
   test("an Operator's choice is taken, a marker's is not", async () => {

@@ -31,8 +31,8 @@ describe("reading the sheet", () => {
   });
 
   test("reports missing columns and skips empty rows", () => {
-    const { rows, missing } = parseAnswerSheet("Timestamp,Name\n,\n");
-    expect(missing).toEqual(["Email Address", "Index", "Upload"]);
+    const { rows, missing } = parseAnswerSheet("Timestamp,Email Address\n,\n");
+    expect(missing).toEqual(["Index", "Upload", "Name"]);
     expect(rows).toEqual([]);
   });
 

@@ -78,7 +78,7 @@ export function ExportDialog({
   );
   const setup = { kind, columns: columns[kind], filters, sort };
   const table = buildExport(rows, setup, { ...about, emails: NO_EMAILS });
-  const email = setup.columns.some((c) => c.key === "email");
+  const email = setup.columns.some((c) => c.key === "email" || c.key === "formEmail");
 
   const { unsent, box } = sending;
   const look = Object.keys(box.clashes).length + Object.keys(box.refused).length;
@@ -113,8 +113,14 @@ export function ExportDialog({
       setError(res.error);
       return false;
     }
+    const forms = new Map<string, string[]>();
+    for (const c of res.data ?? []) if (c.form) forms.set(c.id, [...(forms.get(c.id) ?? []), c.email]);
     const file = email
-      ? buildExport(rows, setup, { ...about, emails: new Map(res.data?.map((c) => [c.id, c.email])) })
+      ? buildExport(rows, setup, {
+          ...about,
+          emails: new Map(res.data?.filter((c) => !c.form).map((c) => [c.id, c.email])),
+          formEmails: forms,
+        })
       : table;
     const url = URL.createObjectURL(new Blob([toFile(kind, file)], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
@@ -296,7 +302,7 @@ export function ExportDialog({
                         key={setup.columns[at].key}
                         className={cn("px-3 py-2 whitespace-nowrap", /^[\d.]+$/.test(v) && "font-mono tabular-nums")}
                       >
-                        {setup.columns[at].key === "email" ? (
+                        {setup.columns[at].key === "email" || setup.columns[at].key === "formEmail" ? (
                           <span className="text-muted-foreground">Added on download</span>
                         ) : (
                           v

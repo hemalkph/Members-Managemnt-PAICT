@@ -13,7 +13,7 @@ import type { Json } from "@/lib/supabase/database.types";
 
 type Found = { id: string; name: string; no: string | null };
 export type OnlineVerdict = "added" | "attached" | "same" | "other_hall";
-export type OnlineReason = "two_students" | "unknown_id" | "no_match" | "no_file";
+export type OnlineReason = "name_differs" | "unknown_id" | "no_id" | "no_file";
 export type OnlineCheck = {
   paperId: string;
   part: string;
@@ -60,7 +60,7 @@ export async function checkOnlineSheetAction(input: {
   }
 
   const picked = new Map(picks.map((p) => [p.row, p.student]));
-  const send = rows.map((r) => ({ row: r.row, no: r.no, email: r.email, file: r.file, sent: r.sent, student: picked.get(r.row) ?? null }));
+  const send = rows.map((r) => ({ row: r.row, no: r.no, name: r.name, email: r.email, file: r.file, sent: r.sent, student: picked.get(r.row) ?? null }));
   const { data, error } = await ctx.supabase.rpc("mark_online_bring_in", { p_paper: paperId, p_rows: send as Json, p_save: save });
   if (error) return { ok: false, error: friendlyDbError(error) };
 
