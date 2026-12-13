@@ -4,7 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import type pg from "pg";
 import { actAs, asOwner, createBatch, createPerson, outcome, session, type Actor } from "./helpers";
 
-const MIGRATIONS = ["supabase/migrations/20270121000100_online_answers.sql", "supabase/migrations/20270122000101_online_matching.sql"];
+const MIGRATIONS = [
+  "supabase/migrations/20270121000100_online_answers.sql",
+  "supabase/migrations/20270122000101_online_matching.sql",
+  "supabase/migrations/20270123000102_online_matching_speed.sql",
+];
 type Person = Actor & { id: string };
 
 let db: pg.Client;
@@ -173,6 +177,26 @@ describe("checking the sheet", () => {
     await as(onlineMarker);
     expect(await outcome(db, "select * from public.mark_form_emails($1, $2)", [exam, [a.id]])).toBe("42501");
     expect(await outcome(db, "select form_email from public.mark_answers")).toBe("42501");
+  });
+
+  test("a sheet of 60 rows against 400 students stays well inside the time limit", async () => {
+    await asOwner(db);
+    await q(
+      `insert into public.mark_students (full_name, student_no, exam_year)
+       select 'Student ' || chr(65 + i % 26) || chr(65 + (i / 26) % 26) || ' Example', (980000 + i)::text, 2027
+       from generate_series(1, 400) i`,
+    );
+    const rows = Array.from({ length: 60 }, (_, i) => ({
+      row: i + 2,
+      no: i % 10 === 0 ? String(98000 + i) : String(980001 + i),
+      name: `Student ${String.fromCharCode(65 + ((i + 1) % 26))}${String.fromCharCode(65 + Math.floor((i + 1) / 26) % 26)} Example`,
+      file: FILE(100 + i),
+    }));
+    await as(onlineMarker);
+    const started = Date.now();
+    const r = await bring(rows, false);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(r.rows.length + r.look.length).toBe(60);
   });
 
   test("an Operator's choice is taken, a marker's is not", async () => {
