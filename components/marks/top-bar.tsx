@@ -19,7 +19,7 @@ export const VIEWS: { value: DeskView; label: string }[] = [
   { value: "results", label: "Results" },
   { value: "team", label: "Team" },
 ];
-export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "import" | "export" | "remove" | "halls" | "online";
+export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "import" | "export" | "remove" | "halls" | "online" | "scheme";
 
 export function TopBar({
   desk,
@@ -93,6 +93,7 @@ export function TopBar({
         <GlassTabBar aria-label="View" options={VIEWS} value={view} onValueChange={onView} className="hidden md:flex" />
         <MoreMenu>
           {desk.open && me.canEnter && item("add", "Add students")}
+          {item("scheme", "Marking scheme")}
           {desk.open && online && item("online", "Online answers")}
           {me.operator && (
             <>

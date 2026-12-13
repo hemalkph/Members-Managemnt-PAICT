@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, FileCheck2Icon } from "lucide-react";
 import { StepSheet } from "@/components/class-desk/step-sheet";
 import { AnswerPanel } from "@/components/marks/answer-panel";
 import { AnswerSlip } from "@/components/marks/answer-slip";
@@ -38,6 +38,7 @@ export function MarkView({
   partId,
   onPart,
   onShortcuts,
+  onSchemes,
 }: {
   desk: Desk;
   people: People;
@@ -52,6 +53,7 @@ export function MarkView({
   partId: string | null;
   onPart: (id: string | null) => void;
   onShortcuts: () => void;
+  onSchemes: () => void;
 }) {
   const { config, rows, me, open } = desk;
   const search = useRef<HTMLInputElement>(null);
@@ -176,6 +178,9 @@ export function MarkView({
               onOpenChange={setChoosingHall}
               className="h-11 md:h-9"
             />
+            <Button variant="outline" className="h-11 md:h-9" onClick={onSchemes}>
+              <FileCheck2Icon strokeWidth={1.5} /> Marking scheme
+            </Button>
             {!pileDone && <div className="sm:ml-auto">{logMarking}</div>}
           </div>
         )}
