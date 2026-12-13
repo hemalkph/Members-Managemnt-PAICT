@@ -8,7 +8,7 @@ import { RubberSegment } from "@/components/reactbits/rubber-segment";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Bulk } from "@/components/marks/bulk";
-import { teamProgress } from "@/lib/marks/team";
+import { markersFor, teamProgress } from "@/lib/marks/team";
 import { entryOf, type Part, type SheetRow, type TeamMember } from "@/lib/marks/types";
 
 const BOTH = "both";
@@ -40,6 +40,7 @@ export function AssignDialog({
   const [busy, setBusy] = useState(false);
   const partIds = part === BOTH ? parts.map((p) => p.id) : [part];
   const papers = targets.reduce((n, r) => n + partIds.filter((p) => entryOf(r, p).status === "waiting" && (!owner || entryOf(r, p).assignedTo === owner)).length, 0);
+  const markers = markersFor(team, targets);
   const progress = teamProgress(rows, parts);
   const load = (id: string) => progress.filter((p) => p.userId === id).reduce((n, p) => n + p.given - p.done, 0);
 
@@ -76,10 +77,13 @@ export function AssignDialog({
           />
         )}
         <div role="radiogroup" aria-label="Marker" className="-mx-1 grid max-h-80 overflow-y-auto p-1">
-          {team.filter((m) => m.canEdit).map((m) => option(m.id, <MemberLine member={m} today={today} detail={`${load(m.id)} waiting`} />))}
+          {markers.map((m) => option(m.id, <MemberLine member={m} today={today} detail={`${load(m.id)} waiting`} />))}
           {option(NOBODY, <span className="text-sm">Nobody, take them back</span>)}
         </div>
-        <p className="text-muted-foreground text-sm">{plural(papers, "waiting paper")}. Marked papers stay as they are.</p>
+        <p className="text-muted-foreground text-sm">
+          {plural(papers, "waiting paper")}. Marked papers stay as they are.
+          {markers.length < team.filter((m) => m.canEdit).length && " Only people who mark in the halls of these students show here."}
+        </p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => onClose(false)}>
             Cancel

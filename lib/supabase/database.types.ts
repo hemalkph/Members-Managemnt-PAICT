@@ -3213,6 +3213,10 @@ export type Database = {
           days_off: Json;
         }[];
       };
+      mark_marker_halls: { Args: Record<PropertyKey, never>; Returns: { user_id: string; halls: string[] }[] };
+      mark_halls_view: { Args: Record<PropertyKey, never>; Returns: Json };
+      mark_halls_set: { Args: { p_user: string; p_centres: string[] }; Returns: number };
+      mark_operators_add_set: { Args: { p_on: boolean }; Returns: undefined };
       mark_exam_open: {
         Args: { p_exam: string; p_pass: number; p_grades: Json; p_parts: Json };
         Returns: undefined;

@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { scoreRow } from "@/lib/marks/score";
-import { entryOf, type Entry, type EntryStatus, type ExamConfig, type SheetRow } from "@/lib/marks/types";
+import { entryOf, type EntryStatus, type ExamConfig, type SheetRow } from "@/lib/marks/types";
 import { cn } from "@/lib/utils";
 
 /** Everything a row can ask for. The same object for the life of the list, so a row draws only when it changes. */
@@ -26,7 +26,7 @@ export type RowHandlers = {
   move: (id: string, partId: string, by: 1 | -1) => void;
   paste: (id: string, partId: string, text: string) => void;
   enter: (row: SheetRow, partId: string, status: EntryStatus, marks: number | null, version?: number) => void;
-  canMark: (entry: Entry) => boolean;
+  canMark: (row: SheetRow, partId: string) => boolean;
 };
 
 export const GRID_COLUMNS = "md:grid-cols-[1.75rem_7.5rem_minmax(8rem,1fr)_7rem_var(--marks)_6rem_minmax(6rem,10rem)_2.25rem]";
@@ -59,7 +59,7 @@ function Row({
   const { student } = row;
   const state = states.split(",").map((s) => (s || null) as PaperState);
   const score = scoreRow(row, config);
-  const free = config.parts.filter((p) => entryOf(row, p.id).status === "waiting" && on.canMark(entryOf(row, p.id)));
+  const free = config.parts.filter((p) => entryOf(row, p.id).status === "waiting" && on.canMark(row, p.id));
   const waiting = config.parts.some((p) => entryOf(row, p.id).status === "waiting");
   const owners = [...new Set(config.parts.map((p) => nameIn(people, entryOf(row, p.id).assignedTo)))];
   const given =
@@ -155,7 +155,7 @@ function Row({
               const entry = entryOf(row, p.id);
               return (
                 <span key={p.id} className="flex items-center gap-1.5">
-                  {on.canMark(entry) ? (
+                  {on.canMark(row, p.id) ? (
                     <MarkBox
                       compact
                       cell={cellName(student.id, p.id)}

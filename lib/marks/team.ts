@@ -1,6 +1,6 @@
 // Who has which papers, and whether every paper that arrived is marked.
 
-import { entryOf, type PaperCount, type Part, type SheetRow, type StudentLite } from "@/lib/marks/types";
+import { entryOf, marksIn, type PaperCount, type Part, type SheetRow, type StudentLite, type TeamMember } from "@/lib/marks/types";
 
 export type Progress = { userId: string | null; partId: string; given: number; done: number; lastAt: string | null };
 
@@ -48,6 +48,10 @@ export function freeStudents(rows: SheetRow[], partIds: string[], centreId: stri
     .filter((r) => partIds.every((p) => entryOf(r, p).status === "waiting" && !entryOf(r, p).assignedTo))
     .map((r) => r.student.id);
 }
+
+/** The people who can be given every one of these students. */
+export const markersFor = (team: TeamMember[], rows: SheetRow[]) =>
+  team.filter((m) => m.canEdit && rows.every((r) => marksIn(m.halls, r.centreId)));
 
 export function countGap(rows: SheetRow[], counts: PaperCount[]) {
   return counts.map((c) => {

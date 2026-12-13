@@ -95,6 +95,8 @@ beforeAll(async () => {
   anna = await person("Anna Marker", { marks: "edit" });
   viewer = await person("Vera Viewer", { student_details: "view" });
   outsider = await person("Otto Outsider", {});
+  await asOwner(db);
+  await q("insert into public.mark_member_halls (user_id, centre_id) select $1, id from public.centres limit 1", [anna.id]);
 });
 afterAll(() => db.end());
 
@@ -193,7 +195,7 @@ describe("one student across exams", () => {
 
   test("only people who work with marks or students", async () => {
     const id = await student();
-    for (const who of [outsider, { ...anna, aal: "aal1" } as Actor, { kind: "anon" } as Actor]) {
+    for (const who of [outsider, { ...viewer, aal: "aal1" } as Actor, { kind: "anon" } as Actor]) {
       await as(who);
       expect(await outcome(db, PROGRESS, [id])).toBe("42501");
     }

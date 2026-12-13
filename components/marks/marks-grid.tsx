@@ -10,7 +10,7 @@ import { SlidingTabs } from "@/components/fx/sliding-tabs";
 import { AssignDialog } from "@/components/marks/assign-dialog";
 import type { Bulk } from "@/components/marks/bulk";
 import { cellName, GRID_COLUMNS, GridRow, type RowHandlers } from "@/components/marks/grid-row";
-import { centreOptions, plural, shortPart, type People } from "@/components/marks/parts";
+import { centreOptions, hallChoices, plural, shortPart, type People } from "@/components/marks/parts";
 import type { Desk } from "@/components/marks/use-desk";
 import type { GridState } from "@/components/marks/workspace";
 import { PillSwitcher } from "@/components/rare-ui/pill-switcher";
@@ -22,7 +22,7 @@ import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { Centre } from "@/lib/marks/details-queries";
 import { filterRows, GRID_FILTERS, matchesFilter, type GridFilter } from "@/lib/marks/grid";
 import { parsePaste, pasteTargets } from "@/lib/marks/paste";
-import { entryOf, type SheetRow, type TeamMember } from "@/lib/marks/types";
+import { entryOf, marksIn, type SheetRow, type TeamMember } from "@/lib/marks/types";
 import { WINDOW_ROW_LIMIT } from "@/lib/motion";
 
 const FILTERS = Object.keys(GRID_FILTERS) as GridFilter[];
@@ -99,7 +99,7 @@ export function MarksGrid({
     move: (id, partId, by) => {
       // On to the next paper this person can mark, past the ones that belong to someone else.
       let i = visible.findIndex((r) => r.student.id === id) + by;
-      while (visible[i] && !desk.canMark(entryOf(visible[i], partId))) i += by;
+      while (visible[i] && !desk.canMark(visible[i], partId)) i += by;
       if (visible[i]) focusCell(i, partId);
     },
     paste: (id, partId, text) => {
@@ -229,10 +229,10 @@ export function MarksGrid({
           )}
           <PillSwitcher
             label="Set the hall"
-            options={[{ value: "pick", label: "Set hall" }, ...centreOptions(centres, null)]}
+            options={[{ value: "pick", label: "Set hall" }, ...hallChoices(me, centres, null)]}
             value="pick"
             onChange={(v) => {
-              void bulk.setHall(chosen, v || null, halls.get(v) ?? "no hall");
+              void bulk.setHall(chosen.filter((r) => marksIn(me.halls, r.centreId)), v || null, halls.get(v) ?? "no hall");
               clear();
             }}
           />
@@ -282,7 +282,7 @@ export function MarksGrid({
 function PasteDialog({ desk, paste, rows, onClose }: { desk: Desk; paste: Paste; rows: ReadonlyMap<string, SheetRow>; onClose: () => void }) {
   const part = desk.config.parts.find((p) => p.id === paste.partId);
   const { pairs, past } = pasteTargets(paste.values, paste.ids, rows);
-  const usable = pairs.filter((x) => desk.canMark(entryOf(x.row, paste.partId)));
+  const usable = pairs.filter((x) => desk.canMark(x.row, paste.partId));
   const over = usable.filter((x) => {
     const e = entryOf(x.row, paste.partId);
     return e.status !== "waiting" && e.marks !== x.marks;

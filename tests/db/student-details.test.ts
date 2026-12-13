@@ -455,7 +455,7 @@ test("the summary counts each year, those with no ID and those to check", async 
   expect(rows.find((r) => r.exam_year === 2039)).toEqual({ exam_year: 2039, students: 3, no_id: 2, to_check: 1 });
 });
 
-test("the older pages keep working, and A/L Results still opens without the code", async () => {
+test("the older pages keep working, and A/L Results and the Marks desk open without the code", async () => {
   const has = async (access: Record<string, "edit" | "view">, page: string, aal: "aal1" | "aal2") => {
     const id = await createPerson(db, { pageAccess: access });
     await actAs(db, { kind: "user", id, aal });
@@ -465,5 +465,7 @@ test("the older pages keep working, and A/L Results still opens without the code
     expect(await has({ [page]: "view" }, page, "aal2"), page).toBe(true);
   expect(await has({ al_results: "view" }, "al_results", "aal1")).toBe(true);
   expect(await has({ student_details: "edit" }, "student_details", "aal1")).toBe(false);
-  expect(await has({ marks: "edit" }, "marks", "aal1")).toBe(false);
+  // Markers need no code either. An Operator does, on the Marks desk too.
+  expect(await has({ marks: "edit" }, "marks", "aal1")).toBe(true);
+  expect(await has({ marks: "edit", student_details: "edit" }, "marks", "aal1")).toBe(false);
 });

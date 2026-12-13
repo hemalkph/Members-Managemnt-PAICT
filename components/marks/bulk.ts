@@ -34,7 +34,7 @@ export function useBulk(desk: Desk) {
     /** Waiting papers get Did not write. */
     didNotWrite(targets: SheetRow[], partIds: string[], quiet = false) {
       const changed = targets.flatMap((row) =>
-        partIds.filter((p) => entryOf(row, p).status === "waiting" && desk.canMark(entryOf(row, p))).map((p) => ({ row, p })),
+        partIds.filter((p) => entryOf(row, p).status === "waiting" && desk.canMark(row, p)).map((p) => ({ row, p })),
       );
       if (!changed.length) return void toast.info("There is no waiting paper to change here");
       for (const { row, p } of changed) desk.enter(row, p, "missing", null);

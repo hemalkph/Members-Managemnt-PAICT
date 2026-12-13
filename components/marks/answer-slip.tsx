@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { IndexBoxes } from "@/components/marks/index-boxes";
 import { MarkHistory } from "@/components/marks/history";
 import { MarkBox, signOf, type MarkBoxHandle } from "@/components/marks/mark-box";
-import { centreOptions, entryText, FinalMark, markText, nameIn, WROTE, type People } from "@/components/marks/parts";
+import { entryText, FinalMark, hallChoices, markText, nameIn, WROTE, type People } from "@/components/marks/parts";
 import type { Desk } from "@/components/marks/use-desk";
 import { useKeyboardInset } from "@/components/marks/use-keyboard-inset";
 import { DeleteButton } from "@/components/rare-ui/delete-button";
@@ -23,7 +23,7 @@ import { removeSheetAction, setSheetsAction } from "@/lib/actions/marks";
 import type { Centre } from "@/lib/marks/details-queries";
 import { nextStep } from "@/lib/marks/mark-flow";
 import { scoreRow } from "@/lib/marks/score";
-import { entryOf, type EntryStatus, type SheetRow } from "@/lib/marks/types";
+import { entryOf, marksIn, type EntryStatus, type SheetRow } from "@/lib/marks/types";
 import { cn } from "@/lib/utils";
 
 const OFFLINE = { ok: false as const, error: "There is no connection. Try again." };
@@ -61,8 +61,9 @@ export function AnswerSlip({
   const inset = useKeyboardInset(at !== null);
 
   const partIds = config.parts.map((p) => p.id);
-  const usable = marking.filter((id) => desk.canMark(entryOf(row, id)));
+  const usable = marking.filter((id) => desk.canMark(row, id));
   const shownHall = row.centreId ?? hall;
+  const myHall = marksIn(me.halls, row.centreId);
   const score = scoreRow(row, config);
   const untouched = config.parts.every((p) => entryOf(row, p.id).status === "waiting");
 
@@ -128,11 +129,11 @@ export function AnswerSlip({
             </p>
           </div>
         </div>
-        <div className="grid justify-items-end gap-1">
-          {desk.open && me.canEnter ? (
+        <div className="grid gap-1 sm:justify-items-end">
+          {desk.open && me.canEnter && myHall ? (
             <PillSwitcher
               label="Hall of this student"
-              options={centreOptions(centres, shownHall)}
+              options={hallChoices(me, centres, shownHall)}
               value={shownHall ?? ""}
               onChange={(v) => void changeHall(v)}
               className="h-11 sm:h-9"
@@ -141,6 +142,11 @@ export function AnswerSlip({
             <span className="text-sm">{centres.find((c) => c.id === shownHall)?.name}</span>
           )}
           {usual && <span className="text-muted-foreground text-xs">Usually {usual}</span>}
+          {desk.open && me.canEnter && !myHall && (
+            <span className="text-muted-foreground text-xs sm:max-w-56 sm:text-right sm:text-balance">
+              Not one of your halls. If this paper is with you, ask an Operator to change the hall.
+            </span>
+          )}
         </div>
       </header>
 
@@ -213,7 +219,7 @@ export function AnswerSlip({
         })}
       </div>
 
-      {me.canEnter && desk.open && (
+      {me.canEnter && desk.open && myHall && (
         <AutoHeight deps={[remark !== null, row.remarks]}>
           {remark === null ? (
             <button

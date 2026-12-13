@@ -1470,6 +1470,8 @@ export const shareSchema = z.object({
   counts: z.array(z.int("Type whole numbers").min(0, "Type whole numbers")).max(50).nullable(),
 });
 
+export const setHallsSchema = z.object({ userId: uuid, centreIds: z.array(uuid).max(50, "Choose up to 50 halls") });
+
 export const markCheckSchema = z.object({
   sheetId: uuid,
   partId: uuid,
