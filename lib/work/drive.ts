@@ -50,23 +50,29 @@ export class DriveError extends Error {
 const NOT_SET_UP = "Google Drive isn't connected yet. Ask a main admin to finish the Drive set-up.";
 const NOT_SHARED = "The app can't see the Drive folder. Share “Social Media Videos” with the app's robot account.";
 
-function config() {
-  const root = process.env.GOOGLE_DRIVE_VIDEOS_FOLDER_ID?.trim();
+function serviceKey() {
   let key: { client_email?: string; private_key?: string } | null = null;
   try {
     key = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_KEY ?? "null");
   } catch {
     key = null;
   }
-  if (!root || !DRIVE_FILE_ID.test(root) || !key?.client_email || !key.private_key) return null;
-  return { root, email: key.client_email, privateKey: key.private_key };
+  return key?.client_email && key.private_key ? { email: key.client_email, privateKey: key.private_key } : null;
+}
+
+function config() {
+  const root = process.env.GOOGLE_DRIVE_VIDEOS_FOLDER_ID?.trim();
+  const key = serviceKey();
+  if (!root || !DRIVE_FILE_ID.test(root) || !key) return null;
+  return { root, ...key };
 }
 
 let cachedToken: { value: string; expires: number } | null = null;
 
-async function accessToken(): Promise<string> {
+/** A read-only Drive token of the app's Google account. Throws DriveError when the key is not set. */
+export async function accessToken(): Promise<string> {
   if (cachedToken && cachedToken.expires > Date.now() + 60_000) return cachedToken.value;
-  const cfg = config();
+  const cfg = serviceKey();
   if (!cfg) throw new DriveError(NOT_SET_UP);
 
   const now = Math.floor(Date.now() / 1000);

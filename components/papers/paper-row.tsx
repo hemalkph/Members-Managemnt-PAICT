@@ -5,9 +5,11 @@ import { formatDate, formatDay } from "@/lib/core/format";
 import { MEDIUM_LABEL, PART_LABEL, paperSteps, STAGE_LABEL, type PaperView } from "@/lib/papers";
 import { cn } from "@/lib/utils";
 import { StageCountdown } from "@/components/papers/stage-countdown";
+import { MarkingLine } from "@/components/papers/paper-marking";
+import type { PaperProgress } from "@/lib/papers/marking-queries";
 
 /** One paper in a list: title, stepper and who has it now. */
-export function PaperRow({ paper }: { paper: PaperView }) {
+export function PaperRow({ paper, marking }: { paper: PaperView; marking?: PaperProgress }) {
   const current = paper.stages.filter((s) => s.status === "in_progress");
   const late = current.some((s) => s.overdue);
   const done = paper.status === "done";
@@ -51,6 +53,7 @@ export function PaperRow({ paper }: { paper: PaperView }) {
               <SendIcon className="size-3.5 shrink-0" /> Handed over
             </span>
           )}
+          {marking && paper.status !== "cancelled" && <MarkingLine {...marking} />}
           {paper.linkCount > 0 && (
             <span className="inline-flex items-center gap-1">
               <LinkIcon className="size-3.5 shrink-0" /> {paper.linkCount}
@@ -81,7 +84,9 @@ function StageProgress({ paper }: { paper: PaperView }) {
   const finished = steps.filter((s) => s.state === "done" || s.state === "skipped").length;
   const currentIndex = steps.findIndex((s) => s.state === "active" || s.state === "overdue");
   const current = currentIndex >= 0 ? steps[currentIndex] : null;
-  const others = current ? steps.filter((s, i) => i !== currentIndex && (s.state === "active" || s.state === "overdue")).length : 0;
+  const others = current
+    ? steps.filter((s, i) => i !== currentIndex && (s.state === "active" || s.state === "overdue")).length
+    : 0;
 
   const label =
     paper.status === "cancelled"
@@ -105,10 +110,7 @@ function StageProgress({ paper }: { paper: PaperView }) {
           <span
             key={s.key}
             title={`${i + 1}. ${s.label}${s.hint ? ` – ${s.hint}` : ""}`}
-            className={cn(
-              "h-1.5 min-w-0 flex-1 rounded-full",
-              SEGMENT[s.state],
-            )}
+            className={cn("h-1.5 min-w-0 flex-1 rounded-full", SEGMENT[s.state])}
           />
         ))}
       </div>

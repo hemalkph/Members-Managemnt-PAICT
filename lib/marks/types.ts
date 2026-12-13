@@ -86,6 +86,11 @@ export type HallPeople = {
   operatorsAdd: boolean;
 };
 
+/** An answer a student sent through the paper's online Form, kept on Google Drive. */
+export type Answer = { sheetId: string; partId: string; file: string; sentAt: string | null; sentCount: number };
+/** A paper of the exam that can have an online sheet. */
+export type AnswerSheet = { paperId: string; title: string; part: "mcq" | "essay"; url: string | null; checkedAt: string | null };
+
 export type PaperCount = { centreId: string; partId: string; received: number };
 
 export type SaveResult = {

@@ -19,11 +19,13 @@ import { MarkView } from "@/components/marks/mark-view";
 import { plural } from "@/components/marks/parts";
 import { TopBar, VIEWS, type DeskDialog } from "@/components/marks/top-bar";
 import { useDesk } from "@/components/marks/use-desk";
+import { useOnlineCheck } from "@/components/marks/use-online-check";
 import { Button } from "@/components/ui/button";
 import type { Centre } from "@/lib/marks/details-queries";
 import type { GridFilter } from "@/lib/marks/grid";
 import { deskCookie, type DeskPrefs, type DeskView } from "@/lib/marks/prefs";
 import type { DeskData, DeskExam, ExamPapers } from "@/lib/marks/queries";
+import { onlineHallId } from "@/lib/marks/online-sheet";
 import { marksIn, type HallPeople, type Me, type TeamMember } from "@/lib/marks/types";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +42,7 @@ const ExportDialog = dynamic(() => import("@/components/marks/export-dialog").th
 const RemoveExamDialog = dynamic(() => import("@/components/marks/remove-exam-dialog").then((m) => m.RemoveExamDialog));
 const HallsDialog = dynamic(() => import("@/components/marks/halls-dialog").then((m) => m.HallsDialog));
 const ImportDialog = dynamic(() => import("@/components/marks/import-dialog").then((m) => m.ImportDialog));
+const OnlineCheckDialog = dynamic(() => import("@/components/marks/online-check-dialog").then((m) => m.OnlineCheckDialog));
 
 const ICONS = { mark: PencilLineIcon, all: ListIcon, results: ChartColumnIcon, team: UsersIcon };
 /** A short drop in the connection is not worth a line on the page. */
@@ -126,6 +129,10 @@ function Desk({
   const centreId = centres.some((c) => c.id === lastHall) && marksIn(me.halls, lastHall) ? lastHall : (me.halls?.[0] ?? null);
   const desk = useDesk(data, me, centreId);
   const bulk = useBulk(desk);
+  const onlineId = onlineHallId(centres);
+  // Operators check every hall; a marker only the Online hall they mark.
+  const online = me.canEnter && (me.operator || (!!onlineId && !!me.halls?.includes(onlineId)));
+  useOnlineCheck(desk, online);
   const [partId, setPartId] = useState(prefs.partId);
   const [dialog, setDialog] = useState<DeskDialog | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -166,6 +173,7 @@ function Desk({
         onView={show}
         onExam={onExam}
         onDialog={(d) => (d === "open" ? onOpenExam() : setDialog(d))}
+        online={online && (me.operator || desk.answerSheets.some((s) => s.url))}
       />
       <StickyBanner icon={offline || !stored ? CloudOffIcon : LockIcon}>
         {offline && unsent > 0
@@ -307,6 +315,7 @@ function Desk({
         />
       )}
       {dialog === "import" && <ImportDialog desk={desk} centres={centres} onClose={close} />}
+      {dialog === "online" && <OnlineCheckDialog desk={desk} centres={centres} onClose={close} />}
       {dialog === "export" && <ExportDialog desk={desk} centres={centres} people={people} onClose={close} onLook={() => setDialog("look")} />}
     </div>
   );

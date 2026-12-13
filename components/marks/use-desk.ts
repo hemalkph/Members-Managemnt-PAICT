@@ -104,6 +104,12 @@ export function useDesk(initial: DeskData, me: Me, hall: string | null) {
     await busy.current;
   }, [look]);
 
+  /** Read the whole list again, with its online answers. */
+  const reload = useCallback(async () => {
+    last.current = { ...last.current, key: "" };
+    await refresh();
+  }, [refresh]);
+
   useEffect(() => {
     if (!sender) return;
     sender.start();
@@ -196,6 +202,9 @@ export function useDesk(initial: DeskData, me: Me, hall: string | null) {
     sender,
     elsewhere,
     refresh,
+    reload,
+    answers: saved.answers,
+    answerSheets: saved.answerSheets,
     canMark,
     enter,
     stateOf,

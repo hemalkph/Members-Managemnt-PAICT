@@ -19,7 +19,7 @@ export const VIEWS: { value: DeskView; label: string }[] = [
   { value: "results", label: "Results" },
   { value: "team", label: "Team" },
 ];
-export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "import" | "export" | "remove" | "halls";
+export type DeskDialog = "open" | "settings" | "lock" | "look" | "keys" | "share" | "add" | "import" | "export" | "remove" | "halls" | "online";
 
 export function TopBar({
   desk,
@@ -28,8 +28,11 @@ export function TopBar({
   onView,
   onExam,
   onDialog,
+  online,
 }: {
   desk: Desk;
+  /** This person can check the exam's online sheets. */
+  online: boolean;
   exams: DeskExam[];
   view: DeskView;
   onView: (view: DeskView) => void;
@@ -90,6 +93,7 @@ export function TopBar({
         <GlassTabBar aria-label="View" options={VIEWS} value={view} onValueChange={onView} className="hidden md:flex" />
         <MoreMenu>
           {desk.open && me.canEnter && item("add", "Add students")}
+          {desk.open && online && item("online", "Online answers")}
           {me.operator && (
             <>
               {!locked && item("import", "Bring in an Excel file")}
