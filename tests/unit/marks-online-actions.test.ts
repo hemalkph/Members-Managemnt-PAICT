@@ -61,14 +61,14 @@ describe("checking the sheet", () => {
     expect(rpc).toHaveBeenLastCalledWith("mark_online_bring_in", {
       p_paper: paper,
       p_save: true,
-      p_rows: [{ row: 2, no: "990001", email: "a@example.test", file: "fileAAAAAAAAAAAA", sent: "2026-12-13T04:30:00.000Z", student }],
+      p_rows: [{ row: 2, no: "990001", name: "Student Example", email: "a@example.test", file: "fileAAAAAAAAAAAA", sent: "2026-12-13T04:30:00.000Z", student }],
     });
     expect(res.ok && res.data?.rows[0].sheet.name).toBe("Student Example");
   });
 
   test("a sheet without an Index column stops before anything is sent", async () => {
     getActionContext.mockResolvedValue(MARKER);
-    readAnswerSheet.mockResolvedValue("Timestamp,Email Address,Upload\n");
+    readAnswerSheet.mockResolvedValue("Timestamp,Email Address,Name,Upload\n");
     expect(await online.checkOnlineSheetAction({ paperId: paper, save: true })).toEqual({ ok: false, error: "This sheet has no Index column." });
     expect(rpc).not.toHaveBeenCalledWith("mark_online_bring_in", expect.anything());
   });

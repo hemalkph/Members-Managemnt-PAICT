@@ -27,11 +27,11 @@ export function driveFileId(url: string): string | null {
 }
 
 const COLUMNS = [
-  { key: "email", label: "Email Address", test: /e-?mail/i, needed: true },
+  { key: "email", label: "Email Address", test: /e-?mail/i, needed: false },
   { key: "no", label: "Index", test: /index/i, needed: true },
   { key: "file", label: "Upload", test: /upload/i, needed: true },
   { key: "sent", label: "Timestamp", test: /timestamp/i, needed: false },
-  { key: "name", label: "Name", test: /name/i, needed: false },
+  { key: "name", label: "Name", test: /name/i, needed: true },
 ] as const;
 
 /**

@@ -3251,6 +3251,10 @@ export type Database = {
         Args: { p_exam: string };
         Returns: { paper_id: string; title: string; part: string; url: string | null; checked_at: string | null }[];
       };
+      mark_form_emails: {
+        Args: { p_exam: string; p_students: string[] };
+        Returns: { student_id: string; email: string }[];
+      };
       mark_paper_progress: {
         Args: { p_exams: string[] };
         Returns: { exam_id: string; part_kind: string; total: number; done: number; state: string }[];

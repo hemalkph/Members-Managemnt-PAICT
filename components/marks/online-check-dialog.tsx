@@ -17,9 +17,9 @@ import type { AnswerSheet, StudentLite } from "@/lib/marks/types";
 const OFFLINE = { ok: false as const, error: "There is no connection. Try again." };
 
 const WHY: Record<OnlineReason, string> = {
-  two_students: "The ID and the email belong to two different students",
-  unknown_id: "This ID is not saved. The email belongs to",
-  no_match: "Neither the ID nor the email is saved",
+  name_differs: "This ID is saved under another name",
+  unknown_id: "This ID is not saved",
+  no_id: "No ID was given",
   no_file: "No answer file was uploaded",
 };
 
@@ -245,7 +245,12 @@ function CheckResult({
                   </div>
                   <p className="text-muted-foreground">
                     {WHY[l.reason]}
-                    {l.reason === "unknown_id" && l.suggest ? ` ${l.suggest.name}` : ""}
+                    {l.suggest && (
+                      <>
+                        . It may be {l.suggest.name}
+                        {l.suggest.no && <span className="font-mono tabular-nums"> {l.suggest.no}</span>}
+                      </>
+                    )}
                   </p>
                   {me.operator && l.reason !== "no_file" && (
                     <div className="flex flex-wrap items-center gap-2">

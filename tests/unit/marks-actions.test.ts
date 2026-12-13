@@ -166,6 +166,21 @@ describe("emails of students", () => {
     expect(await file(true)).toEqual({ ok: true, data: [{ id, email: "anna@example.test" }] });
     expect(rpc).toHaveBeenLastCalledWith("mark_exported", { p_exam: exam, p_kind: "excel", p_students: 1, p_emails: true });
   });
+  test("bring the Google Form emails too, marked as from the Form", async () => {
+    contacts();
+    getActionContext.mockResolvedValue(operator);
+    rpc.mockImplementation(async (name: string) =>
+      name === "mark_form_emails" ? { data: [{ student_id: id, email: "form@example.test" }], error: null } : { data: [], error: null },
+    );
+    expect(await file(true)).toEqual({
+      ok: true,
+      data: [
+        { id, email: "anna@example.test" },
+        { id, email: "form@example.test", form: true },
+      ],
+    });
+    expect(rpc).toHaveBeenCalledWith("mark_form_emails", { p_exam: exam, p_students: [id] });
+  });
   test("are not given when the export could not be written in the activity log", async () => {
     contacts();
     getActionContext.mockResolvedValue(operator);

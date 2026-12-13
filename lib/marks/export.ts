@@ -52,7 +52,8 @@ export function allColumns({ parts }: Parts): (ExportColumn & { label: string })
   return [
     column("index", "Student ID", "Index"),
     column("name", "Name"),
-    column("email", "Email"),
+    column("email", "Email (LMS)", "Email"),
+    column("formEmail", "Email typed in the Google Form", "Form email"),
     column("year", "Exam year"),
     column("district", "District"),
     column("hall", "Hall"),
@@ -123,6 +124,8 @@ export function buildExport(
     halls: ReadonlyMap<string, string>;
     people: ReadonlyMap<string, string>;
     emails: ReadonlyMap<string, string>;
+    /** The emails typed in the Google Forms, each student's in a list. */
+    formEmails?: ReadonlyMap<string, string[]>;
   },
 ): ExportTable {
   const { config } = about;
@@ -179,6 +182,11 @@ export function buildExport(
         return student.name;
       case "email":
         return about.emails.get(student.id) ?? "";
+      case "formEmail": {
+        // Only the ones that differ from the LMS email, so no email is written twice.
+        const lms = (about.emails.get(student.id) ?? "").toLowerCase();
+        return (about.formEmails?.get(student.id) ?? []).filter((m) => m !== lms).join(", ");
+      }
       case "year":
         return String(student.year);
       case "district":
