@@ -7,23 +7,52 @@ import { FileUpload } from "@/components/aceternity/file-upload";
 import { MultiStepLoader } from "@/components/aceternity/multi-step-loader";
 import { StepSheet } from "@/components/class-desk/step-sheet";
 import Stepper, { type StepState } from "@/components/reactbits/stepper";
-import { ChangeTable } from "@/components/student-details/change-table";
+import { ChangeTable, type UploadChoices } from "@/components/student-details/change-table";
 import { DETAILS_FILES } from "@/components/student-details/empty-folder";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { importDetailsAction } from "@/lib/actions/student-details";
+import { getSavedStudentsAction, importDetailsAction } from "@/lib/actions/student-details";
 import { todayISO } from "@/lib/core/month";
-import { inChunks, planImport, toImportRow, type ImportOutcome, type ImportPlan } from "@/lib/marks/details-import";
-import { parseDetailsFile, type DetailRow, type DetailsFile } from "@/lib/marks/parse-details";
+import {
+  inChunks,
+  planImport,
+  sameNames,
+  toImportRow,
+  toSave,
+  type ImportOutcome,
+  type ImportPlan,
+  type ToSend,
+} from "@/lib/marks/details-import";
+import { parseDetailsFile, type DetailsFile } from "@/lib/marks/parse-details";
 
 const STEPS = ["File", "Years", "Changes"];
 const OFFLINE = "The connection dropped. Nothing is lost, try again to carry on.";
 const count = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "student" : "students"}`;
 
 /** Chunks still to send, and the answers so far, so a dropped connection carries on from where it stopped. */
-type Job = { save: boolean; chunks: DetailRow[][]; at: number; outcomes: ImportOutcome[]; error: string | null };
+type Job = { save: boolean; chunks: ToSend[][]; at: number; outcomes: ImportOutcome[]; error: string | null };
 
-/** The weekly LMS file, in three steps: choose it, choose the exam years, read what changes, then save. */
+/** "Add 12 students", "Add 12 and fill in 5", "Fill in 5 students". */
+function saveLabel(plan: ImportPlan, useFile: boolean, held: number) {
+  const parts = [
+    ["add", plan.fresh.length - held],
+    ["fill in", plan.filled.length],
+    ["change", useFile ? plan.different.length : 0],
+  ].filter(([, n]) => n) as [string, number][];
+  if (!parts.length) return "Update papers written";
+  const text =
+    parts.length === 1
+      ? `${parts[0][0]} ${count(parts[0][1])}`
+      : parts.map(([verb, n]) => `${verb} ${n.toLocaleString("en-US")}`).join(parts.length === 2 ? " and " : ", ");
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+const NO_CHOICE: UploadChoices = { same: new Map(), ticked: new Set(), useFile: false };
+
+/**
+ * The LMS file, small or full, as often as every day: choose it, choose the exam years, read what changes,
+ * then save. New students are added, and students saved already keep their details.
+ */
 export function UploadDialog({ initialFile, onClose }: { initialFile: File | null; onClose: () => void }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
@@ -33,6 +62,7 @@ export function UploadDialog({ initialFile, onClose }: { initialFile: File | nul
   const [step, setStep] = useState(0);
   const [job, setJob] = useState<Job | null>(null);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
+  const [choices, setChoices] = useState(NO_CHOICE);
   /** Some students may have been saved, even if the rest failed, so the list must refresh on close. */
   const touched = useRef(false);
   const running = Boolean(job && !job.error);
@@ -80,7 +110,7 @@ export function UploadDialog({ initialFile, onClose }: { initialFile: File | nul
     setJob(current);
     while (current.at < current.chunks.length) {
       const res = await importDetailsAction({
-        rows: current.chunks[current.at].map((r) => toImportRow(r, current.save ? plan?.seen : undefined)),
+        rows: current.chunks[current.at].map(toImportRow),
         save: current.save,
       }).catch(() => ({ ok: false as const, error: OFFLINE }));
       if (!res.ok) {
@@ -90,23 +120,44 @@ export function UploadDialog({ initialFile, onClose }: { initialFile: File | nul
       current = { ...current, at: current.at + 1, outcomes: [...current.outcomes, ...(res.data ?? [])] };
       setJob(current);
     }
-    setJob(null);
     if (!current.save) {
-      setPlan(planImport(rows, current.outcomes));
+      const next = planImport(rows, current.outcomes);
+      let same: UploadChoices["same"] = NO_CHOICE.same;
+      if (next.fresh.length) {
+        const saved = await getSavedStudentsAction([...new Set(next.fresh.map((r) => r.year))]).catch(() => ({
+          ok: false as const,
+          error: OFFLINE,
+        }));
+        if (!saved.ok) {
+          setJob({ ...current, error: saved.error });
+          return;
+        }
+        same = sameNames(next.fresh, saved.data ?? []);
+      }
+      setJob(null);
+      setChoices({ ...NO_CHOICE, same });
+      setPlan(next);
       return;
     }
-    const held = current.outcomes.filter((o) => o.outcome === "look").length;
-    const saved = current.chunks.reduce((n, c) => n + c.length, 0) - held;
-    toast.success(
-      `${count(saved)} saved`,
-      held ? { description: `${count(held)} changed meanwhile and were not saved` } : {},
-    );
+    setJob(null);
+    const held = new Set(current.outcomes.filter((o) => o.outcome === "look").map((o) => o.row_no));
+    const fresh = new Set(plan?.fresh.map((r) => r.rowNo));
+    const sent = current.chunks.flat().filter((s) => !held.has(s.row.rowNo));
+    const added = sent.filter((s) => fresh.has(s.row.rowNo)).length;
+    toast.success(added ? `${count(added)} added` : `${count(sent.length)} updated`, {
+      description: held.size
+        ? `${count(held.size)} changed meanwhile and were not saved`
+        : added
+          ? `${(plan?.saved ?? 0).toLocaleString("en-US")} were saved already`
+          : undefined,
+    });
     close();
   };
-  const start = (save: boolean, list: DetailRow[]) =>
+  const start = (save: boolean, list: ToSend[]) =>
     run({ save, chunks: inChunks(list), at: 0, outcomes: [], error: null });
 
-  const toSave = plan ? [...plan.fresh, ...plan.changed.map((c) => c.row), ...plan.papersOnly] : [];
+  const held = new Set([...choices.same.keys()].filter((no) => !choices.ticked.has(no)));
+  const list = plan ? toSave(plan, choices.useFile, held) : [];
   const problems = details?.problems ?? [];
 
   return (
@@ -197,7 +248,7 @@ export function UploadDialog({ initialFile, onClose }: { initialFile: File | nul
                 onClick={() => {
                   setPlan(null);
                   setStep(2);
-                  void start(false, rows);
+                  void start(false, rows.map((row) => ({ row })));
                 }}
               >
                 Check {count(rows.length)}
@@ -223,7 +274,20 @@ export function UploadDialog({ initialFile, onClose }: { initialFile: File | nul
                 ]}
               />
             ) : (
-              plan && <ChangeTable plan={plan} problems={problems} />
+              plan && (
+                <ChangeTable
+                  plan={plan}
+                  problems={problems}
+                  choices={choices}
+                  onTick={(rowNo, on) => {
+                    const ticked = new Set(choices.ticked);
+                    if (on) ticked.add(rowNo);
+                    else ticked.delete(rowNo);
+                    setChoices({ ...choices, ticked });
+                  }}
+                  onUseFile={(useFile) => setChoices({ ...choices, useFile })}
+                />
+              )
             )}
             {job?.error && (
               <p role="alert" className="text-destructive text-sm">
@@ -244,12 +308,12 @@ export function UploadDialog({ initialFile, onClose }: { initialFile: File | nul
               </Button>
               {job?.error ? (
                 <Button onClick={() => void run(job)}>Try again</Button>
-              ) : toSave.length || !plan ? (
-                <Button disabled={running || !plan} onClick={() => void start(true, toSave)}>
-                  {plan ? `Save ${count(toSave.length)}` : "Save"}
+              ) : list.length || !plan ? (
+                <Button disabled={running || !plan} onClick={() => void start(true, list)}>
+                  {plan ? saveLabel(plan, choices.useFile, held.size) : "Save"}
                 </Button>
               ) : (
-                <Button onClick={close}>Nothing to save, close</Button>
+                <Button onClick={close}>Nothing new, close</Button>
               )}
             </div>
           </>

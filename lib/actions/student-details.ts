@@ -5,6 +5,7 @@ import { getActionContext, NOT_ALLOWED } from "@/lib/auth";
 import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
 import {
   detailsImportSchema,
+  examYearsSchema,
   firstError,
   studentDetailSchema,
   studentMergeSchema,
@@ -15,7 +16,8 @@ import {
 import { getStudentMatches, type StudentMatch } from "@/lib/marks/details-queries";
 import type { ImportOutcome } from "@/lib/marks/details-import";
 import { toPoints, type ProgressPoint } from "@/lib/marks/progress";
-import type { GradeStep } from "@/lib/marks/types";
+import { getSavedStudents } from "@/lib/marks/queries";
+import type { GradeStep, StudentLite } from "@/lib/marks/types";
 import type { Json } from "@/lib/supabase/database.types";
 
 const operator = () => getActionContext({ page: "student_details", edit: true });
@@ -44,6 +46,19 @@ export async function importDetailsAction(input: DetailsImportInput): Promise<Ac
         : [{ row_no: r.row_no, outcome: r.outcome, changes: r.changes as ImportOutcome["changes"] }],
     ),
   };
+}
+
+/** The saved students of these exam years, to compare names with the new ones in a file. */
+export async function getSavedStudentsAction(years: number[]): Promise<ActionResult<StudentLite[]>> {
+  const ctx = await operator();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = examYearsSchema.safeParse(years);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  try {
+    return { ok: true, data: await getSavedStudents(ctx.supabase, parsed.data) };
+  } catch {
+    return { ok: false, error: "The saved names could not be read. Try again." };
+  }
 }
 
 export async function saveStudentAction(input: StudentDetailInput): Promise<ActionResult> {

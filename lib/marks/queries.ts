@@ -67,6 +67,14 @@ export const toStudent = (s: StudentRow): StudentLite => ({
   toCheck: s.to_check,
 });
 
+/** Every saved student of these exam years. */
+export async function getSavedStudents(supabase: Client, years: number[]): Promise<StudentLite[]> {
+  const rows = await allRows((from, to) =>
+    supabase.from("mark_students").select(STUDENT).in("exam_year", years).order("id").range(from, to),
+  );
+  return rows.map(toStudent);
+}
+
 /** Everything the desk works with for one exam. null when the exam is not open for marking. */
 export async function getDesk(supabase: Client, exam: DeskExam): Promise<DeskData | null> {
   const examYear = year(exam.batch, exam.date);

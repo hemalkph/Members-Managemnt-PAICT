@@ -244,6 +244,21 @@ describe("the upload", () => {
     expect(await student(id)).toMatchObject({ to_check: false, email: "s140@example.test", student_no: "990140" });
   });
 
+  test("a row with the saved name put back fills the empty ID and keeps the name", async () => {
+    await actAs(db, operator);
+    const [{ student_id: id }] = await load([row(178, { student_no: "", name: "Saved Example" })]);
+    const file = row(178, { name: "File Example" });
+    const [checked] = await load([file], false);
+    expect(Object.keys(checked.changes).sort()).toEqual(["full_name", "student_no"]);
+    const [r] = await load([{ ...file, name: "Saved Example", seen: { student_no: [null, "990178"] } }]);
+    expect(r.outcome).toBe("updated");
+    expect(await student(id!)).toMatchObject({ full_name: "Saved Example", student_no: "990178" });
+    // Someone corrected the name after the check, so the row is left for a person.
+    await actAs(db, operator);
+    const [late] = await load([row(178, { name: "Older Example", district: "Kandy", seen: { district: ["Galle", "Kandy"] } })]);
+    expect(late).toMatchObject({ outcome: "look", changes: { reason: "Changed after the check" } });
+  });
+
   test("papers written alone are updated", async () => {
     await actAs(db, operator);
     await load([row(141)]);
