@@ -37,6 +37,8 @@ export type ParsedStudentRecord = {
   mergedCount: number;
   /** Any alternate emails/names seen when duplicates were merged. */
   alternateEmails: string[];
+  /** Why the student was left out of the paid list (only on DetectedClassGroup.leftOut). */
+  left_out_reason?: ExcludedRowReason;
 };
 
 export type ExcludedRowReason = "rejected" | "failed" | "pending" | "revoked" | "other";
@@ -95,6 +97,8 @@ export type DetectedClassGroup = {
   missingPhoneCount: number;
   /** Deduplicated paid students belonging strictly to this class. */
   students: ParsedStudentRecord[];
+  /** Deduplicated students left out of this class (revoked, pending, ...), minus any who also paid here. */
+  leftOut: ParsedStudentRecord[];
 };
 
 export type ParsedUploadFile = {
@@ -472,6 +476,8 @@ type RawRow = {
   amount: number | null;
   exportLabel: string;
   rawClasses: string;
+  /** Set when the row is a rejected / failed / pending / revoked attempt. */
+  reason?: ExcludedRowReason;
 };
 
 /**
@@ -501,7 +507,16 @@ export function areNamesCompatible(a: string, b: string): boolean {
  * names are compatible, so twins/siblings sharing a parent's phone stay separate!).
  * Still catches duplicates like Sethmi Bawathma (rows 10 & 28 in October).
  */
-function deduplicateStudents(rawRows: RawRow[]): {
+/** Same email, or a shared phone with compatible names: the rule deduplication uses. */
+function isSamePerson(a: ParsedStudentRecord, b: ParsedStudentRecord): boolean {
+  const emails = new Set([a.email_norm, ...a.alternateEmails].filter(Boolean));
+  if ([b.email_norm, ...b.alternateEmails].some((e) => e && emails.has(e))) return true;
+  const phones = new Set([a.whatsapp_norm, a.mobile_norm].filter(Boolean));
+  return [b.whatsapp_norm, b.mobile_norm].some((p) => p && phones.has(p)) && areNamesCompatible(a.full_name, b.full_name);
+}
+
+/** Merges duplicate rows into students. usedKeys holds keys already taken elsewhere, so new ones never clash. */
+function deduplicateStudents(rawRows: RawRow[], usedKeys = new Set<string>()): {
   students: ParsedStudentRecord[];
   duplicatesMerged: number;
   mergedNames: string[];
@@ -571,7 +586,6 @@ function deduplicateStudents(rawRows: RawRow[]): {
   const students: ParsedStudentRecord[] = [];
   const mergedNames: string[] = [];
   let duplicatesMerged = 0;
-  const usedKeys = new Set<string>();
 
   for (const list of buckets.values()) {
     const primary = list[0];
@@ -628,6 +642,7 @@ function deduplicateStudents(rawRows: RawRow[]): {
       raw_classes: rawClasses,
       mergedCount: list.length,
       alternateEmails,
+      ...(primary.reason ? { left_out_reason: primary.reason } : {}),
     });
   }
 
@@ -698,9 +713,15 @@ export function parseStudentTable(
     batchHint: string | null;
     monthNumberHint: number | null;
     rows: RawRow[];
+    leftOutRows: RawRow[];
     excludedRows: ExcludedRowsSummary;
   };
   const classBuckets = new Map<string, ClassAccumulator>();
+  const addToBucket = (bucket: ClassAccumulator, row: RawRow) => {
+    if (!row.reason) return void bucket.rows.push(row);
+    bucket.leftOutRows.push(row);
+    recordExcluded(bucket.excludedRows, row.reason, row.fullName);
+  };
 
   const getCell = (row: string[], idx: number) => (idx >= 0 ? (row[idx] ?? "").trim() : "");
 
@@ -715,47 +736,6 @@ export function parseStudentTable(
     const rawClassesCell = getCell(row, cols.classes);
     const expectedClassCount = cols.classesCount >= 0 ? parseInt(getCell(row, cols.classesCount), 10) || undefined : undefined;
     const classParts = splitClassesCell(rawClassesCell, expectedClassCount);
-
-    // Exclude rejected / failed / pending / revoked attempts BEFORE deduplication so failed retries
-    // are never treated as paid students or counted as duplicate payments.
-    if (exclusionReason) {
-      recordExcluded(fileExcluded, exclusionReason, fullName);
-      if (classParts.length === 0) {
-        const key = "__default__";
-        const bucket = classBuckets.get(key) ?? {
-          detectedName: "",
-          rawSample: "",
-          batchHint: null,
-          monthNumberHint: null,
-          rows: [],
-          excludedRows: emptyExcludedSummary(),
-        };
-        recordExcluded(bucket.excludedRows, exclusionReason, fullName);
-        classBuckets.set(key, bucket);
-      } else {
-        const seenInRow = new Set<string>();
-        for (const part of classParts) {
-          const info = normalizeClassEntry(part);
-          const bucketKey = info.canonicalName.toLowerCase();
-          if (seenInRow.has(bucketKey)) continue;
-          seenInRow.add(bucketKey);
-
-          const bucket = classBuckets.get(bucketKey) ?? {
-            detectedName: info.canonicalName,
-            rawSample: part,
-            batchHint: info.batchHint,
-            monthNumberHint: info.monthNumber,
-            rows: [],
-            excludedRows: emptyExcludedSummary(),
-          };
-          if (!bucket.batchHint && info.batchHint) bucket.batchHint = info.batchHint;
-          if (!bucket.monthNumberHint && info.monthNumber) bucket.monthNumberHint = info.monthNumber;
-          recordExcluded(bucket.excludedRows, exclusionReason, fullName);
-          classBuckets.set(bucketKey, bucket);
-        }
-      }
-      continue;
-    }
 
     const rawEmail = getCell(row, cols.email);
     const emailNorm = rawEmail.toLowerCase();
@@ -792,7 +772,11 @@ export function parseStudentTable(
       amount,
       exportLabel,
       rawClasses: rawClassesCell,
+      reason: exclusionReason ?? undefined,
     };
+    // Rejected / failed / pending / revoked attempts go to their own list BEFORE deduplication, so failed
+    // retries are never treated as paid or counted as duplicate payments. The upload lets you tick them back in.
+    if (exclusionReason) recordExcluded(fileExcluded, exclusionReason, fullName);
 
     if (classParts.length === 0) {
       const key = "__default__";
@@ -802,9 +786,10 @@ export function parseStudentTable(
         batchHint: null,
         monthNumberHint: null,
         rows: [],
+        leftOutRows: [],
         excludedRows: emptyExcludedSummary(),
       };
-      bucket.rows.push(baseRow);
+      addToBucket(bucket, baseRow);
       classBuckets.set(key, bucket);
       continue;
     }
@@ -823,20 +808,24 @@ export function parseStudentTable(
         batchHint: info.batchHint,
         monthNumberHint: info.monthNumber,
         rows: [],
+        leftOutRows: [],
         excludedRows: emptyExcludedSummary(),
       };
       if (!bucket.batchHint && info.batchHint) bucket.batchHint = info.batchHint;
       if (!bucket.monthNumberHint && info.monthNumber) bucket.monthNumberHint = info.monthNumber;
-      bucket.rows.push({ ...baseRow, rawClasses: part });
+      addToBucket(bucket, { ...baseRow, rawClasses: part });
       classBuckets.set(bucketKey, bucket);
     }
   }
 
   const groups: DetectedClassGroup[] = [];
   for (const bucket of classBuckets.values()) {
-    // Skip any class bucket that only had rejected/failed/revoked attempts and 0 valid paid students.
-    if (bucket.rows.length === 0) continue;
     const { students, duplicatesMerged, mergedNames } = deduplicateStudents(bucket.rows);
+    // Left-out students who also paid in this class are just failed retries: drop them. Their keys never clash with paid ones.
+    const leftOut = deduplicateStudents(bucket.leftOutRows, new Set(students.map((s) => s.student_key))).students.filter(
+      (l) => !students.some((p) => isSamePerson(p, l)),
+    );
+    if (students.length === 0 && leftOut.length === 0) continue;
     const missingPhoneCount = students.filter((s) => !s.whatsapp_norm).length;
     groups.push({
       detectedName: bucket.detectedName,
@@ -849,6 +838,7 @@ export function parseStudentTable(
       excludedRows: bucket.excludedRows,
       missingPhoneCount,
       students,
+      leftOut,
     });
   }
 
@@ -867,10 +857,10 @@ export function parseStudentTable(
   if (months.length > 1) {
     warnings.push("Multiple month names were detected in the Classes column. Double-check the selected month before importing.");
   }
-  if (groups.length === 0) {
+  if (!groups.some((g) => g.students.length > 0)) {
     warnings.push(
       fileExcluded.total > 0
-        ? `No valid paid students were found — all ${fileExcluded.total} rows were excluded (${formatExcludedSummary(fileExcluded)}).`
+        ? `No valid paid students were found. All ${fileExcluded.total} rows were left out (${formatExcludedSummary(fileExcluded)}), tick any you want to keep.`
         : "No student rows were found below the header row.",
     );
   }
@@ -926,4 +916,30 @@ export async function parseStudentXlsx(buffer: ArrayBuffer, fileName: string): P
   candidates.sort((a, b) => Number(a.isNewOnlyName) - Number(b.isNewOnlyName) || b.rowCount - a.rowCount);
   const best = candidates[0];
   return parseStudentTable(best.table, fileName, best.sheetName, sheets.length > 1);
+}
+
+/** Labels for why a student was left out, shown beside their name in the upload. */
+export const LEFT_OUT_LABEL: Record<ExcludedRowReason, string> = {
+  rejected: "Rejected",
+  failed: "Failed",
+  pending: "Pending",
+  revoked: "Revoked",
+  other: "Unpaid",
+};
+
+/** The ticked students of one class (paid and left out), with row counts that match them. */
+export function pickedStudents(group: DetectedClassGroup, picked: ReadonlySet<string>) {
+  const students = [...group.students, ...group.leftOut].filter((s) => picked.has(s.student_key));
+  const rawRowCount = students.reduce((n, s) => n + s.mergedCount, 0);
+  return { students, rawRowCount, duplicatesMerged: rawRowCount - students.length };
+}
+
+/** True when a student's name, email or phone contains the search text. Phones match with or without the leading 0. */
+export function matchesStudentSearch(s: ParsedStudentRecord, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (s.full_name.toLowerCase().includes(q) || [s.email_norm, ...s.alternateEmails].some((e) => e.includes(q))) return true;
+  const digits = q.replace(/\D/g, "").replace(/^0/, "");
+  if (digits.length < 3) return false;
+  return [s.whatsapp_norm, s.mobile_norm, s.raw_whatsapp, s.raw_mobile].some((p) => p?.replace(/\D/g, "").includes(digits));
 }
