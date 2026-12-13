@@ -57,8 +57,33 @@ export type TeamMember = {
   roleNames: string[];
   markingRole: boolean;
   canEdit: boolean;
+  /** The halls they mark. null for an Operator: every hall. */
+  halls: string[] | null;
   /** Empty for markers and viewers. */
   daysOff: { from: string; to: string }[];
+};
+
+/** The person at the desk. */
+export type Me = { id: string; operator: boolean; canEnter: boolean; halls: TeamMember["halls"] };
+
+/** A student with no hall yet can be marked by anyone. */
+export const marksIn = (halls: TeamMember["halls"], centreId: string | null) => !halls || !centreId || halls.includes(centreId);
+
+/** For an Operator: the members they can give halls to. */
+export type HallPeople = {
+  people: {
+    id: string;
+    fullName: string;
+    avatarUrl: string | null;
+    roleNames: string[];
+    operator: boolean;
+    readOnly: boolean;
+    halls: string[];
+  }[];
+  /** This Operator can make any member a marker. */
+  canAdd: boolean;
+  /** The setting that lets every Operator do it. Only a main admin changes it. */
+  operatorsAdd: boolean;
 };
 
 export type PaperCount = { centreId: string; partId: string; received: number };

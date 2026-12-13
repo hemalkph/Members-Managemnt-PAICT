@@ -36,6 +36,8 @@ const operate: [string, () => Promise<{ ok: boolean }>][] = [
   ["open", () => marks.openExamAction({ examId: exam, passPercent: 35, grades: [], parts: [{ id, max: 50 }] })],
   ["lock", () => marks.lockExamAction({ examId: exam, locked: true })],
   ["remove", () => marks.removeExamAction(exam)],
+  ["give halls", () => marks.setHallsAction({ userId: id, centreIds: [id] })],
+  ["change who adds markers", () => marks.setOperatorsAddAction(true)],
   ["add students", () => marks.addSheetsAction({ examId: exam, students: [id], centreId: null })],
   ["assign", () => marks.assignAction({ examId: exam, parts: [id], students: [id], userId: id })],
   ["share", () => marks.shareAction({ examId: exam, parts: [id], users: [id], centreId: null, counts: null })],

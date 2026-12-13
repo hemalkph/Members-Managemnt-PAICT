@@ -7,7 +7,7 @@ import { applyChanges, applyResults, mergeRows, overlayRows, toConfig, toCounts,
 import { boxName, EMPTY_BOX, keyOf, waitingElsewhere } from "@/lib/marks/outbox";
 import type { DeskData } from "@/lib/marks/queries";
 import { createSender, type Answer, type Post, type SenderState } from "@/lib/marks/sender";
-import { entryOf, type Entry, type EntryStatus, type SheetRow, type StudentLite } from "@/lib/marks/types";
+import { entryOf, marksIn, type EntryStatus, type Me, type SheetRow, type StudentLite } from "@/lib/marks/types";
 
 const NEWS_MS = 15_000;
 const TIMEOUT_MS = 20_000;
@@ -45,8 +45,11 @@ export type Desk = ReturnType<typeof useDesk>;
 /** Where a paper stands on this device: typed and on its way, or waiting for a person to decide. */
 export type PaperState = "saving" | "offline" | "clash" | "refused" | null;
 
-/** One exam: what the database has, the marks typed here, and the news of the other markers. */
-export function useDesk(initial: DeskData, me: { id: string; operator: boolean; canEnter: boolean }) {
+/**
+ * One exam: what the database has, the marks typed here, and the news of the other markers.
+ * `hall` is the hall of the papers on the desk.
+ */
+export function useDesk(initial: DeskData, me: Me, hall: string | null) {
   const examId = initial.config.examId;
   const [saved, setSaved] = useState(initial);
   const students = useMemo(() => new Map(saved.students.map((s) => [s.id, s])), [saved.students]);
@@ -134,13 +137,16 @@ export function useDesk(initial: DeskData, me: { id: string; operator: boolean; 
   useEffect(() => queueMicrotask(() => setElsewhere(waitingElsewhere(window.localStorage, me.id, examId))), [me.id, examId]);
 
   // ---------------------------------------------------------------- marks
-  const { operator, canEnter, id: myId } = me;
+  const { operator, canEnter, halls, id: myId } = me;
   const open = saved.config.state === "open";
 
-  /** The person can change this paper: it is free or theirs, or they are an Operator. */
+  /** The person can change this paper: it is in their hall and free or theirs, or they are an Operator. */
   const canMark = useCallback(
-    (entry: Entry) => open && canEnter && (operator || !entry.assignedTo || entry.assignedTo === myId),
-    [open, canEnter, operator, myId],
+    (row: SheetRow, partId: string) => {
+      const { assignedTo } = entryOf(row, partId);
+      return open && canEnter && marksIn(halls, row.centreId) && (operator || !assignedTo || assignedTo === myId);
+    },
+    [open, canEnter, operator, halls, myId],
   );
 
   /** `version` is the one that was on screen when the person started typing. */
@@ -154,10 +160,12 @@ export function useDesk(initial: DeskData, me: { id: string; operator: boolean; 
         status,
         marks,
         version: version ?? entry.version,
-        centreId: row.sheetId ? null : (centreId ?? row.centreId),
+        // A student with no hall takes the one their paper came from. Nobody sat anywhere for a paper they did not write.
+        centreId:
+          row.sheetId && (row.centreId || status !== "marked") ? null : (centreId ?? row.centreId ?? (operator ? null : hall)),
       });
     },
-    [sender],
+    [sender, operator, hall],
   );
 
   const { box, problem } = sending;

@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { CheckIcon } from "lucide-react";
 import { AnswerSlip } from "@/components/marks/answer-slip";
 import { JustMarked } from "@/components/marks/just-marked";
-import { centreOptions, plural, shortPart, type People } from "@/components/marks/parts";
+import { hallChoices, plural, shortPart, type People } from "@/components/marks/parts";
 import { StudentSearch } from "@/components/marks/student-search";
 import type { Desk } from "@/components/marks/use-desk";
 import { PillSwitcher } from "@/components/rare-ui/pill-switcher";
@@ -147,7 +147,7 @@ export function MarkView({
             )}
             <PillSwitcher
               label="Hall of the papers on the desk"
-              options={centreOptions(centres, centreId, "Choose the hall")}
+              options={hallChoices(me, centres, centreId, "Choose the hall")}
               value={centreId ?? ""}
               onChange={(v) => onCentre(v || null)}
               open={choosingHall}

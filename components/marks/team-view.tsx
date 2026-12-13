@@ -11,7 +11,7 @@ import { AssignDialog } from "@/components/marks/assign-dialog";
 import type { Bulk } from "@/components/marks/bulk";
 import { MemberAvatar, MemberLine } from "@/components/marks/member-line";
 import { PaperCount } from "@/components/marks/paper-count";
-import { entryText, plural, shortPart } from "@/components/marks/parts";
+import { entryText, hallNames, plural, shortPart } from "@/components/marks/parts";
 import type { Desk } from "@/components/marks/use-desk";
 import { Button } from "@/components/ui/button";
 import type { Centre } from "@/lib/marks/details-queries";
@@ -96,7 +96,7 @@ export function TeamView({
               return {
                 key: m.id,
                 onSelect: () => setOpenId(m.id),
-                main: <MemberLine member={m} today={today} />,
+                main: <MemberLine member={m} today={today} detail={hallNames(m, centres)} />,
                 side: (
                   <span className="flex items-center gap-4 text-xs max-sm:w-full max-sm:justify-end">
                     <span className="text-muted-foreground hidden w-28 text-right lg:block">{last && <RelativeTime at={last} />}</span>

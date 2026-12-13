@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import type { PillOption } from "@/components/rare-ui/pill-switcher";
 import type { Centre } from "@/lib/marks/details-queries";
 import type { Score } from "@/lib/marks/score";
-import type { EntryStatus, Part, TeamMember } from "@/lib/marks/types";
+import type { EntryStatus, Me, Part, TeamMember } from "@/lib/marks/types";
 import { cn } from "@/lib/utils";
 
 export { WROTE } from "@/lib/marks/score";
@@ -47,6 +47,13 @@ export function FinalMark({ score, className }: { score: Score; className?: stri
     </span>
   );
 }
+
+/** The halls someone can put a paper in: a marker only their own, an Operator every one or none. */
+export const hallChoices = (me: Me, centres: Centre[], chosen: string | null, none?: string): PillOption[] =>
+  me.halls ? centres.filter((c) => me.halls!.includes(c.id)).map((c) => ({ value: c.id, label: c.name })) : centreOptions(centres, chosen, none);
+
+export const hallNames = (member: TeamMember, centres: Centre[]) =>
+  member.halls ? centres.filter((c) => member.halls!.includes(c.id)).map((c) => c.name).join(", ") : "every hall";
 
 /** Halls for a switcher. One no longer in use shows only where it is already chosen. */
 export function centreOptions(centres: Centre[], chosen: string | null, none = "No hall"): PillOption[] {

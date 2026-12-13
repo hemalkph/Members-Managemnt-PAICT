@@ -24,7 +24,7 @@ import type { Centre } from "@/lib/marks/details-queries";
 import type { GridFilter } from "@/lib/marks/grid";
 import { deskCookie, type DeskPrefs, type DeskView } from "@/lib/marks/prefs";
 import type { DeskData, DeskExam, ExamPapers } from "@/lib/marks/queries";
-import type { TeamMember } from "@/lib/marks/types";
+import { marksIn, type HallPeople, type Me, type TeamMember } from "@/lib/marks/types";
 import { cn } from "@/lib/utils";
 
 const MarksGrid = dynamic(() => import("@/components/marks/marks-grid").then((m) => m.MarksGrid));
@@ -38,6 +38,7 @@ const ShareDialog = dynamic(() => import("@/components/marks/share-dialog").then
 const AddSheetsDialog = dynamic(() => import("@/components/marks/add-sheets-dialog").then((m) => m.AddSheetsDialog));
 const ExportDialog = dynamic(() => import("@/components/marks/export-dialog").then((m) => m.ExportDialog));
 const RemoveExamDialog = dynamic(() => import("@/components/marks/remove-exam-dialog").then((m) => m.RemoveExamDialog));
+const HallsDialog = dynamic(() => import("@/components/marks/halls-dialog").then((m) => m.HallsDialog));
 const ImportDialog = dynamic(() => import("@/components/marks/import-dialog").then((m) => m.ImportDialog));
 
 const ICONS = { mark: PencilLineIcon, all: ListIcon, results: ChartColumnIcon, team: UsersIcon };
@@ -53,9 +54,11 @@ type Props = {
   team: TeamMember[];
   centres: Centre[];
   prefs: DeskPrefs;
-  me: { id: string; operator: boolean; canEnter: boolean };
+  me: Me;
   today: string;
-  canGiveAccess: boolean;
+  mainAdmin: boolean;
+  /** Only for an Operator. */
+  hallPeople: HallPeople | null;
 };
 export type GridState = { filter: GridFilter; centreId: string | null; q: string; lastId: string | null };
 
@@ -111,15 +114,18 @@ function Desk({
   prefs,
   me,
   today,
-  canGiveAccess,
+  mainAdmin,
+  hallPeople,
   onExam,
   onOpenExam,
   onRemoved,
 }: Props & { data: DeskData; onExam: (id: string) => void; onOpenExam: () => void; onRemoved: () => void }) {
-  const desk = useDesk(data, me);
-  const bulk = useBulk(desk);
   const [view, setView] = useState<DeskView>(prefs.view);
-  const [centreId, setCentreId] = useState(centres.some((c) => c.id === prefs.centreId) ? prefs.centreId : null);
+  const [lastHall, setCentreId] = useState(prefs.centreId);
+  // A marker always has one of their own halls on the desk.
+  const centreId = centres.some((c) => c.id === lastHall) && marksIn(me.halls, lastHall) ? lastHall : (me.halls?.[0] ?? null);
+  const desk = useDesk(data, me, centreId);
+  const bulk = useBulk(desk);
   const [partId, setPartId] = useState(prefs.partId);
   const [dialog, setDialog] = useState<DeskDialog | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -168,6 +174,8 @@ function Desk({
             ? "This browser cannot keep marks on the device. Stay on the page until they are saved."
             : desk.config.state === "locked"
               ? `${desk.config.label} is locked, marks are read only`
+              : me.halls && !me.halls.length
+                ? "You have no hall yet, so marks are read only. An Operator gives you one."
               : null}
       </StickyBanner>
 
@@ -280,10 +288,11 @@ function Desk({
       )}
       {dialog === "lock" && <LockExamDialog desk={desk} bulk={bulk} onClose={close} />}
       {dialog === "remove" && <RemoveExamDialog desk={desk} onClose={close} onRemoved={onRemoved} />}
+      {dialog === "halls" && hallPeople && <HallsDialog {...hallPeople} centres={centres} mainAdmin={mainAdmin} onClose={close} />}
       {dialog === "keys" && <ShortcutsSheet onClose={close} />}
       {dialog === "look" && <NeedsLook desk={desk} exams={exams} onClose={close} />}
       {dialog === "share" && (
-        <ShareDialog desk={desk} bulk={bulk} team={team} centres={centres} today={today} canGiveAccess={canGiveAccess} onClose={close} />
+        <ShareDialog desk={desk} bulk={bulk} team={team} centres={centres} today={today} onHalls={() => setDialog("halls")} onClose={close} />
       )}
       {dialog === "add" && <AddSheetsDialog desk={desk} centres={centres} onClose={close} />}
       {dialog === "import" && <ImportDialog desk={desk} centres={centres} onClose={close} />}

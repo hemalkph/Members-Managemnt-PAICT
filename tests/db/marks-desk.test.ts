@@ -126,6 +126,11 @@ beforeAll(async () => {
   await asOwner(db);
   hall = (await q("insert into public.centres (name) values ('Hall Example') returning id"))[0].id;
   online = (await q("insert into public.centres (name) values ('Online Example') returning id"))[0].id;
+  // A marker needs a hall. These two mark in every hall here; marker-halls.test.ts checks the limits.
+  await q("insert into public.mark_member_halls (user_id, centre_id) select u, c from unnest($1::uuid[]) u, unnest($2::uuid[]) c", [
+    [anna.id, ben.id],
+    [hall, online],
+  ]);
 });
 beforeEach(() => newExam());
 afterAll(() => db.end());
@@ -166,7 +171,7 @@ describe("who can do what", () => {
     }
     expect(await q("select * from public.mark_team()")).toEqual([]);
     expect(await outcome(db, "select public.mark_changes($1, null)", [exam])).toBe("42501");
-    await as({ ...anna, aal: "aal1" } as Actor);
+    await as({ ...operator, aal: "aal1" } as Actor);
     expect(await outcome(db, SAVE, [exam, "[]"])).toBe("42501");
   });
 
@@ -494,7 +499,7 @@ describe("giving papers to markers", () => {
       "There are only 3 students to share out.",
     );
     expect(await message("select * from public.mark_share($1, $2, $3)", [exam, [essay], [viewer.id]])).toBe(
-      "Vera Viewer cannot enter marks. Give them the Marks desk page first.",
+      "Vera Viewer cannot enter marks. Give them a hall first.",
     );
   });
 
@@ -577,7 +582,7 @@ describe("students on the exam", () => {
     await set([{ student_id: a, remarks: "Late" }]);
     expect(await sheet(a)).toMatchObject({ centre_id: hall, remarks: "Late" });
     expect(await sheet(b)).toMatchObject({ centre_id: null, remarks: "Page 3 torn", added_by: anna.id });
-    await as(anna);
+    await as(operator);
     await set([{ student_id: a, centre_id: null }]);
     expect((await sheet(a)).centre_id).toBeNull();
     await as(anna);

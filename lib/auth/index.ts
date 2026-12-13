@@ -144,8 +144,8 @@ export async function requireAnyPage(): Promise<Profile> {
 
 /**
  * For one admin page (see lib/auth/page-access). Everyone must have entered
- * their two-step login code (the database checks the same), except members on
- * pages in PAGES_WITHOUT_TWO_STEP; members must also finish their profile. canEdit is false for read-only access.
+ * their two-step login code (the database checks the same), except members where
+ * pageNeedsTwoStep() says so; members must also finish their profile. canEdit is false for read-only access.
  */
 export async function requirePage(key: PageKey): Promise<{ profile: Profile; canEdit: boolean }> {
   const profile = await requireUser();

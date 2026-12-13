@@ -4,7 +4,7 @@ import { signedAvatarUrls } from "@/lib/core/storage";
 import { toConfig, toCounts, toRows, type Changes } from "@/lib/marks/desk";
 import type { Centre } from "@/lib/marks/details-queries";
 import { DEFAULT_MAX } from "@/lib/marks/score";
-import type { ExamConfig, PaperCount, SheetRow, StudentLite, TeamMember } from "@/lib/marks/types";
+import type { ExamConfig, HallPeople, PaperCount, SheetRow, StudentLite, TeamMember } from "@/lib/marks/types";
 import { allRows } from "@/lib/supabase/all-rows";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -102,15 +102,24 @@ export async function getDesk(supabase: Client, exam: DeskExam): Promise<DeskDat
 }
 
 /** Who marks, and the halls. The same for every exam, so it is read once when the page opens. */
-export async function getTeamAndCentres(supabase: Client): Promise<{ team: TeamMember[]; centres: Centre[] }> {
-  const [team, centres] = await Promise.all([
+export async function getTeamAndCentres(supabase: Client): Promise<{
+  team: TeamMember[];
+  centres: Centre[];
+  /** The halls of every marker. */
+  hallsOf: Map<string, string[]>;
+}> {
+  const [team, halls, centres] = await Promise.all([
     supabase.rpc("mark_team"),
+    supabase.rpc("mark_marker_halls"),
     supabase.from("centres").select("id, name, is_active").order("sort_order").order("name"),
   ]);
   if (team.error) throw new Error(team.error.message);
+  if (halls.error) throw new Error(halls.error.message);
+  const hallsOf = new Map(halls.data.map((h) => [h.user_id, h.halls]));
   if (centres.error) throw new Error(centres.error.message);
   const avatars = await signedAvatarUrls(supabase, team.data.map((m) => m.avatar_path));
   return {
+    hallsOf,
     team: team.data.map((m) => ({
       id: m.id,
       fullName: m.full_name,
@@ -118,9 +127,44 @@ export async function getTeamAndCentres(supabase: Client): Promise<{ team: TeamM
       roleNames: m.role_names,
       markingRole: m.marking_role,
       canEdit: m.can_edit,
+      // Nobody else can enter marks without a hall, so this is an Operator.
+      halls: hallsOf.get(m.id) ?? (m.can_edit ? null : []),
       daysOff: m.days_off as TeamMember["daysOff"],
     })),
     centres: centres.data.map((c) => ({ id: c.id, name: c.name, active: c.is_active })),
+  };
+}
+
+/** For an Operator: who can be given halls. */
+export async function getHallPeople(supabase: Client): Promise<HallPeople> {
+  const { data, error } = await supabase.rpc("mark_halls_view");
+  if (error) throw new Error(error.message);
+  const view = data as {
+    can_add: boolean;
+    operators_add: boolean;
+    people: {
+      id: string;
+      full_name: string;
+      avatar_path: string | null;
+      role_names: string[];
+      operator: boolean;
+      read_only: boolean;
+      halls: string[];
+    }[];
+  };
+  const avatars = await signedAvatarUrls(supabase, view.people.map((p) => p.avatar_path));
+  return {
+    canAdd: view.can_add,
+    operatorsAdd: view.operators_add,
+    people: view.people.map((p) => ({
+      id: p.id,
+      fullName: p.full_name,
+      avatarUrl: (p.avatar_path && avatars.get(p.avatar_path)) ?? null,
+      roleNames: p.role_names,
+      operator: p.operator,
+      readOnly: p.read_only,
+      halls: p.halls,
+    })),
   };
 }
 

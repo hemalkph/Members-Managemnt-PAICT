@@ -78,7 +78,7 @@ export function StudentSearch({
     const row = rows.get(s.id);
     const done = row ? parts.filter((p) => entryOf(row, p.id).status !== "waiting") : [];
     return (
-      <CommandItem key={s.id} value={s.id} onSelect={() => pick(s)} className="min-h-12 gap-3 px-3">
+      <CommandItem key={s.id} value={s.id} onSelect={() => pick(s)} className="hover:bg-accent/50 min-h-12 gap-3 px-3">
         <IndexBoxes no={s.no} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{s.name}</span>
@@ -100,7 +100,15 @@ export function StudentSearch({
   };
 
   return (
-    <CommandPrimitive shouldFilter={false} value={active} onValueChange={setValue} className="relative z-10" label="Find a student">
+    <CommandPrimitive
+      shouldFilter={false}
+      // A nudge of the mouse must not move Enter from the student to "Add as a new student".
+      disablePointerSelection
+      value={active}
+      onValueChange={setValue}
+      className="relative z-10"
+      label="Find a student"
+    >
       <div className="bg-card focus-within:border-ring focus-within:ring-ring/50 flex h-14 items-center gap-3 rounded-xl border px-4 transition-shadow focus-within:ring-[3px]">
         <SearchIcon className="text-muted-foreground size-[18px] shrink-0" strokeWidth={1.5} aria-hidden />
         <CommandPrimitive.Input
@@ -143,7 +151,7 @@ export function StudentSearch({
               setValue("");
               onAdd(typed);
             }}
-            className="min-h-11 gap-3 px-3"
+            className="hover:bg-accent/50 min-h-11 gap-3 px-3"
           >
             <UserPlusIcon strokeWidth={1.5} /> Add as a new student
             <span className="text-muted-foreground ml-auto text-xs">To check later</span>

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { filterRows, type GridFilter } from "@/lib/marks/grid";
 import { parsePaste, pasteTargets } from "@/lib/marks/paste";
-import { countGap, freeStudents, parseIdList, splitCounts, teamProgress } from "@/lib/marks/team";
-import { entryOf, type Entry, type ExamConfig, type SheetRow } from "@/lib/marks/types";
+import { countGap, freeStudents, markersFor, parseIdList, splitCounts, teamProgress } from "@/lib/marks/team";
+import { entryOf, type Entry, type ExamConfig, type SheetRow, type TeamMember } from "@/lib/marks/types";
 
 const parts: ExamConfig["parts"] = [
   { id: "m", name: "MCQ", max: 50, kind: "mcq" },
@@ -93,6 +93,17 @@ describe("the team", () => {
   test("reads a list of IDs and names the unknown ones once", () => {
     const students = rows.map((r) => ({ ...r.student, no: `99000${r.student.no}` }));
     expect(parseIdList("990001, 990002\n990009 990001;990009", students)).toEqual({ found: ["Anna", "Bella"], unknown: ["990009"] });
+  });
+
+  test("only markers of every hall in the list can be given the papers", () => {
+    const member = (id: string, halls: string[] | null, canEdit = true): TeamMember => ({ id, fullName: id, avatarUrl: null, roleNames: [], markingRole: true, canEdit, halls, daysOff: [] });
+    const team = [member("operator", null), member("online", ["online"]), member("both", ["online", "vidula"]), member("viewer", null, false)];
+    const at = (centreId: string | null) => row(null, String(centreId), {}, { centreId });
+    const ids = (...halls: (string | null)[]) => markersFor(team, halls.map(at)).map((m) => m.id);
+    expect(ids("online")).toEqual(["operator", "online", "both"]);
+    expect(ids("online", "vidula")).toEqual(["operator", "both"]);
+    expect(ids("universe")).toEqual(["operator"]);
+    expect(ids(null)).toEqual(["operator", "online", "both"]);
   });
 
   test("shares evenly, the first ones get the extra papers", () => {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { StatefulButton } from "@/components/aceternity/stateful-button";
 import { StepSheet } from "@/components/class-desk/step-sheet";
 import type { Bulk } from "@/components/marks/bulk";
@@ -15,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { shareAction } from "@/lib/actions/marks";
 import type { Centre } from "@/lib/marks/details-queries";
-import { freeStudents, splitCounts, teamProgress } from "@/lib/marks/team";
+import { freeStudents, markersFor, splitCounts, teamProgress } from "@/lib/marks/team";
 import type { TeamMember } from "@/lib/marks/types";
 
 const BOTH = "both";
@@ -28,7 +27,7 @@ export function ShareDialog({
   team,
   centres,
   today,
-  canGiveAccess,
+  onHalls,
   onClose,
 }: {
   desk: Desk;
@@ -36,19 +35,23 @@ export function ShareDialog({
   team: TeamMember[];
   centres: Centre[];
   today: string;
-  canGiveAccess: boolean;
+  onHalls: () => void;
   onClose: () => void;
 }) {
   const { config, rows } = desk;
   const [part, setPart] = useState(BOTH);
   const [centreId, setCentreId] = useState<string | null>(null);
-  const [users, setUsers] = useState<string[]>([]);
+  const [chosen, setUsers] = useState<string[]>([]);
   const [mode, setMode] = useState<"even" | "custom">("even");
   const [custom, setCustom] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   const partIds = part === BOTH ? config.parts.map((p) => p.id) : [part];
-  const free = freeStudents(rows, partIds, centreId).length;
+  const freeIds = new Set(freeStudents(rows, partIds, centreId));
+  const free = freeIds.size;
+  const markers = markersFor(team, rows.filter((r) => freeIds.has(r.student.id)));
+  // Another hall can have other markers, so someone chosen before may not be one of them now.
+  const users = chosen.filter((id) => markers.some((m) => m.id === id));
   const inHall = rows.filter((r) => !centreId || r.centreId === centreId).length;
   const typed = users.map((id) => Number(custom[id] || 0));
   const wrong = mode === "custom" && typed.some((n) => !Number.isInteger(n) || n < 0);
@@ -56,7 +59,7 @@ export function ShareDialog({
   const given = counts.reduce((a, b) => a + b, 0);
   const progress = teamProgress(rows, config.parts);
   const load = (id: string) => progress.filter((p) => p.userId === id).reduce((n, p) => n + p.given - p.done, 0);
-  const markers = team.filter((m) => m.canEdit);
+  const elsewhere = team.filter((m) => m.canEdit).length - markers.length;
   const without = team.filter((m) => m.markingRole && !m.canEdit);
   const unit = part === BOTH && config.parts.length > 1 ? "students" : "papers";
 
@@ -134,16 +137,16 @@ export function ShareDialog({
             );
           })}
         </ul>
-        {without.length > 0 && (
+        {(elsewhere > 0 || without.length > 0) && (
           <p className="text-muted-foreground text-xs">
-            {without.map((m) => m.fullName).join(", ")} {without.length === 1 ? "marks papers but does" : "mark papers but do"} not have the Marks desk yet.{" "}
-            {canGiveAccess ? (
-              <Link href="/admin/members" className="underline underline-offset-4">
-                Give access in Members
-              </Link>
-            ) : (
-              "An admin can give access in Members."
-            )}
+            {elsewhere > 0 &&
+              (centreId
+                ? `${plural(elsewhere, "marker")} of other halls ${elsewhere === 1 ? "is" : "are"} not shown. `
+                : `${plural(elsewhere, "marker")} ${elsewhere === 1 ? "does" : "do"} not mark every hall. Choose one hall to see ${elsewhere === 1 ? "them" : "its markers"}. `)}
+            {without.length > 0 && `${without.map((m) => m.fullName).join(", ")} ${without.length === 1 ? "has" : "have"} no hall yet. `}
+            <button type="button" onClick={onHalls} className="underline underline-offset-4">
+              Markers and halls
+            </button>
           </p>
         )}
         <p className="text-sm" aria-live="polite">

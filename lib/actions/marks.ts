@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { z } from "zod";
+import { z } from "zod";
 import { NOT_ALLOWED } from "@/lib/auth";
 import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
 import {
@@ -16,6 +16,7 @@ import {
   markFixSchema,
   openExamSchema,
   paperCountSchema,
+  setHallsSchema,
   setSheetsSchema,
   shareSchema,
   uuid,
@@ -30,7 +31,7 @@ import type { EntryStatus, StudentLite } from "@/lib/marks/types";
 import { allRows } from "@/lib/supabase/all-rows";
 import type { Json } from "@/lib/supabase/database.types";
 
-// Marks are saved by /api/marks/save. Only opening, locking and removing an exam refresh the page: the desk keeps its own rows
+// Marks are saved by /api/marks/save. Only opening, locking and removing an exam, and giving halls, refresh the page: the desk keeps its own rows
 // and gets every change through its 15 second update, so a refresh would only interrupt typing.
 
 type Context = NonNullable<Awaited<ReturnType<typeof deskContext>>>;
@@ -78,6 +79,25 @@ export async function lockExamAction(input: { examId: string; locked: boolean })
 export async function removeExamAction(examId: string): Promise<ActionResult> {
   const res = await run("operate", uuid, examId, async ({ supabase }, id) => {
     const { error } = await supabase.rpc("mark_exam_remove", { p_exam: id });
+    return { data: undefined, error };
+  });
+  if (res.ok) revalidatePath("/admin/marks");
+  return res;
+}
+
+/** Choose the halls one member marks. Gives how many waiting papers they still have in other halls. */
+export async function setHallsAction(input: z.input<typeof setHallsSchema>): Promise<ActionResult<number | null>> {
+  const res = await run("operate", setHallsSchema, input, ({ supabase }, e) =>
+    supabase.rpc("mark_halls_set", { p_user: e.userId, p_centres: e.centreIds }),
+  );
+  if (res.ok) revalidatePath("/admin/marks");
+  return res;
+}
+
+/** Let every Operator make members markers. The database allows only a main admin. */
+export async function setOperatorsAddAction(on: boolean): Promise<ActionResult> {
+  const res = await run("operate", z.boolean(), on, async ({ supabase }, p_on) => {
+    const { error } = await supabase.rpc("mark_operators_add_set", { p_on });
     return { data: undefined, error };
   });
   if (res.ok) revalidatePath("/admin/marks");
