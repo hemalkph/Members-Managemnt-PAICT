@@ -86,7 +86,7 @@ export function MarksWorkspace({ data, ...props }: Props & { data: DeskData | nu
         <EmptyState
           icon={PencilLineIcon}
           title="No exam is open for marking"
-          description={props.me.operator ? "Open an exam, then add its students and share out the papers" : "An Operator opens the exam first. It shows here after that."}
+          description={props.me.operator ? "Open an exam, then add students as their papers arrive" : "An Operator opens the exam first. It shows here after that."}
           action={props.me.operator && <Button onClick={() => setOpening(true)}>Open an exam</Button>}
         />
       )}
@@ -294,7 +294,18 @@ function Desk({
       {dialog === "share" && (
         <ShareDialog desk={desk} bulk={bulk} team={team} centres={centres} today={today} onHalls={() => setDialog("halls")} onClose={close} />
       )}
-      {dialog === "add" && <AddSheetsDialog desk={desk} centres={centres} onClose={close} />}
+      {dialog === "add" && (
+        <AddSheetsDialog
+          desk={desk}
+          centres={centres}
+          centreId={centreId}
+          onClose={close}
+          onOpen={(id) => {
+            close();
+            openFrom(id);
+          }}
+        />
+      )}
       {dialog === "import" && <ImportDialog desk={desk} centres={centres} onClose={close} />}
       {dialog === "export" && <ExportDialog desk={desk} centres={centres} people={people} onClose={close} onLook={() => setDialog("look")} />}
     </div>

@@ -3233,6 +3233,7 @@ export type Database = {
         Returns: string;
       };
       mark_sheet_set: { Args: { p_exam: string; p_rows: Json }; Returns: number };
+      mark_sheets_take_off: { Args: { p_exam: string; p_students: string[] }; Returns: number };
       mark_sheet_remove: { Args: { p_sheet: string }; Returns: undefined };
       mark_save: {
         Args: { p_exam: string; p_rows: Json };

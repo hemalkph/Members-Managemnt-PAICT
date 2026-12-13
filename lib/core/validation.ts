@@ -1420,6 +1420,8 @@ export const addSheetsSchema = z.object({
   centreId: uuid.nullable(),
 });
 
+export const takeOffSchema = addSheetsSchema.omit({ centreId: true });
+
 export const addMarkStudentSchema = z.object({
   examId: uuid,
   name: z.string().trim().max(180, "The name is too long"),

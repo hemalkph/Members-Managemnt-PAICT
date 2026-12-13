@@ -2,11 +2,12 @@
 
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ScrollFade } from "@animate-ui/react/primitives/effects/scroll-fade";
-import { SearchIcon, UsersIcon } from "lucide-react";
+import { SearchIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { SelectionDock } from "@/components/21st/selection-dock";
 import { StepSheet } from "@/components/class-desk/step-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { SlidingTabs } from "@/components/fx/sliding-tabs";
+import { StatefulButton } from "@/components/aceternity/stateful-button";
 import { AssignDialog } from "@/components/marks/assign-dialog";
 import type { Bulk } from "@/components/marks/bulk";
 import { cellName, GRID_COLUMNS, GridRow, type RowHandlers } from "@/components/marks/grid-row";
@@ -56,6 +57,7 @@ export function MarksGrid({
   const q = useDeferredValue(state.q);
   const list = useRef<HTMLUListElement>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [takingOff, setTakingOff] = useState(false);
   const [giving, setGiving] = useState<string[] | null>(null);
   const [paste, setPaste] = useState<Paste | null>(null);
 
@@ -133,8 +135,8 @@ export function MarksGrid({
       <EmptyState
         icon={UsersIcon}
         title={`No students are on ${config.label} yet`}
-        description={me.operator ? "Add the students who sit this exam. Markers can also add one while marking." : "Students show here when an Operator adds them, or when their first paper is marked."}
-        action={me.operator && desk.open && <Button onClick={onAdd}>Add students</Button>}
+        description={enterable ? "Add a student when their paper arrives" : "Students show here when their papers arrive"}
+        action={enterable && <Button onClick={onAdd}>Add students</Button>}
       />
     );
   }
@@ -162,6 +164,12 @@ export function MarksGrid({
           onChange={(v) => onState({ ...state, centreId: v || null, lastId: null })}
           className="h-11 md:h-9"
         />
+        {enterable && (
+          <Button type="button" variant="outline" className="h-11 rounded-full max-md:w-full md:ml-auto md:h-9" onClick={onAdd}>
+            <UserPlusIcon strokeWidth={1.5} /> Add students
+          </Button>
+        )}
+        <div className="hidden basis-full md:block" />
         <ScrollFade orientation="horizontal" className="max-w-full overflow-x-auto [scrollbar-width:none]">
           <SlidingTabs
             aria-label="Show"
@@ -256,9 +264,25 @@ export function MarksGrid({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+          {me.operator && (
+            <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={() => setTakingOff(true)}>
+              Take off
+            </Button>
+          )}
         </SelectionDock>
       )}
 
+      {takingOff && (
+        <TakeOffDialog
+          desk={desk}
+          bulk={bulk}
+          chosen={chosen}
+          onClose={(done) => {
+            setTakingOff(false);
+            if (done) clear();
+          }}
+        />
+      )}
       {giving && (
         <AssignDialog
           bulk={bulk}
@@ -275,6 +299,45 @@ export function MarksGrid({
       )}
       {paste && <PasteDialog desk={desk} paste={paste} rows={byId} onClose={() => setPaste(null)} />}
     </div>
+  );
+}
+
+function TakeOffDialog({ desk, bulk, chosen, onClose }: { desk: Desk; bulk: Bulk; chosen: SheetRow[]; onClose: (done: boolean) => void }) {
+  const { label, parts } = desk.config;
+  const empty = chosen.filter((r) => r.sheetId && parts.every((p) => entryOf(r, p.id).status === "waiting"));
+  const kept = chosen.length - empty.length;
+  return (
+    <StepSheet open onOpenChange={(open) => !open && onClose(false)} title={`Take students off ${label}`} description="Take off the students with no marks">
+      <div className="grid gap-4 text-sm">
+        <p>
+          {empty.length
+            ? `${plural(empty.length, "student")} with no marks will leave ${label}. They stay in Student details, and you can add them again.`
+            : "Everyone chosen has a mark or Did not write, so nobody can be taken off."}
+        </p>
+        {empty.length > 0 && kept > 0 && (
+          <p className="text-muted-foreground">
+            {plural(kept, "student")} with a mark or Did not write {kept === 1 ? "stays" : "stay"} on the exam
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" autoFocus onClick={() => onClose(false)}>
+            {empty.length ? "Cancel" : "Close"}
+          </Button>
+          {empty.length > 0 && (
+            <StatefulButton
+              variant="destructive"
+              onClick={async () => {
+                const ok = await bulk.takeOff(empty.map((r) => r.student.id));
+                if (ok) onClose(true);
+                return ok;
+              }}
+            >
+              Take off
+            </StatefulButton>
+          )}
+        </div>
+      </div>
+    </StepSheet>
   );
 }
 

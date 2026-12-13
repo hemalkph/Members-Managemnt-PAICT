@@ -10,6 +10,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { findStudentsAction } from "@/lib/actions/marks";
 import { searchCommand } from "@/lib/marks/mark-flow";
 import { buildIndex, searchStudents } from "@/lib/marks/search";
+import { cn } from "@/lib/utils";
 import { entryOf, type Part, type SheetRow, type StudentLite } from "@/lib/marks/types";
 
 const NEW = "new";
@@ -30,6 +31,8 @@ export function StudentSearch({
   onCentre,
   onShortcuts,
   onLast,
+  adding = false,
+  autoFocus,
 }: {
   ref: Ref<HTMLInputElement>;
   students: ReadonlyMap<string, StudentLite>;
@@ -39,10 +42,13 @@ export function StudentSearch({
   canAdd: boolean;
   onPick: (student: StudentLite) => void;
   onAdd: (typed: string) => void;
-  onCentre: () => void;
-  onShortcuts: () => void;
+  onCentre?: () => void;
+  onShortcuts?: () => void;
   /** Arrow up in an empty search opens the last student again. */
-  onLast: () => void;
+  onLast?: () => void;
+  /** Choosing who to add: whoever is on the exam already says so. */
+  adding?: boolean;
+  autoFocus?: boolean;
 }) {
   const [q, setQ] = useState("");
   const [value, setValue] = useState("");
@@ -83,10 +89,10 @@ export function StudentSearch({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{s.name}</span>
           <span className="text-muted-foreground block truncate text-xs">
-            {[`${s.year} A/L`, s.district, centreName(row?.centreId ?? s.centreId)].filter(Boolean).join(", ")}
+            {[adding && row && "On this exam", `${s.year} A/L`, s.district, centreName(row?.centreId ?? s.centreId)].filter(Boolean).join(", ")}
           </span>
         </span>
-        {done.length > 0 && (
+        {!adding && done.length > 0 && (
           <span className="text-muted-foreground shrink-0 text-right text-xs">
             {done.map((p) => (
               <span key={p.id} className="block">
@@ -113,18 +119,18 @@ export function StudentSearch({
         <SearchIcon className="text-muted-foreground size-[18px] shrink-0" strokeWidth={1.5} aria-hidden />
         <CommandPrimitive.Input
           ref={ref}
+          autoFocus={autoFocus}
           value={q}
           onValueChange={(next) => {
             const command = searchCommand(next);
-            if (!command) {
-              setValue("");
-              setQ(next);
-            } else if (command === "centre") onCentre();
-            else onShortcuts();
+            const act = command === "centre" ? onCentre : command === "shortcuts" ? onShortcuts : undefined;
+            if (act) return act();
+            setValue("");
+            setQ(next);
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape") setQ("");
-            if (e.key === "ArrowUp" && !q) {
+            if (e.key === "ArrowUp" && !q && onLast) {
               e.preventDefault();
               onLast();
             }
@@ -137,10 +143,15 @@ export function StudentSearch({
           enterKeyHint="go"
           className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-base outline-none"
         />
-        <Kbd className="hidden md:inline-flex">{q ? "Enter" : "/"}</Kbd>
+        {(q || !adding) && <Kbd className="hidden md:inline-flex">{q ? "Enter" : "/"}</Kbd>}
       </div>
       {typed && (
-        <CommandList className="bg-popover absolute inset-x-0 top-full mt-2 max-h-[min(28rem,60dvh)] rounded-xl border p-1 shadow-lg">
+        <CommandList
+          className={cn(
+            "bg-popover absolute inset-x-0 top-full mt-2 rounded-xl border p-1 shadow-lg",
+            adding ? "max-h-66" : "max-h-[min(28rem,60dvh)]",
+          )}
+        >
           {found.map(item)}
           {elsewhere.length > 0 && <CommandGroup heading="Other exam years">{elsewhere.map(item)}</CommandGroup>}
           {!canAdd && !found.length && <p className="text-muted-foreground px-3 py-4 text-sm">Nobody in the list matches</p>}

@@ -136,13 +136,12 @@ beforeEach(() => newExam());
 afterAll(() => db.end());
 
 describe("who can do what", () => {
-  test("only an Operator opens, locks, adds students, gives papers out and sets paper counts", async () => {
+  test("only an Operator opens, locks, gives papers out and sets paper counts", async () => {
     const [s] = await students(1);
     const calls: [string, unknown[]][] = [
       [OPEN, [exam, 35, GRADES, "[]"]],
       ["select public.mark_exam_lock($1, true)", [exam]],
       ["select public.mark_exam_remove($1)", [exam]],
-      ["select public.mark_sheets_add($1, $2, null)", [exam, [s]]],
       ["select public.mark_assign($1, $2, $3, $4)", [exam, [mcq], [s], ben.id]],
       ["select * from public.mark_share($1, $2, $3)", [exam, [mcq], [ben.id]]],
       ["select public.mark_count_set($1, $2, $3, 5)", [exam, hall, mcq]],

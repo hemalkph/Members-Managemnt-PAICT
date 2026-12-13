@@ -38,13 +38,14 @@ const operate: [string, () => Promise<{ ok: boolean }>][] = [
   ["remove", () => marks.removeExamAction(exam)],
   ["give halls", () => marks.setHallsAction({ userId: id, centreIds: [id] })],
   ["change who adds markers", () => marks.setOperatorsAddAction(true)],
-  ["add students", () => marks.addSheetsAction({ examId: exam, students: [id], centreId: null })],
+  ["take students off", () => marks.takeOffAction({ examId: exam, students: [id] })],
   ["assign", () => marks.assignAction({ examId: exam, parts: [id], students: [id], userId: id })],
   ["share", () => marks.shareAction({ examId: exam, parts: [id], users: [id], centreId: null, counts: null })],
   ["export", () => marks.exportMarksAction({ examId: exam, kind: "lms", students: [id], emails: false })],
   ["count", () => marks.setCountAction({ examId: exam, centreId: id, partId: id, received: 4 })],
 ];
 const enter: [string, () => Promise<{ ok: boolean }>][] = [
+  ["add students", () => marks.addSheetsAction({ examId: exam, students: [id], centreId: id })],
   ["set hall", () => marks.setSheetsAction({ examId: exam, rows: [{ studentId: id, centreId: null }] })],
   ["take off", () => marks.removeSheetAction(id)],
 ];

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { nameKey, nameRatio, nameScore } from "@/lib/marks/names";
+import { nameKey, nameRatio, nameScore, sameName } from "@/lib/marks/names";
 
 describe("nameKey", () => {
   test("spaces, punctuation, initials and capitals do not matter", () => {
@@ -13,6 +13,13 @@ describe("nameKey", () => {
   test("a name in other letters gives an empty key", () => {
     expect(nameKey("மாதிரி")).toBe("");
   });
+});
+
+test("only the same name counts as a saved student", () => {
+  const saved = [{ name: "Nadee  EXAMPLE" }, { name: "Nadee Example Perera" }, { name: "Example Nadee" }, { name: "மாதிரி" }];
+  expect(sameName(" nadee example", saved)).toEqual([saved[0]]);
+  // Names in other letters have no key, so they are never taken for each other.
+  expect(sameName("வேறு", saved)).toEqual([]);
 });
 
 describe("how close two names are", () => {
