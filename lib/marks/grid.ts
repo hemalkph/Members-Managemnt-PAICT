@@ -1,4 +1,4 @@
-// What the All students list shows, in Student ID order.
+// What the Students list shows, in Student ID order.
 
 import { buildIndex, searchStudents } from "@/lib/marks/search";
 import { entryOf, type ExamConfig, type SheetRow } from "@/lib/marks/types";

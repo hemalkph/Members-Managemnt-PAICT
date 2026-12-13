@@ -223,6 +223,10 @@ export function MarkView({
           typed={adding}
           centreId={centreId}
           onClose={() => setAdding(null)}
+          onPick={(s) => {
+            setAdding(null);
+            show(s);
+          }}
           onAdded={(s) => {
             setAdding(null);
             show(s);

@@ -54,7 +54,7 @@ export function TeamView({
       <EmptyState
         icon={UsersIcon}
         title="There are no papers to share yet"
-        description={me.operator ? "Add the students who sit this exam, then share their papers between the markers" : "An Operator adds the students first"}
+        description={me.operator ? "Add students as their papers arrive, then share the papers between the markers" : "An Operator adds the students first"}
         action={me.operator && desk.open && <Button onClick={onAdd}>Add students</Button>}
       />
     );

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { plural } from "@/components/marks/parts";
 import type { Desk } from "@/components/marks/use-desk";
-import { assignAction, setSheetsAction } from "@/lib/actions/marks";
+import { assignAction, setSheetsAction, takeOffAction } from "@/lib/actions/marks";
 import type { ActionResult } from "@/lib/core/action-result";
 import { entryOf, type SheetRow } from "@/lib/marks/types";
 
@@ -90,6 +90,15 @@ export function useBulk(desk: Desk) {
         const still = changed.filter((r) => now(r.student.id)?.centreId === centreId);
         if (still.length) await settle(await set(still.map((r) => ({ studentId: r.student.id, centreId: r.centreId }))));
       });
+    },
+
+    /** Students with no marks leave the exam. The database keeps anyone who was marked meanwhile. */
+    async takeOff(students: string[]) {
+      const res = await takeOffAction({ examId: desk.examId, students }).catch(() => OFFLINE);
+      if (!(await settle(res))) return false;
+      const off = (res.ok && res.data) || 0;
+      toast.success(`${plural(off, "student")} taken off ${desk.config.label}`);
+      return true;
     },
 
     /** Offer to take back what Share out just gave. Papers marked since then stay. */

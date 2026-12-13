@@ -19,6 +19,7 @@ import {
   setHallsSchema,
   setSheetsSchema,
   shareSchema,
+  takeOffSchema,
   uuid,
   type OpenExamInput,
 } from "@/lib/core/validation";
@@ -104,10 +105,17 @@ export async function setOperatorsAddAction(on: boolean): Promise<ActionResult> 
   return res;
 }
 
-/** Put students on the exam. Gives how many were not on it yet. */
+/** Put saved students on the exam, a marker only in their own halls. Gives how many were not on it yet. */
 export async function addSheetsAction(input: z.input<typeof addSheetsSchema>): Promise<ActionResult<number | null>> {
-  return run("operate", addSheetsSchema, input, ({ supabase }, e) =>
+  return run("enter", addSheetsSchema, input, ({ supabase }, e) =>
     supabase.rpc("mark_sheets_add", { p_exam: e.examId, p_students: e.students, p_centre: e.centreId }),
+  );
+}
+
+/** Take students off the exam. Whoever has a mark or Did not write stays. Gives how many are off. */
+export async function takeOffAction(input: z.input<typeof takeOffSchema>): Promise<ActionResult<number | null>> {
+  return run("operate", takeOffSchema, input, ({ supabase }, e) =>
+    supabase.rpc("mark_sheets_take_off", { p_exam: e.examId, p_students: e.students }),
   );
 }
 

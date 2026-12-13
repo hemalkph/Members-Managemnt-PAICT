@@ -12,6 +12,12 @@ export function nameKey(name: string): string {
     .trim();
 }
 
+/** The students with exactly this name, whatever the capitals, spaces and dots. */
+export function sameName<T extends { name: string }>(name: string, students: T[]): T[] {
+  const key = nameKey(name);
+  return key ? students.filter((s) => nameKey(s.name) === key) : [];
+}
+
 /** Letters the two share in common blocks: the longest block, then the same on each side of it. */
 function sharedLetters(a: string, b: string): number {
   if (!a || !b) return 0;

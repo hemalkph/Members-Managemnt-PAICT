@@ -15,7 +15,7 @@ import { entryOf } from "@/lib/marks/types";
 
 export const VIEWS: { value: DeskView; label: string }[] = [
   { value: "mark", label: "Mark" },
-  { value: "all", label: "All students" },
+  { value: "all", label: "Students" },
   { value: "results", label: "Results" },
   { value: "team", label: "Team" },
 ];
@@ -89,9 +89,9 @@ export function TopBar({
         </button>
         <GlassTabBar aria-label="View" options={VIEWS} value={view} onValueChange={onView} className="hidden md:flex" />
         <MoreMenu>
+          {desk.open && me.canEnter && item("add", "Add students")}
           {me.operator && (
             <>
-              {item("add", "Add students")}
               {!locked && item("import", "Bring in an Excel file")}
               {item("share", "Share out papers")}
               {item("export", "Export marks")}
