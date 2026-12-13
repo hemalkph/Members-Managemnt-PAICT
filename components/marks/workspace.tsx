@@ -42,6 +42,7 @@ const ExportDialog = dynamic(() => import("@/components/marks/export-dialog").th
 const RemoveExamDialog = dynamic(() => import("@/components/marks/remove-exam-dialog").then((m) => m.RemoveExamDialog));
 const HallsDialog = dynamic(() => import("@/components/marks/halls-dialog").then((m) => m.HallsDialog));
 const ImportDialog = dynamic(() => import("@/components/marks/import-dialog").then((m) => m.ImportDialog));
+const SchemeSheet = dynamic(() => import("@/components/marks/scheme-sheet").then((m) => m.SchemeSheet));
 const OnlineCheckDialog = dynamic(() => import("@/components/marks/online-check-dialog").then((m) => m.OnlineCheckDialog));
 
 const ICONS = { mark: PencilLineIcon, all: ListIcon, results: ChartColumnIcon, team: UsersIcon };
@@ -206,6 +207,7 @@ function Desk({
             remember("part", id);
           }}
           onShortcuts={() => setDialog("keys")}
+          onSchemes={() => setDialog("scheme")}
         />
       ) : view === "all" ? (
         <MarksGrid
@@ -316,6 +318,7 @@ function Desk({
       )}
       {dialog === "import" && <ImportDialog desk={desk} centres={centres} onClose={close} />}
       {dialog === "online" && <OnlineCheckDialog desk={desk} centres={centres} onClose={close} />}
+      {dialog === "scheme" && <SchemeSheet examId={desk.examId} exam={desk.config.label} onClose={close} />}
       {dialog === "export" && <ExportDialog desk={desk} centres={centres} people={people} onClose={close} onLook={() => setDialog("look")} />}
     </div>
   );

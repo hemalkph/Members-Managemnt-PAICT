@@ -19,6 +19,7 @@ import { formatBytes, formatDate, formatDay } from "@/lib/core/format";
 import { markingKind, setKey, setTitle } from "@/lib/work/marking";
 import { MEDIUM_LABEL, PART_LABEL, type PaperMedium, type PaperPart } from "@/lib/papers";
 import { labelMembers } from "@/lib/papers/library-labels";
+import { schemeGroups } from "@/lib/papers/schemes";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
@@ -27,11 +28,6 @@ export const metadata: Metadata = { title: "Paper library" };
 const QUESTION_STAGES: { stage: PaperStageName; label: string }[] = [
   { stage: "typeset_si", label: "Sinhala" },
   { stage: "typeset_en", label: "English" },
-];
-const SCHEME_STAGES: { stage: PaperStageName; label: string }[] = [
-  { stage: "scheme", label: "Sinhala" },
-  { stage: "scheme_rewrite", label: "Sinhala – clear copy" },
-  { stage: "scheme_en", label: "English" },
 ];
 
 type FileItem = { id: string; fileName: string; size: number; when: string; version: number };
@@ -268,7 +264,7 @@ function PaperSet({
   stock?: { onHand: number; inPrint: number; href: string };
 }) {
   const split = set.papers.length > 1;
-  const schemeFrom = set.papers.find((p) => SCHEME_STAGES.some((s) => p.files[s.stage]));
+  const schemes = schemeGroups(set.papers);
   const parts = set.kind === "tute" ? "Tute" : split ? set.papers.map((p) => PART_LABEL[p.part]).join(" + ") : PART_LABEL[set.papers[0].part];
 
   return (
@@ -344,12 +340,21 @@ function PaperSet({
 
       <section className="space-y-2">
         <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Marking scheme</h3>
-        {schemeFrom ? (
-          <ul className="space-y-1.5">
-            {SCHEME_STAGES.filter((s) => schemeFrom.files[s.stage]).map((s) => (
-              <FileRow key={s.stage} label={s.label} file={schemeFrom.files[s.stage]!} icon="scheme" />
-            ))}
-          </ul>
+        {schemes.length > 0 ? (
+          schemes.map((g) => (
+            <div key={g.key} className="space-y-1.5">
+              {g.title && (
+                <p className="text-sm font-semibold">
+                  {g.title} <span className="text-muted-foreground font-normal">marking scheme</span>
+                </p>
+              )}
+              <ul className="space-y-1.5">
+                {g.files.map((s) => (
+                  <FileRow key={s.stage} label={s.label} file={s.file} icon="scheme" />
+                ))}
+              </ul>
+            </div>
+          ))
         ) : (
           <p className="text-muted-foreground text-sm">Shows here once the Sinhala and English marking schemes are finished.</p>
         )}
