@@ -2546,6 +2546,20 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      mark_answers: {
+        Row: { sheet_id: string; part_id: string; file_id: string; sent_at: string | null; sent_count: number; added_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "mark_answers_sheet_id_fkey";
+            columns: ["sheet_id"];
+            isOneToOne: false;
+            referencedRelation: "mark_sheets";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       mark_sheets: {
         Row: {
           id: string;
@@ -3233,6 +3247,16 @@ export type Database = {
         Returns: string;
       };
       mark_sheet_set: { Args: { p_exam: string; p_rows: Json }; Returns: number };
+      mark_answer_sheets: {
+        Args: { p_exam: string };
+        Returns: { paper_id: string; title: string; part: string; url: string | null; checked_at: string | null }[];
+      };
+      mark_paper_progress: {
+        Args: { p_exams: string[] };
+        Returns: { exam_id: string; part_kind: string; total: number; done: number; state: string }[];
+      };
+      mark_answer_sheet_set: { Args: { p_paper: string; p_url: string }; Returns: undefined };
+      mark_online_bring_in: { Args: { p_paper: string; p_rows: Json; p_save: boolean }; Returns: Json };
       mark_sheets_take_off: { Args: { p_exam: string; p_students: string[] }; Returns: number };
       mark_sheet_remove: { Args: { p_sheet: string }; Returns: undefined };
       mark_save: {

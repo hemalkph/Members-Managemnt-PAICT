@@ -4,7 +4,7 @@ import { signedAvatarUrls } from "@/lib/core/storage";
 import { toConfig, toCounts, toRows, type Changes } from "@/lib/marks/desk";
 import type { Centre } from "@/lib/marks/details-queries";
 import { DEFAULT_MAX } from "@/lib/marks/score";
-import type { ExamConfig, HallPeople, PaperCount, SheetRow, StudentLite, TeamMember } from "@/lib/marks/types";
+import type { Answer, AnswerSheet, ExamConfig, HallPeople, PaperCount, SheetRow, StudentLite, TeamMember } from "@/lib/marks/types";
 import { allRows } from "@/lib/supabase/all-rows";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -20,6 +20,8 @@ export type DeskData = {
   counts: PaperCount[];
   now: string;
   sheetsKey: string;
+  answers: Answer[];
+  answerSheets: AnswerSheet[];
 };
 export type ExamPapers = { id: string; name: string; max: number }[];
 
@@ -76,15 +78,18 @@ export async function getSavedStudents(supabase: Client, years: number[]): Promi
 }
 
 /** Everything the desk works with for one exam. null when the exam is not open for marking. */
-export async function getDesk(supabase: Client, exam: DeskExam): Promise<DeskData | null> {
+/** everyone: also every student of the exam year, for searching. The Papers pages only need who is on the exam. */
+export async function getDesk(supabase: Client, exam: DeskExam, everyone = true): Promise<DeskData | null> {
   const examYear = year(exam.batch, exam.date);
-  const [all, ofYear] = await Promise.all([
+  const [all, ofYear, answers, answerSheets] = await Promise.all([
     supabase.rpc("mark_changes", { p_exam: exam.id, p_since: null }),
-    examYear
+    examYear && everyone
       ? allRows((from, to) =>
           supabase.from("mark_students").select(STUDENT).eq("exam_year", examYear).order("id").range(from, to),
         )
       : [],
+    getAnswers(supabase, exam.id),
+    getAnswerSheets(supabase, exam.id),
   ]);
   if (all.error) throw new Error(all.error.message);
   if (!all.data) return null;
@@ -106,7 +111,35 @@ export async function getDesk(supabase: Client, exam: DeskExam): Promise<DeskDat
     counts: toCounts(changes),
     now: changes.now,
     sheetsKey: changes.sheets_key,
+    answers,
+    answerSheets,
   };
+}
+
+/** The online answers of an exam, one per student and part. */
+export async function getAnswers(supabase: Client, examId: string): Promise<Answer[]> {
+  const rows = await allRows((from, to) =>
+    supabase
+      .from("mark_answers")
+      .select("sheet_id, part_id, file_id, sent_at, sent_count, mark_sheets!inner(exam_id)")
+      .eq("mark_sheets.exam_id", examId)
+      .order("sheet_id")
+      .range(from, to),
+  );
+  return rows.map((a) => ({ sheetId: a.sheet_id, partId: a.part_id, file: a.file_id, sentAt: a.sent_at, sentCount: a.sent_count }));
+}
+
+/** The exam's MCQ and SE & Essay papers, with their online sheet link if one is kept. Empty before migration 100. */
+export async function getAnswerSheets(supabase: Client, examId: string): Promise<AnswerSheet[]> {
+  const { data, error } = await supabase.rpc("mark_answer_sheets", { p_exam: examId });
+  if (error) return [];
+  return data.map((p) => ({
+    paperId: p.paper_id,
+    title: p.title,
+    part: p.part === "mcq" ? "mcq" : "essay",
+    url: p.url,
+    checkedAt: p.checked_at,
+  }));
 }
 
 /** Who marks, and the halls. The same for every exam, so it is read once when the page opens. */

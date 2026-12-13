@@ -2,6 +2,7 @@ import { addDaysISO } from "@/lib/team/availability";
 import { getTeamDaysOff } from "@/lib/team/days-off-queries";
 import { todayISO } from "@/lib/core/month";
 import { StageCountdown } from "@/components/papers/stage-countdown";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,6 +23,7 @@ import { MotionRoot } from "@/components/fx/motion-root";
 import { PeopleStack } from "@/components/fx/people";
 import { Stamp, StampHost } from "@/components/fx/stamp";
 import { MyStagePanel, type MyStage } from "@/components/papers/my-stage-panel";
+import { PaperMarkingSection, PaperMarkingSkeleton } from "@/components/papers/paper-marking-section";
 import { PaperActions } from "@/components/papers/paper-actions";
 import { PaperFileList, PaperFileUploader, type FileItem } from "@/components/papers/paper-files";
 import { PaperNotes, type NoteItem } from "@/components/papers/paper-notes";
@@ -110,6 +112,10 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
   // Papers page access: "edit" can change any paper, "view" can see every paper.
   const papersAccess = await effectivePageAccess(profile, "papers");
   const canManage = papersAccess === "edit";
+  const [marksLevel, detailsLevel] = await Promise.all([
+    effectivePageAccess(profile, "marks"),
+    effectivePageAccess(profile, "student_details"),
+  ]);
   const team = papersAccess !== "none" ? await getTeamDirectory(supabase) : [];
   const paper = await getPaper(supabase, id, teamNames(team));
   if (!paper) notFound();
@@ -442,6 +448,17 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
           />
         </Desk>
 
+        {paper.examId && paper.kind === "paper" && paper.status !== "cancelled" && (
+          <Suspense fallback={<PaperMarkingSkeleton />}>
+            <PaperMarkingSection
+              paper={{ id: paper.id, examId: paper.examId, part: paper.part }}
+              staff={marksLevel !== "none" || detailsLevel !== "none"}
+              operator={detailsLevel === "edit"}
+              names={nameOf}
+            />
+          </Suspense>
+        )}
+
         {paper.notes && (
           <p className="bg-card max-w-prose rounded-2xl border p-4 text-sm whitespace-pre-line shadow-xs">
             {paper.notes}
@@ -490,7 +507,9 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
                     <p className={cn("text-sm", s.status === "in_progress" ? "font-semibold" : "font-medium")}>
                       {meta.label}
                     </p>
-                    <p className={cn("text-muted-foreground truncate text-xs", s.status === "done" && "hidden sm:block")}>
+                    <p
+                      className={cn("text-muted-foreground truncate text-xs", s.status === "done" && "hidden sm:block")}
+                    >
                       {meta.description}
                     </p>
                   </div>

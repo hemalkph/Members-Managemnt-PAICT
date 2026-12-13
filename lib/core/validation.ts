@@ -1422,6 +1422,22 @@ export const addSheetsSchema = z.object({
 
 export const takeOffSchema = addSheetsSchema.omit({ centreId: true });
 
+export const answerSheetSchema = z.object({
+  paperId: uuid,
+  url: z
+    .string()
+    .trim()
+    .max(500, "The link is too long")
+    .refine((v) => v === "" || /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{20,}/.test(v), "Paste the link of a Google sheet"),
+});
+
+export const onlineCheckSchema = z.object({
+  paperId: uuid,
+  save: z.boolean(),
+  /** An Operator's choice for rows that needed a look: sheet row to saved student. */
+  picks: z.array(z.object({ row: z.int().min(2).max(100_000), student: uuid })).max(3000).default([]),
+});
+
 export const addMarkStudentSchema = z.object({
   examId: uuid,
   name: z.string().trim().max(180, "The name is too long"),

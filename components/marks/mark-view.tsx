@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckIcon } from "lucide-react";
+import { StepSheet } from "@/components/class-desk/step-sheet";
+import { AnswerPanel } from "@/components/marks/answer-panel";
 import { AnswerSlip } from "@/components/marks/answer-slip";
 import { JustMarked } from "@/components/marks/just-marked";
 import { hallChoices, plural, shortPart, type People } from "@/components/marks/parts";
@@ -18,6 +20,7 @@ import type { Centre } from "@/lib/marks/details-queries";
 import { countGap } from "@/lib/marks/team";
 import { entryOf, type StudentLite } from "@/lib/marks/types";
 import { tween } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
 const AddStudentDialog = dynamic(() => import("@/components/marks/add-student-dialog").then((m) => m.AddStudentDialog));
 const BOTH = "both";
@@ -55,6 +58,7 @@ export function MarkView({
   const [choosingHall, setChoosingHall] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [said, setSaid] = useState("");
+  const [reading, setReading] = useState(false);
   const [recent, setRecent] = useState<string[]>(() =>
     rows
       .flatMap((r) => {
@@ -129,8 +133,10 @@ export function MarkView({
     return r && partIds.some((p) => entryOf(r, p).status !== "waiting") ? [r] : [];
   });
 
+  const answers = row?.sheetId ? desk.answers.filter((a) => a.sheetId === row.sheetId) : [];
+
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className={cn("grid gap-6", answers.length ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "xl:grid-cols-[minmax(0,1fr)_20rem]")}>
       <div className="grid content-start gap-4">
         {open && me.canEnter && (
           <div className="flex flex-wrap items-center gap-3">
@@ -174,6 +180,11 @@ export function MarkView({
             if (last) show(last);
           }}
         />
+        {row && answers.length > 0 && (
+          <Button variant="outline" className="h-11 lg:hidden" onClick={() => setReading(true)}>
+            See the online answer
+          </Button>
+        )}
         <AnimatePresence initial={false} mode="popLayout">
           {row ? (
             <motion.div
@@ -216,7 +227,22 @@ export function MarkView({
           {said}
         </p>
       </div>
-      <JustMarked desk={desk} rows={pile} onOpen={(id) => desk.students.get(id) && show(desk.students.get(id)!)} />
+      {row && answers.length > 0 ? (
+        <AnswerPanel
+          key={row.student.id}
+          answers={answers}
+          parts={config.parts}
+          name={row.student.name}
+          className="sticky top-32 hidden h-[calc(100dvh-10rem)] lg:flex"
+        />
+      ) : (
+        <JustMarked desk={desk} rows={pile} onOpen={(id) => desk.students.get(id) && show(desk.students.get(id)!)} />
+      )}
+      {row && reading && (
+        <StepSheet open onOpenChange={setReading} title={row.student.name} description="The answer this student sent online">
+          <AnswerPanel answers={answers} parts={config.parts} name={row.student.name} className="h-[75dvh] border-0 p-0" />
+        </StepSheet>
+      )}
       {adding !== null && (
         <AddStudentDialog
           examId={desk.examId}

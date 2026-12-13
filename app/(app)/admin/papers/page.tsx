@@ -21,6 +21,7 @@ import { STORAGE_LIMIT_BYTES } from "@/lib/papers/cleanup";
 import { activeOptions, getClassOptions } from "@/lib/organisation/classes";
 import { todayISO } from "@/lib/core/month";
 import { getPapers } from "@/lib/papers/queries";
+import { getPaperProgress } from "@/lib/papers/marking-queries";
 import { nextExamDay, type StageOffsets } from "@/lib/papers";
 import { createClient } from "@/lib/supabase/server";
 import { getTeamDirectory, teamNames } from "@/lib/members/team-directory";
@@ -62,7 +63,10 @@ export default async function PapersPage({ searchParams }: PageProps<"/admin/pap
   const { data: offsetsJson } = await supabase.rpc("paper_stage_offsets");
   const offsets = (offsetsJson ?? {}) as StageOffsets;
   const [{ data: labelRows }, { data: roleRows }] = await Promise.all([
-    supabase.from("library_labels").select("id, name, message, notice, library_label_roles(role_id)").order("created_at"),
+    supabase
+      .from("library_labels")
+      .select("id, name, message, notice, library_label_roles(role_id)")
+      .order("created_at"),
     supabase.from("roles").select("id, name, sections(name)").order("sort_order"),
   ]);
   const libraryLabels = (labelRows ?? []).map((l) => ({
@@ -77,6 +81,10 @@ export default async function PapersPage({ searchParams }: PageProps<"/admin/pap
   const tags = activeOptions(classOptions);
 
   const inProgress = allPapers.filter((p) => p.status === "in_progress");
+  const progress = await getPaperProgress(
+    supabase,
+    papers.flatMap((p) => (p.kind === "paper" && p.examId ? [p.examId] : [])),
+  );
   const overdue = inProgress.filter((p) => p.stages.some((s) => s.overdue)).length;
   const unassigned = inProgress.filter((p) => p.stages.some((s) => s.status === "in_progress" && !s.ownerId)).length;
 
@@ -198,7 +206,11 @@ export default async function PapersPage({ searchParams }: PageProps<"/admin/pap
               </CardHeader>
               <CardContent className="grid gap-2">
                 {group.papers.map((p) => (
-                  <PaperRow key={p.id} paper={p} />
+                  <PaperRow
+                    key={p.id}
+                    paper={p}
+                    marking={p.examId ? progress.get(`${p.examId}:${p.part}`) : undefined}
+                  />
                 ))}
               </CardContent>
             </Card>
