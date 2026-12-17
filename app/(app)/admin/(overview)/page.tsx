@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { OperationCard } from "@/components/admin/operations-panel";
 import { ReviewDesk } from "@/components/admin/review-desk";
 import { CardBoundary } from "@/components/card-error";
 import { LinkButton } from "@/components/animate-ui/components/buttons/link-button";
@@ -23,6 +24,8 @@ import { formatBirthday } from "@/lib/members/birthday";
 import { getBirthdays } from "@/lib/members/birthday-queries";
 import { getCurrentNotices } from "@/lib/notifications/notices";
 import { getStructure } from "@/lib/organisation/structure";
+import { getOperation } from "@/lib/operations/queries";
+import { visibleOperations, type OperationKey } from "@/lib/operations/summary";
 import { waitingHours } from "@/lib/review/waiting";
 import { createClient } from "@/lib/supabase/server";
 import { loggedByDay } from "@/lib/work/daily";
@@ -47,6 +50,7 @@ export default async function AdminDashboardPage() {
   const members = Promise.resolve(supabase.from("profiles").select("id", { count: "exact", head: true }).eq("is_active", true));
   const monthRows = Promise.resolve(monthRowsQuery(supabase, month));
   const structure = getStructure(supabase);
+  const operations = visibleOperations(profile);
 
   return (
     <div className="space-y-6">
@@ -63,6 +67,26 @@ export default async function AdminDashboardPage() {
           </CardBoundary>
         )}
       </div>
+
+      {operations.length > 0 && (
+        <section aria-labelledby="attention" className="space-y-2">
+          <h2 id="attention" className="text-sm font-medium">
+            Needs attention today
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {operations.map((key) => (
+              <li key={key} className="min-w-0">
+                {/* Each source loads, fails and refreshes on its own. */}
+                <CardBoundary label="this figure" className="h-[124px]">
+                  <Suspense fallback={<Skeleton className="h-[124px] rounded-xl" />}>
+                    <Operation supabase={supabase} profile={profile} operationKey={key} today={today} />
+                  </Suspense>
+                </CardBoundary>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <CardBoundary label="this month's figures" className="min-h-52">
         <Suspense fallback={<Skeleton className="h-52 rounded-3xl" />}>
@@ -92,6 +116,21 @@ export default async function AdminDashboardPage() {
 }
 
 type Client = Awaited<ReturnType<typeof createClient>>;
+
+async function Operation({
+  supabase,
+  profile,
+  operationKey,
+  today,
+}: {
+  supabase: Client;
+  profile: Parameters<typeof visibleOperations>[0];
+  operationKey: OperationKey;
+  today: string;
+}) {
+  const group = await getOperation(supabase, profile, operationKey, today);
+  return group && <OperationCard initial={group} />;
+}
 type ReviewQueue = Awaited<ReturnType<typeof loadReviewQueue>>;
 type MonthRows = Promise<Awaited<ReturnType<typeof monthRowsQuery>>>;
 
