@@ -1,7 +1,7 @@
 import { Suspense, type ComponentProps } from "react";
 import { BellIcon } from "lucide-react";
 import { cookies } from "next/headers";
-import { AppSidebar } from "@/components/app-sidebar";
+import { AppSidebar, type SidebarCounts } from "@/components/app-sidebar";
 import { IdleTimeoutGuard } from "@/components/auth/idle-timeout-guard";
 import { BirthdayCelebration } from "@/components/birthday-celebration";
 import { CommandMenu } from "@/components/command-menu";
@@ -42,9 +42,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       {/* The menu paints at once; the avatar and the review and tute counts fill in when they arrive. */}
-      <Suspense fallback={<AppSidebar user={user} pendingReviews={0} />}>
-        <SidebarWithCounts user={user} avatarPath={profile.avatar_path} />
-      </Suspense>
+      <AppSidebar user={user} counts={sidebarCounts(user, profile.avatar_path)} />
       <SidebarInset>
         <header className="print:hidden glass-bar sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b px-3 sm:px-5">
           <SidebarTrigger className="-ml-1" />
@@ -86,7 +84,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
 type SidebarUser = ComponentProps<typeof AppSidebar>["user"];
 
-async function SidebarWithCounts({ user, avatarPath }: { user: SidebarUser; avatarPath: string | null }) {
+/** Not awaited by the layout: the sidebar reads it after it has painted. */
+async function sidebarCounts(user: SidebarUser, avatarPath: string | null): Promise<SidebarCounts> {
   const supabase = await createClient();
   const [avatarUrl, pending, tutes] = await Promise.all([
     signedAvatarUrl(supabase, avatarPath),
@@ -95,13 +94,11 @@ async function SidebarWithCounts({ user, avatarPath }: { user: SidebarUser; avat
       : Promise.resolve({ count: 0 }),
     user.pages.tutes !== "none" ? supabase.rpc("tute_today") : Promise.resolve({ data: null }),
   ]);
-  return (
-    <AppSidebar
-      user={{ ...user, avatarUrl }}
-      pendingReviews={pending.count ?? 0}
-      tuteAlerts={(tutes.data?.low ?? 0) + (tutes.data?.out ?? 0)}
-    />
-  );
+  return {
+    avatarUrl,
+    pendingReviews: pending.count ?? 0,
+    tuteAlerts: (tutes.data?.low ?? 0) + (tutes.data?.out ?? 0),
+  };
 }
 
 async function BellWithItems({ userId }: { userId: string }) {

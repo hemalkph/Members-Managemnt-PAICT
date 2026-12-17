@@ -3,7 +3,7 @@
 import { useLinkStatus } from "next/link";
 import { HoverPrefetchLink } from "@/components/hover-prefetch-link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion, useReducedMotion } from "motion/react";
 import { ChevronRightIcon, ChevronsUpDownIcon, LandmarkIcon, LogOutIcon, UserIcon } from "lucide-react";
@@ -92,18 +92,27 @@ export type SidebarUser = {
   pages: Record<PageKey, AccessLevel>;
 };
 
-export function AppSidebar({
-  user,
-  pendingReviews,
-  tuteAlerts = 0,
-}: {
-  user: SidebarUser;
-  pendingReviews: number;
-  /** Tutes low or out of stock. */
-  tuteAlerts?: number;
-}) {
+/** Filled in after the menu paints: the avatar, work waiting for review, and tutes low or out of stock. */
+export type SidebarCounts = { avatarUrl: string | null; pendingReviews: number; tuteAlerts: number };
+
+export function AppSidebar({ user: base, counts }: { user: SidebarUser; counts: Promise<SidebarCounts> }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
+  // Read in an effect, not with use(): suspending the sidebar would hydrate it after the phone
+  // check has switched it to the drawer, so the server's markup would not match.
+  const [extra, setExtra] = useState<SidebarCounts>({ avatarUrl: null, pendingReviews: 0, tuteAlerts: 0 });
+  useEffect(() => {
+    let live = true;
+    counts.then(
+      (c) => live && setExtra(c),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [counts]);
+  const user = { ...base, avatarUrl: extra.avatarUrl ?? base.avatarUrl };
+  const { pendingReviews, tuteAlerts } = extra;
 
   const adminNav: NavItem[] = getAdminNav(user.pages).map((item) =>
     item.href === "/admin/review"

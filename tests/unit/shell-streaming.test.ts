@@ -20,7 +20,9 @@ describe("the app shell paints before its counts", () => {
 
   it("streams the sidebar counts and the bell in their own boundaries", () => {
     const src = read("app/(app)/layout.tsx");
-    expect(src).toMatch(/<Suspense fallback=\{<AppSidebar[^>]*\/>\}>\s*<SidebarWithCounts/);
+    // The sidebar itself never suspends (it would hydrate after switching to the phone drawer).
+    expect(src).toMatch(/<AppSidebar user=\{user\} counts=\{sidebarCounts\(/);
+    expect(src).not.toMatch(/<Suspense[^>]*>\s*<AppSidebar|fallback=\{<AppSidebar/);
     expect(src).toMatch(/<Suspense fallback=\{<BellPlaceholder \/>\}>\s*<BellWithItems/);
   });
 
