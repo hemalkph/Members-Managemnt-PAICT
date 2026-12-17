@@ -1,5 +1,6 @@
 "use client";
 
+import { useLinkStatus } from "next/link";
 import { HoverPrefetchLink } from "@/components/hover-prefetch-link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -155,6 +156,7 @@ export function AppSidebar({
         <HoverPrefetchLink href={item.href} onClick={() => setOpenMobile(false)}>
           {!sub && <item.icon />}
           <span>{item.title}</span>
+          <PendingMark besideBadge={Boolean(item.badge)} />
         </HoverPrefetchLink>
       </SidebarMenuButton>
       {item.badge ? <SidebarMenuBadge>{item.badge > 99 ? "99+" : item.badge}</SidebarMenuBadge> : null}
@@ -340,5 +342,23 @@ function NavFolderItem({
         </ul>
       )}
     </SidebarMenuItem>
+  );
+}
+
+/**
+ * A quiet dot on the pressed link while its page is on the way. It only shows when a
+ * navigation takes longer than a moment, so fast ones never flash.
+ */
+function PendingMark({ besideBadge }: { besideBadge: boolean }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden
+      data-pending={pending}
+      className={cn(
+        "bg-muted-foreground ml-auto size-1.5 shrink-0 rounded-full opacity-0 transition-opacity duration-150 data-[pending=true]:opacity-60 data-[pending=true]:delay-150 group-data-[collapsible=icon]:hidden",
+        besideBadge && "mr-6",
+      )}
+    />
   );
 }
