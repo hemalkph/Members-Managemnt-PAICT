@@ -114,6 +114,21 @@ export async function getClosedMonthKeys(supabase: SupabaseClient<Database>): Pr
   return (data ?? []).map((r) => dateToMonthKey(r.month));
 }
 
+/** The member's latest payslip, for a link from their pay estimate. */
+export async function getLastPayslip(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<{ id: string; month: string } | null> {
+  const { data } = await supabase
+    .from("payouts")
+    .select("id, month")
+    .eq("user_id", userId)
+    .order("month", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data ? { id: data.id, month: dateToMonthKey(data.month) } : null;
+}
+
 export async function getPayoutsForMonth(supabase: SupabaseClient<Database>, month: string): Promise<Payout[]> {
   const { data } = await supabase
     .from("payouts")

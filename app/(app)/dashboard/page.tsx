@@ -6,7 +6,9 @@ import { LinkButton } from "@/components/animate-ui/components/buttons/link-butt
 import { NotebookPen } from "@/components/animate-ui/icons/lucide/notebook-pen";
 import { Desk } from "@/components/fx/desk";
 import { PeriodRuler } from "@/components/fx/period-ruler";
-import { DueNext, sortDue, taskHref } from "@/components/member/due-next";
+import { MyDay } from "@/components/agenda/my-day";
+import { EarningsBreakdown } from "@/components/member/earnings-breakdown";
+import { sortDue, taskHref } from "@/components/member/due-next";
 import { MonthList } from "@/components/member/month-list";
 import { PayPhone } from "@/components/member/pay-phone";
 import { RolesList } from "@/components/member/roles-list";
@@ -17,16 +19,18 @@ import CountUp from "@/components/reactbits/count-up";
 import { TuteTodayCard } from "@/components/tutes/tute-today-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DashboardGridSkeleton } from "./loading";
+import { DashboardGridSkeleton, MyDaySkeleton } from "./loading";
+import { getMyAgenda } from "@/lib/agenda/queries";
 import { requireCompleteProfile } from "@/lib/auth";
 import { pageAccess } from "@/lib/auth/page-access";
-import { SHOW_MEMBERS_THEIR_EARNINGS } from "@/lib/core/config";
-import { currentMonthKey, monthLabel, periodProgress, shiftMonth } from "@/lib/core/month";
+import { MEMBERS_CAN_SEE_PAYSLIPS, SHOW_MEMBERS_THEIR_EARNINGS } from "@/lib/core/config";
+import { formatDay } from "@/lib/core/format";
+import { currentMonthKey, monthLabel, periodProgress, shiftMonth, todayISO } from "@/lib/core/month";
 import { signedAvatarUrl } from "@/lib/core/storage";
 import { getMyPayMonth, getMySalary, getSubmissionsForMonth, summarise } from "@/lib/members/queries";
 import { getCurrentNotices } from "@/lib/notifications/notices";
 import { getMemberRoles, type RoleWithSection } from "@/lib/organisation/structure";
-import { getClosedMonthKeys } from "@/lib/payments";
+import { getClosedMonthKeys, getLastPayslip } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 import { getTasks } from "@/lib/tasks/queries";
 import { pickDeadline } from "@/lib/work/deadline-pick";
@@ -63,6 +67,12 @@ export default async function DashboardPage() {
 
       <WelcomeGuide userId={profile.id} firstName={(profile.full_name || "there").split(" ")[0]} />
 
+      <CardBoundary label="your day" className="min-h-32">
+        <Suspense fallback={<MyDaySkeleton />}>
+          <MyDaySection userId={profile.id} month={month} />
+        </Suspense>
+      </CardBoundary>
+
       {/* The band, phone and lists stream in behind the title row. */}
       <CardBoundary label="your work" className="min-h-48">
         <Suspense fallback={<DashboardGridSkeleton />}>
@@ -86,6 +96,7 @@ async function DashboardGrid({ profile, month, roles }: { profile: Profile; mont
     myTasks,
     avatarUrl,
     { count: alertDevices },
+    lastPayslip,
   ] = await Promise.all([
     getSubmissionsForMonth(supabase, profile.id, month),
     supabase.from("bank_details").select("user_id").eq("user_id", profile.id).maybeSingle(),
@@ -95,6 +106,7 @@ async function DashboardGrid({ profile, month, roles }: { profile: Profile; mont
     getTasks(supabase, { assigneeId: profile.id, statuses: ["open"], limit: 20 }),
     SHOW_MEMBERS_THEIR_EARNINGS ? signedAvatarUrl(supabase, profile.avatar_path) : Promise.resolve(null),
     supabase.from("push_subscriptions").select("id", { count: "exact", head: true }).eq("user_id", profile.id),
+    SHOW_MEMBERS_THEIR_EARNINGS && MEMBERS_CAN_SEE_PAYSLIPS ? getLastPayslip(supabase, profile.id) : Promise.resolve(null),
   ]);
   const setupSteps = [
     {
@@ -229,11 +241,23 @@ async function DashboardGrid({ profile, month, roles }: { profile: Profile; mont
 
         <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-span-2 lg:row-start-2">
           <GettingStarted userId={profile.id} steps={setupSteps} />
-          <DueNext tasks={myTasks} />
           <MonthList submissions={submissions} month={month} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />
         </div>
 
         <div className={cn("min-w-0 space-y-6 lg:col-start-2", showPhone ? "lg:row-start-3" : "lg:row-start-2")}>
+          {showPhone && salary + summary.earnedApproved + summary.earnedPending > 0 && (
+            <CardBoundary label="your pay estimate" className="min-h-40">
+              <EarningsBreakdown
+                monthName={monthLabel(month)}
+                salary={salary}
+                approved={summary.earnedApproved}
+                pending={summary.earnedPending}
+                day={day}
+                days={daysInMonth}
+                payslip={lastPayslip && { id: lastPayslip.id, monthName: monthLabel(lastPayslip.month) }}
+              />
+            </CardBoundary>
+          )}
           <CardBoundary label="notices and roles" className="min-h-44">
             <Suspense fallback={<RailSkeleton />}>
               <Rail profile={profile} roles={roles} />
@@ -243,6 +267,14 @@ async function DashboardGrid({ profile, month, roles }: { profile: Profile; mont
       </div>
     </>
   );
+}
+
+/** My Day: overdue, today, sent back and undated work, from the same records as My week. */
+async function MyDaySection({ userId, month }: { userId: string; month: string }) {
+  const supabase = await createClient();
+  const today = todayISO();
+  const items = await getMyAgenda(supabase, userId, month);
+  return <MyDay items={items} today={today} dateLabel={formatDay(today)} />;
 }
 
 /** Notices, today's tutes and roles: they stream in after the band and the phone. */

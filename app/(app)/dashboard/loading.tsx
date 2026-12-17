@@ -11,7 +11,18 @@ export default function DashboardLoading() {
         </div>
         <Skeleton className="h-10 w-full rounded-lg sm:w-36" />
       </div>
+      <MyDaySkeleton />
       <DashboardGridSkeleton />
+    </div>
+  );
+}
+
+/** My Day while it loads: its title and a few rows. */
+export function MyDaySkeleton() {
+  return (
+    <div className="space-y-3" aria-hidden>
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="h-32 rounded-xl" />
     </div>
   );
 }
