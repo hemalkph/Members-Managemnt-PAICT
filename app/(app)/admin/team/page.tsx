@@ -22,7 +22,8 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requirePage } from "@/lib/auth";
-import { monthLabel } from "@/lib/core/month";
+import { monthKeyToDate, monthLabel } from "@/lib/core/month";
+import { CATEGORY_LABEL, recurringProblems } from "@/lib/work/issues";
 import { getTeamPerformance, MIN_FOR_RANKING, type MemberPerformance } from "@/lib/tasks/performance";
 import { signedAvatarUrls } from "@/lib/core/storage";
 import { createClient } from "@/lib/supabase/server";
@@ -57,6 +58,12 @@ export default async function TeamPerformancePage({ searchParams }: PageProps<"/
 
   const supabase = await createClient();
   const perf = await getTeamPerformance(supabase, months);
+  // Blockers and corrections by kind of problem. RLS keeps each to readers of its source.
+  const { data: issueRows } = await supabase
+    .from("work_issues")
+    .select("kind, category")
+    .gte("created_at", `${monthKeyToDate(perf.months[0])}T00:00:00+05:30`);
+  const problems = recurringProblems(issueRows ?? []);
   const avatars = await signedAvatarUrls(
     supabase,
     perf.members.map((m) => m.avatarPath),
@@ -186,6 +193,35 @@ export default async function TeamPerformancePage({ searchParams }: PageProps<"/
           </CardContent>
         </Card>
       </div>
+
+      {problems.length > 0 && (
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle>Recurring problems</CardTitle>
+            <CardDescription>What blocked work or sent it back to be corrected · {period}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-3">
+              {problems.map((p) => (
+                <li key={p.category} className="grid gap-1.5">
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span>{CATEGORY_LABEL[p.category]}</span>
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      {[p.blockers > 0 && `${p.blockers} blocked`, p.corrections > 0 && `${p.corrections} corrected`]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </div>
+                  <div className="bg-muted flex h-1.5 overflow-hidden rounded-full" aria-hidden>
+                    <span className="bg-amber-500" style={{ width: `${(p.blockers / problems[0].total) * 100}%` }} />
+                    <span className="bg-primary" style={{ width: `${(p.corrections / problems[0].total) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="gap-3">
         <CardHeader>

@@ -3,12 +3,13 @@
 
 import { pageAccess, type PageKey } from "@/lib/auth/page-access";
 
-export const OPERATION_KEYS = ["late_tasks", "late_stages", "review", "tutes"] as const;
+export const OPERATION_KEYS = ["late_tasks", "late_stages", "blockers", "review", "tutes"] as const;
 export type OperationKey = (typeof OPERATION_KEYS)[number];
 
 export const OPERATION_SOURCE: Record<OperationKey, { page: PageKey; label: string; href: string }> = {
   late_tasks: { page: "tasks", label: "Late tasks", href: "/admin/tasks" },
   late_stages: { page: "papers", label: "Late paper stages", href: "/admin/papers" },
+  blockers: { page: "tasks", label: "Blocked work", href: "/admin/tasks" },
   review: { page: "review", label: "Work over the review limit", href: "/admin/review?status=pending" },
   tutes: { page: "tutes", label: "Tute stock", href: "/admin/tutes" },
 };

@@ -52,6 +52,18 @@ export async function getOperation(client: Client, account: Account, key: Operat
         if (error || count === null) return unavailable(key);
         return group(count, count ? `${plural(count, "stage", "stages")} past the due day` : "Nothing late", "act");
       }
+      case "blockers": {
+        // Blockers on tasks and paper stages; RLS counts only those this reader may see.
+        const blockers = () =>
+          client.from("work_issues").select("id", { count: "exact", head: true }).eq("kind", "blocker");
+        const [all, unseen] = await Promise.all([blockers().neq("state", "resolved"), blockers().eq("state", "open")]);
+        if (all.error || unseen.error || all.count === null || unseen.count === null) return unavailable(key);
+        return group(
+          all.count,
+          all.count ? (unseen.count ? `${unseen.count.toLocaleString()} not seen yet` : "All seen, not yet resolved") : "Nobody is blocked",
+          unseen.count ? "act" : "watch",
+        );
+      }
       case "review": {
         const [{ data, error }, { data: limit }] = await Promise.all([
           client.rpc("review_waiting_summary"),

@@ -12,13 +12,25 @@ import { SwipeRow } from "@/components/reactbits/swipe-row";
 import { Button } from "@/components/ui/button";
 import { setTaskStatusAction } from "@/lib/actions/tasks";
 import { groupMyDay, type AgendaItem } from "@/lib/agenda/build";
+import { CATEGORY_LABEL, type MyIssue } from "@/lib/work/issues";
 import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 const NO_DATE_SHOWN = 3;
 
 /** Dashboard: what the member does today, from the same records as My week. */
-export function MyDay({ items, today, dateLabel }: { items: AgendaItem[]; today: string; dateLabel: string }) {
+export function MyDay({
+  items,
+  today,
+  dateLabel,
+  issues = [],
+}: {
+  items: AgendaItem[];
+  today: string;
+  dateLabel: string;
+  /** Open blockers and corrections I raised or must act on. */
+  issues?: MyIssue[];
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   // Rows marked done leave at once; the server's answer keeps them gone or brings them back.
@@ -65,7 +77,7 @@ export function MyDay({ items, today, dateLabel }: { items: AgendaItem[]; today:
         </Link>
       </div>
 
-      {groups.length === 0 ? (
+      {groups.length === 0 && issues.length === 0 ? (
         <p className="bg-card text-muted-foreground rounded-xl border px-4 py-3 text-sm">
           Nothing due today. Upcoming work is on{" "}
           <Link href="/week" className="text-foreground underline underline-offset-2">
@@ -100,6 +112,31 @@ export function MyDay({ items, today, dateLabel }: { items: AgendaItem[]; today:
               )}
             </div>
           ))}
+          {issues.length > 0 && (
+            <div className="py-1">
+              <p className="text-muted-foreground px-4 pt-2 pb-1 text-xs">Blockers and corrections</p>
+              <ul>
+                {issues.map((i) => (
+                  <li key={i.id}>
+                    <Link href={i.href} className="hover:bg-muted/40 flex min-h-12 items-center gap-3 px-4 py-1.5 transition-colors">
+                      <StatusDot tone={i.raisedByMe ? "muted" : "warning"} label="" className="gap-0" />
+                      <span className="min-w-0 flex-1 py-1">
+                        <span className="block truncate text-sm">{i.title}</span>
+                        <span className="text-muted-foreground block truncate text-xs">
+                          {i.kind === "blocker" ? "Blocked" : "Correction"} · {CATEGORY_LABEL[i.category]} ·{" "}
+                          {i.raisedByMe
+                            ? i.state === "acknowledged"
+                              ? "they've seen it"
+                              : "waiting for them"
+                            : "for you to sort out"}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </section>

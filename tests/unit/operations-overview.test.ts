@@ -59,7 +59,7 @@ describe("operations overview", () => {
   it("drops a group once its page grant is revoked", async () => {
     const granted = { ...OVERVIEW_ONLY, page_access: { ...OVERVIEW_ONLY.page_access, tasks: "view" } };
     const { client } = fakeClient(() => ({ count: 2 }));
-    expect(visibleOperations(granted)).toEqual(["late_tasks"]);
+    expect(visibleOperations(granted)).toEqual(["late_tasks", "blockers"]);
     expect((await getOperation(client, granted, "late_tasks", DAY))?.count).toBe(2);
     expect(await getOperation(client, OVERVIEW_ONLY, "late_tasks", DAY)).toBeNull();
   });

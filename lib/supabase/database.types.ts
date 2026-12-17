@@ -6,6 +6,18 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type SubmissionStatus = "pending" | "approved" | "rejected";
+export type WorkIssueKind = "blocker" | "correction";
+export type WorkIssueState = "open" | "acknowledged" | "resolved";
+export type WorkIssueCategory =
+  | "missing_info"
+  | "waiting_on_someone"
+  | "file_problem"
+  | "tools"
+  | "accuracy"
+  | "format"
+  | "missing_part"
+  | "language"
+  | "other";
 export type ConcessionCard = "free" | "half" | "paid";
 export type ConcessionStatus = "applied" | "verified" | "under_review" | "ended";
 export type ConcessionRelationship = "mother" | "father" | "guardian";
@@ -759,8 +771,9 @@ export type Database = {
           author_id: string | null;
           body: string;
           created_at: string;
+          parent_id: string | null;
         };
-        Insert: { id?: string; paper_id: string; stage?: PaperStageName | null; author_id: string; body: string };
+        Insert: { id?: string; paper_id: string; stage?: PaperStageName | null; author_id: string; body: string; parent_id?: string | null };
         Update: { [_ in never]: never };
         Relationships: [
           {
@@ -839,6 +852,113 @@ export type Database = {
       text_templates: {
         Row: { id: string; user_id: string; body: string; created_at: string };
         Insert: { id?: string; user_id?: string; body: string };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      task_comments: {
+        Row: {
+          id: string;
+          task_id: string;
+          parent_id: string | null;
+          author_id: string | null;
+          body: string;
+          mentions: string[];
+          file_ids: string[];
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      work_issues: {
+        Row: {
+          id: string;
+          task_id: string | null;
+          stage_id: string | null;
+          submission_id: string | null;
+          kind: WorkIssueKind;
+          category: WorkIssueCategory;
+          severity: "low" | "normal" | "high";
+          raised_by: string | null;
+          owner_id: string | null;
+          note: string | null;
+          state: WorkIssueState;
+          version: number;
+          reopened: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      task_dependencies: {
+        Row: { task_id: string; requires_id: string; created_at: string };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      task_series: {
+        Row: {
+          id: string;
+          title: string;
+          description: string | null;
+          assignee_id: string;
+          role_id: string | null;
+          type_id: string | null;
+          details: Json;
+          priority: "normal" | "high";
+          quantity: number | null;
+          frequency: "weekly" | "monthly";
+          weekdays: number[];
+          month_day: number | null;
+          starts_on: string;
+          ends_on: string | null;
+          paused: boolean;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          description?: string | null;
+          assignee_id: string;
+          role_id?: string | null;
+          type_id?: string | null;
+          details?: Json;
+          priority?: "normal" | "high";
+          quantity?: number | null;
+          frequency: "weekly" | "monthly";
+          weekdays?: number[];
+          month_day?: number | null;
+          starts_on: string;
+          ends_on?: string | null;
+          paused?: boolean;
+          created_by: string;
+        };
+        Update: {
+          title?: string;
+          description?: string | null;
+          assignee_id?: string;
+          role_id?: string | null;
+          type_id?: string | null;
+          details?: Json;
+          priority?: "normal" | "high";
+          quantity?: number | null;
+          frequency?: "weekly" | "monthly";
+          weekdays?: number[];
+          month_day?: number | null;
+          starts_on?: string;
+          ends_on?: string | null;
+          paused?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      task_occurrences: {
+        Row: { series_id: string; day: string; task_id: string | null; error: string | null; created_at: string };
+        Insert: { [_ in never]: never };
         Update: { [_ in never]: never };
         Relationships: [];
       };
@@ -2722,6 +2842,18 @@ export type Database = {
         Returns: undefined;
       };
       task_file_seen: { Args: { p_file: string }; Returns: undefined };
+      post_task_comment: {
+        Args: { p_task: string; p_parent: string | null; p_body: string; p_mentions?: string[]; p_files?: string[] };
+        Returns: string;
+      };
+      task_thread: { Args: { p_task: string }; Returns: Json };
+      raise_work_issue: {
+        Args: { p_target: string; p_id: string; p_kind: WorkIssueKind; p_category: WorkIssueCategory; p_severity?: string; p_note?: string | null };
+        Returns: string;
+      };
+      transition_work_issue: { Args: { p_id: string; p_version: number; p_next: WorkIssueState; p_note?: string | null }; Returns: number };
+      set_task_prerequisites: { Args: { p_task: string; p_requires: string[] }; Returns: string };
+      generate_recurring_tasks: { Args: { p_until?: string | null }; Returns: number };
       set_main_paper_file: { Args: { p_file: string }; Returns: undefined };
       update_paper_file: { Args: { p_file: string; p_name: string; p_tag: string; p_note: string }; Returns: undefined };
       notify_stage_files: { Args: { p_paper: string; p_stage: string; p_files: string[] }; Returns: number };

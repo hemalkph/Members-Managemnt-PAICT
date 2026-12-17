@@ -12,10 +12,12 @@ import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { reviewSubmissionsAction } from "@/lib/actions/admin";
+import { raiseIssueAction } from "@/lib/actions/work-issues";
 import { keyAllowed } from "@/lib/review/keys";
 import { approveLabel } from "@/lib/review/preview";
 import { SEND_BACK_REASONS } from "@/lib/review/reasons";
-import type { SubmissionStatus } from "@/lib/supabase/database.types";
+import type { SubmissionStatus, WorkIssueCategory } from "@/lib/supabase/database.types";
+import { CATEGORY_LABEL, CORRECTION_CATEGORIES } from "@/lib/work/issues";
 import type { ReviewRow } from "./review-sheet";
 
 /** What the A and S keys call, filled in by the decision bar on screen. */
@@ -73,6 +75,8 @@ export function ReviewDecision({
   const [quantityText, setQuantityText] = useState(String(row.quantity));
   const [pending, startTransition] = useTransition();
   const [busy, setBusy] = useState<SubmissionStatus | null>(null);
+  // Optional: what kind of correction this is, for Team performance. The send back works the same without it.
+  const [tag, setTag] = useState<WorkIssueCategory | null>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
   const commentRef = useRef<HTMLTextAreaElement>(null);
 
@@ -128,6 +132,10 @@ export function ReviewDecision({
         onDone(next);
       } else {
         toast.success(result.message);
+        if (decision === "rejected" && tag) {
+          const tagged = await raiseIssueAction({ target: "submission", id: row.id, kind: "correction", category: tag, note: comment.trim() });
+          if (!tagged.ok) toast.error(`Sent back, but the tag wasn't saved: ${tagged.error}`);
+        }
         onDone(decision === "rejected" ? next : row.id);
       }
     });
@@ -192,6 +200,24 @@ export function ReviewDecision({
               }}
             >
               {reason}
+            </Button>
+          ))}
+        </div>
+      )}
+      {sendingBack && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kind of correction">
+          <span className="text-muted-foreground mr-1 text-xs">Kind (optional)</span>
+          {CORRECTION_CATEGORIES.map((c) => (
+            <Button
+              key={c}
+              type="button"
+              variant={tag === c ? "secondary" : "ghost"}
+              size="sm"
+              aria-pressed={tag === c}
+              className="h-7 rounded-full px-3 text-xs"
+              onClick={() => setTag((t) => (t === c ? null : c))}
+            >
+              {CATEGORY_LABEL[c]}
             </Button>
           ))}
         </div>

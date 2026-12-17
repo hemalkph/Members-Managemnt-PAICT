@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Loader2Icon, MessageSquareTextIcon, SendIcon, Trash2Icon } from "lucide-react";
+import { CornerDownRightIcon, Loader2Icon, MessageSquareTextIcon, SendIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import AnimatedList from "@/components/reactbits/animated-list";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -11,10 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { postReplyAction } from "@/lib/actions/discussions";
 import { addPaperNoteAction, deletePaperNoteAction } from "@/lib/actions/papers";
 
 export type NoteItem = {
   id: string;
+  /** A reply's note; null for a note itself (older notes are all notes). */
+  parentId: string | null;
   author: string;
   stageLabel: string | null;
   body: string;
@@ -133,7 +136,7 @@ export function PaperNotes({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MessageSquareTextIcon className="text-primary size-5" /> Corrections &amp; notes
-          {notes.length > 0 && <Badge variant="secondary">{notes.length}</Badge>}
+          {notes.some((n) => !n.parentId) && <Badge variant="secondary">{notes.filter((n) => !n.parentId).length}</Badge>}
         </CardTitle>
         <CardDescription>
           Reviewers write their corrections here; the type setter fixes them before hand-over. Everyone on this paper
@@ -145,42 +148,118 @@ export function PaperNotes({
           <p className="text-muted-foreground text-sm">No corrections yet.</p>
         ) : (
           <AnimatedList
-            items={notes.map((n) => ({
-              key: n.id,
-              node: (
-                <div className="flex gap-3 rounded-xl border p-3">
-                  <Avatar className="size-8">
-                    <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                      {initials(n.author)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                      <span className="font-medium">{n.mine ? "You" : n.author}</span>
-                      {n.stageLabel && <Badge variant="outline">{n.stageLabel}</Badge>}
-                      <span className="text-muted-foreground text-xs">{n.when}</span>
-                    </p>
-                    <p className="text-sm whitespace-pre-line">{n.body}</p>
+            items={notes
+              .filter((n) => !n.parentId)
+              .map((n) => ({
+                key: n.id,
+                node: (
+                  <div className="space-y-2 rounded-xl border p-3">
+                    <NoteLine note={n} pending={pending} onRemove={remove} />
+                    {notes
+                      .filter((r) => r.parentId === n.id)
+                      .map((r) => (
+                        <div key={r.id} className="pl-11">
+                          <NoteLine note={r} pending={pending} onRemove={remove} small />
+                        </div>
+                      ))}
+                    {canWrite && <ReplyForm paperId={paperId} noteId={n.id} />}
                   </div>
-                  {n.canDelete && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="text-muted-foreground -mt-1 -mr-1 shrink-0"
-                      aria-label="Remove note"
-                      disabled={pending}
-                      onClick={() => remove(n.id)}
-                    >
-                      <Trash2Icon />
-                    </Button>
-                  )}
-                </div>
-              ),
-            }))}
+                ),
+              }))}
           />
         )}
         {canWrite && <NoteForm paperId={paperId} stages={stages} defaultStage={defaultStage} />}
       </CardContent>
     </Card>
+  );
+}
+
+function NoteLine({
+  note: n,
+  pending,
+  onRemove,
+  small = false,
+}: {
+  note: NoteItem;
+  pending: boolean;
+  onRemove: (id: string) => void;
+  small?: boolean;
+}) {
+  return (
+    <div className="flex gap-3">
+      <Avatar className={small ? "size-6" : "size-8"}>
+        <AvatarFallback className="bg-primary/10 text-primary text-xs font-medium">{initials(n.author)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span className="font-medium">{n.mine ? "You" : n.author}</span>
+          {!small && n.stageLabel && <Badge variant="outline">{n.stageLabel}</Badge>}
+          <span className="text-muted-foreground text-xs">{n.when}</span>
+        </p>
+        <p className="text-sm whitespace-pre-line">{n.body}</p>
+      </div>
+      {n.canDelete && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground -mt-1 -mr-1 shrink-0"
+          aria-label={small ? "Remove reply" : "Remove note"}
+          disabled={pending}
+          onClick={() => onRemove(n.id)}
+        >
+          <Trash2Icon />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** "Reply" under a note: opens a one-line box, keeps the text if sending fails. */
+function ReplyForm({ paperId, noteId }: { paperId: string; noteId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [body, setBody] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-muted-foreground hover:text-foreground ml-11 inline-flex items-center gap-1 text-xs transition-colors"
+      >
+        <CornerDownRightIcon className="size-3.5" /> Reply
+      </button>
+    );
+  }
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    startTransition(async () => {
+      const result = await postReplyAction({ kind: "paper", id: paperId, parent_id: noteId, body, mentions: [], file_ids: [] });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setBody("");
+      setOpen(false);
+      router.refresh();
+    });
+  };
+  return (
+    <form onSubmit={send} className="flex items-start gap-2 pl-11">
+      <Textarea
+        autoFocus
+        rows={1}
+        maxLength={2000}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        placeholder="Write a reply"
+        aria-label="Reply"
+        className="min-h-9 text-base sm:text-sm"
+      />
+      <Button type="submit" size="sm" className="h-9" disabled={pending || !body.trim()}>
+        {pending ? <Loader2Icon className="animate-spin" /> : <SendIcon />} Reply
+      </Button>
+    </form>
   );
 }

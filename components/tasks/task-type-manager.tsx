@@ -142,6 +142,8 @@ function previewTask(p: {
     typeColor: p.color,
     typeInstructions: p.instructions || null,
     details: p.fields.map((f) => ({ id: f.id, label: f.label || "Field", kind: f.kind, value: values[f.id] })),
+    waitsFor: [],
+    issues: [],
   };
 }
 

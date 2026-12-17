@@ -73,7 +73,7 @@ export default async function AdminDashboardPage() {
           <h2 id="attention" className="text-sm font-medium">
             Needs attention today
           </h2>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
             {operations.map((key) => (
               <li key={key} className="min-w-0">
                 {/* Each source loads, fails and refreshes on its own. */}

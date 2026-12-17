@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { monthKeyToDate, shiftMonth } from "@/lib/core/month";
+import { toMyIssue, type MyIssue } from "@/lib/work/issues";
 import { buildAgenda, type AgendaItem, type ReturnedRow, type StageRow, type TaskRow } from "@/lib/agenda/build";
 
 type Client = SupabaseClient<Database>;
@@ -38,4 +39,19 @@ export async function getMyAgenda(client: Client, me: string, payMonth: string):
     tasks: (tasks.data ?? []) as TaskRow[],
     returned: (returned.data ?? []) as ReturnedRow[],
   });
+}
+
+/** Open blockers and corrections I raised or must act on, newest first. */
+export async function getMyIssues(client: Client, me: string): Promise<MyIssue[]> {
+  const { data, error } = await client
+    .from("work_issues")
+    .select(
+      "id, kind, category, state, raised_by, task:tasks(title), stage:paper_stages(paper:papers(id, title)), submission:submissions(id, title)",
+    )
+    .or(`raised_by.eq.${me},owner_id.eq.${me}`)
+    .neq("state", "resolved")
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as Parameters<typeof toMyIssue>[1][]).map((r) => toMyIssue(me, r));
 }

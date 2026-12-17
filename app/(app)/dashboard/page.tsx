@@ -20,7 +20,7 @@ import { TuteTodayCard } from "@/components/tutes/tute-today-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardGridSkeleton, MyDaySkeleton } from "./loading";
-import { getMyAgenda } from "@/lib/agenda/queries";
+import { getMyAgenda, getMyIssues } from "@/lib/agenda/queries";
 import { requireCompleteProfile } from "@/lib/auth";
 import { pageAccess } from "@/lib/auth/page-access";
 import { MEMBERS_CAN_SEE_PAYSLIPS, SHOW_MEMBERS_THEIR_EARNINGS } from "@/lib/core/config";
@@ -273,8 +273,8 @@ async function DashboardGrid({ profile, month, roles }: { profile: Profile; mont
 async function MyDaySection({ userId, month }: { userId: string; month: string }) {
   const supabase = await createClient();
   const today = todayISO();
-  const items = await getMyAgenda(supabase, userId, month);
-  return <MyDay items={items} today={today} dateLabel={formatDay(today)} />;
+  const [items, issues] = await Promise.all([getMyAgenda(supabase, userId, month), getMyIssues(supabase, userId)]);
+  return <MyDay items={items} issues={issues} today={today} dateLabel={formatDay(today)} />;
 }
 
 /** Notices, today's tutes and roles: they stream in after the band and the phone. */

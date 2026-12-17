@@ -6,6 +6,7 @@ import { FinalPaperPicker, type FinalCandidate } from "@/components/papers/final
 import { NoteForm, type NoteItem } from "@/components/papers/paper-notes";
 import { PaperFileUploader, StageFiles, type FileItem } from "@/components/papers/paper-files";
 import { FinishStageButton, StageLinkDialog } from "@/components/papers/stage-controls";
+import { RaiseBlocker } from "@/components/tasks/work-issues";
 import { Button } from "@/components/ui/button";
 import type { PaperStageName } from "@/lib/supabase/database.types";
 import { cn } from "@/lib/utils";
@@ -431,6 +432,7 @@ export function MyStagePanel({ paperId, stage: s }: { paperId: string; stage: My
                   />
                 )}
                 <span className="text-muted-foreground text-xs">The next member gets it straight away</span>
+                <RaiseBlocker target="stage" id={s.stageId} className="sm:ml-auto" />
               </div>
             ) : null}
           </Step>

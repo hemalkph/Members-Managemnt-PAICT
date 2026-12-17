@@ -633,6 +633,73 @@ export const paperNoteSchema = z.object({
   body: trimmed(1, 3000, "Note"),
 });
 
+// ---------------------------------------------------------------- replies, blockers, prerequisites, repeats
+export const replySchema = z.object({
+  kind: z.enum(["task", "paper"]),
+  id: uuid,
+  parent_id: uuid.nullable(),
+  body: trimmed(1, 2000, "Reply"),
+  mentions: z.array(uuid).max(10),
+  file_ids: z.array(uuid).max(5),
+});
+export type ReplyInput = z.infer<typeof replySchema>;
+
+export const ISSUE_CATEGORIES = [
+  "missing_info",
+  "waiting_on_someone",
+  "file_problem",
+  "tools",
+  "accuracy",
+  "format",
+  "missing_part",
+  "language",
+  "other",
+] as const;
+
+export const raiseIssueSchema = z.object({
+  target: z.enum(["task", "stage", "submission"]),
+  id: uuid,
+  kind: z.enum(["blocker", "correction"]),
+  category: z.enum(ISSUE_CATEGORIES),
+  note: optionalText(1000, "Note"),
+});
+export type RaiseIssueInput = z.infer<typeof raiseIssueSchema>;
+
+export const issueTransitionSchema = z
+  .object({
+    id: uuid,
+    version: z.number().int().min(1),
+    next: z.enum(["acknowledged", "resolved", "open"]),
+    note: optionalText(1000, "Note"),
+  })
+  .refine((v) => v.next !== "resolved" || v.note.length > 0, { message: "Say how it was resolved", path: ["note"] });
+
+export const prerequisitesSchema = z.object({ task_id: uuid, requires: z.array(uuid).max(10) });
+
+export const seriesSchema = z
+  .object({
+    id: uuid.optional(),
+    title: trimmed(2, 200, "Task"),
+    description: optionalText(2000, "Details"),
+    assignee_id: uuid,
+    role_id: z.union([uuid, z.literal("")]),
+    type_id: z.union([uuid, z.literal("")]),
+    details: z.record(z.string(), z.string().max(2000)),
+    priority: z.enum(["normal", "high"]),
+    quantity: z.number().int().min(1).max(100000).nullable(),
+    frequency: z.enum(["weekly", "monthly"]),
+    weekdays: z.array(z.number().int().min(1).max(7)).max(7),
+    month_day: z.number().int().min(1).max(31).nullable(),
+    starts_on: isoDate,
+    ends_on: z.union([isoDate, z.literal("")]),
+  })
+  .refine((v) => (v.frequency === "weekly" ? v.weekdays.length > 0 : v.month_day !== null), {
+    message: "Pick the days it repeats on",
+    path: ["weekdays"],
+  })
+  .refine((v) => !v.ends_on || v.ends_on >= v.starts_on, { message: "The end date is before the start", path: ["ends_on"] });
+export type SeriesInput = z.infer<typeof seriesSchema>;
+
 export const groupLinksSchema = z.object({
   lms_group_link: z.union([z.literal(""), z.url({ protocol: /^https$/, error: "Paste a full link starting with https://" }).max(500)]),
   physical_group_link: z.union([

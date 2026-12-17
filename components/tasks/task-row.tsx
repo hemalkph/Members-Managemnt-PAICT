@@ -61,12 +61,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { deleteTaskAction, sendTaskBackAction, setTaskStatusAction } from "@/lib/actions/tasks";
 import { getSiteUrl } from "@/lib/core/env";
 import { formatBytes, formatDate } from "@/lib/core/format";
+import { waitsForLabel } from "@/lib/tasks/dependencies";
 import type { TaskView } from "@/lib/tasks/queries";
 import { taskWhatsAppText, whatsAppLink } from "@/lib/tasks/whatsapp";
 import { cn } from "@/lib/utils";
+import { TaskDiscussion } from "./discussion";
 import { TaskDetails } from "./task-details";
 import { TaskFilesButton } from "./task-files";
 import { TASK_COLOR_SWATCHES, TaskTypeIcon } from "./task-type-icon";
+import { IssueList, RaiseBlocker } from "./work-issues";
 
 /**
  * One task as a full-width row that opens in place.
@@ -154,6 +157,8 @@ export function TaskRow({
   const isCancelled = task.status === "cancelled";
   const finished = isDone || isCancelled;
   const sentBack = isOpen && Boolean(task.fixNote);
+  const blocked = !finished && task.issues.some((i) => i.kind === "blocker" && i.state !== "resolved");
+  const waitsFor = !paper && isWaiting ? waitsForLabel(task.waitsFor) : null;
   const fixedAgain = isDone && Boolean(task.sentBackAt);
 
   const incoming = mode === "member" ? "brief" : "work";
@@ -228,6 +233,11 @@ export function TaskRow({
                   )}
                   {sentBack && (
                     <span className="bg-destructive/10 text-destructive rounded-full px-2 py-0.5 text-xs font-medium">Sent back</span>
+                  )}
+                  {blocked && (
+                    <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+                      Blocked
+                    </span>
                   )}
                   {newFilesCount > 0 && (
                     <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs font-medium tabular-nums">
@@ -627,10 +637,14 @@ export function TaskRow({
               )}
 
               {/* Waiting paper stage hint */}
-              {isWaiting && (
+              {isWaiting && (paper || waitsFor) && (
                 <div className="text-muted-foreground flex items-center gap-2 text-xs">
                   <HourglassIcon className="size-3.5 shrink-0" />
-                  <span>Starts automatically once the previous stage of this paper is completed.</span>
+                  <span>
+                    {paper
+                      ? "Starts automatically once the previous stage of this paper is completed."
+                      : `${waitsFor}. It opens by itself once they're done.`}
+                  </span>
                 </div>
               )}
 
@@ -691,6 +705,20 @@ export function TaskRow({
                     </p>
                     <TaskDetails details={task.details} files={task.files} />
                   </div>
+                </>
+              )}
+
+              {/* Blockers, then the conversation (ordinary tasks; stage tasks talk on the paper). */}
+              {task.issues.length > 0 && (
+                <>
+                  <Separator />
+                  <IssueList issues={task.issues} canManage={mode === "admin" && !readOnly} />
+                </>
+              )}
+              {!paper && (
+                <>
+                  <Separator />
+                  <TaskDiscussion taskId={task.id} />
                 </>
               )}
 
@@ -756,6 +784,9 @@ export function TaskRow({
                             {task.overdue ? `Remind ${firstName}` : `WhatsApp ${firstName}`}
                           </a>
                         </Button>
+                      )}
+                      {mode === "member" && !paper && (isOpen || isWaiting) && !blocked && (
+                        <RaiseBlocker target="task" id={task.id} />
                       )}
                       {mode === "member" && !paper && isOpen && (
                         <Button asChild size="sm" variant="outline" className="h-8 text-xs">
