@@ -38,13 +38,7 @@ export type PaperStageName =
   | "mark";
 export type PaperFileTag = "paper" | "corrected" | "images" | "answers" | "marked" | "source" | "final" | "other";
 export type FeeFollowupStatus =
-  | "pending"
-  | "messaged"
-  | "promised"
-  | "excused"
-  | "dropped"
-  | "cant_afford"
-  | "moved_class";
+  "pending" | "messaged" | "promised" | "excused" | "dropped" | "cant_afford" | "moved_class";
 export type AlNicStatus = "valid" | "parent_nic" | "invalid" | "missing";
 export type AlShyBucket = "1st" | "2nd" | "3rd" | "older" | "early" | "unknown";
 export type AlCheckStatus =
@@ -532,7 +526,12 @@ export type Database = {
           occupation: string;
           phone?: string | null;
         };
-        Update: { relationship?: ConcessionRelationship; full_name?: string; occupation?: string; phone?: string | null };
+        Update: {
+          relationship?: ConcessionRelationship;
+          full_name?: string;
+          occupation?: string;
+          phone?: string | null;
+        };
         Relationships: [
           {
             foreignKeyName: "concession_guardians_student_id_fkey";
@@ -773,7 +772,14 @@ export type Database = {
           created_at: string;
           parent_id: string | null;
         };
-        Insert: { id?: string; paper_id: string; stage?: PaperStageName | null; author_id: string; body: string; parent_id?: string | null };
+        Insert: {
+          id?: string;
+          paper_id: string;
+          stage?: PaperStageName | null;
+          author_id: string;
+          body: string;
+          parent_id?: string | null;
+        };
         Update: { [_ in never]: never };
         Relationships: [
           {
@@ -797,7 +803,14 @@ export type Database = {
           last_used_at: string | null;
           session_id: string | null;
         };
-        Insert: { id?: string; user_id: string; endpoint: string; p256dh: string; auth: string; device?: string | null };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          device?: string | null;
+        };
         Update: { last_used_at?: string | null };
         Relationships: [];
       };
@@ -1050,6 +1063,37 @@ export type Database = {
           decision_note: string;
           day_off_id: string | null;
           created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      work_suggestion_dismissals: {
+        Row: { user_id: string; ref: string; version: string; dismissed_at: string };
+        Insert: { user_id?: string; ref: string; version: string; dismissed_at?: string };
+        Update: { version?: string; dismissed_at?: string };
+        Relationships: [];
+      };
+      guides: {
+        Row: { id: string; created_by: string | null; created_at: string };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      guide_versions: {
+        Row: {
+          id: string;
+          guide_id: string;
+          version: number;
+          title: string;
+          body: string;
+          tags: string[];
+          role_ids: string[];
+          links: Json;
+          status: "draft" | "published" | "superseded" | "archived";
+          created_by: string | null;
+          created_at: string;
+          published_at: string | null;
         };
         Insert: { [_ in never]: never };
         Update: { [_ in never]: never };
@@ -1597,6 +1641,7 @@ export type Database = {
           unit_price: number | null;
           amount: number | null;
           claimed_quantity: number | null;
+          source: "manual" | "paper" | "task";
           created_at: string;
           updated_at: string;
         };
@@ -1620,6 +1665,7 @@ export type Database = {
           centre_id?: string | null;
           task_id?: string | null;
           claimed_quantity?: number | null;
+          source?: "manual" | "paper" | "task";
           created_at?: string;
           updated_at?: string;
         };
@@ -1643,6 +1689,7 @@ export type Database = {
           centre_id?: string | null;
           task_id?: string | null;
           claimed_quantity?: number | null;
+          source?: "manual" | "paper" | "task";
           created_at?: string;
           updated_at?: string;
         };
@@ -2779,7 +2826,14 @@ export type Database = {
         Relationships: [];
       };
       mark_answers: {
-        Row: { sheet_id: string; part_id: string; file_id: string; sent_at: string | null; sent_count: number; added_at: string };
+        Row: {
+          sheet_id: string;
+          part_id: string;
+          file_id: string;
+          sent_at: string | null;
+          sent_count: number;
+          added_at: string;
+        };
         Insert: never;
         Update: never;
         Relationships: [
@@ -2950,7 +3004,13 @@ export type Database = {
         Returns: string;
       };
       update_paper_stage: {
-        Args: { p_stage: string; p_owner: string | null; p_start: string | null; p_due: string | null; p_action?: string };
+        Args: {
+          p_stage: string;
+          p_owner: string | null;
+          p_start: string | null;
+          p_due: string | null;
+          p_action?: string;
+        };
         Returns: undefined;
       };
       task_file_seen: { Args: { p_file: string }; Returns: undefined };
@@ -2960,10 +3020,20 @@ export type Database = {
       };
       task_thread: { Args: { p_task: string }; Returns: Json };
       raise_work_issue: {
-        Args: { p_target: string; p_id: string; p_kind: WorkIssueKind; p_category: WorkIssueCategory; p_severity?: string; p_note?: string | null };
+        Args: {
+          p_target: string;
+          p_id: string;
+          p_kind: WorkIssueKind;
+          p_category: WorkIssueCategory;
+          p_severity?: string;
+          p_note?: string | null;
+        };
         Returns: string;
       };
-      transition_work_issue: { Args: { p_id: string; p_version: number; p_next: WorkIssueState; p_note?: string | null }; Returns: number };
+      transition_work_issue: {
+        Args: { p_id: string; p_version: number; p_next: WorkIssueState; p_note?: string | null };
+        Returns: number;
+      };
       set_task_prerequisites: { Args: { p_task: string; p_requires: string[] }; Returns: string };
       generate_recurring_tasks: { Args: { p_until?: string | null }; Returns: number };
       save_class_session: {
@@ -2982,7 +3052,10 @@ export type Database = {
         };
         Returns: string;
       };
-      set_session_state: { Args: { p_id: string; p_version: number; p_next: SessionState; p_note?: string }; Returns: number };
+      set_session_state: {
+        Args: { p_id: string; p_version: number; p_next: SessionState; p_note?: string };
+        Returns: number;
+      };
       update_session_checks: { Args: { p_session: string; p_changes: Json }; Returns: number };
       save_shift: {
         Args: {
@@ -3012,6 +3085,32 @@ export type Database = {
       };
       my_duty: { Args: { p_shift: string }; Returns: Json };
       active_member_names: { Args: Record<string, never>; Returns: { id: string; name: string }[] };
+      search_guides: {
+        Args: { p_text?: string; p_role?: string | null; p_limit?: number };
+        Returns: {
+          guide_id: string;
+          version: number;
+          title: string;
+          tags: string[];
+          role_ids: string[];
+          snippet: string;
+          published_at: string | null;
+        }[];
+      };
+      save_guide_draft: {
+        Args: {
+          p_guide: string | null;
+          p_title: string;
+          p_body: string;
+          p_tags: string[];
+          p_roles: string[];
+          p_links: Json;
+        };
+        Returns: string;
+      };
+      publish_guide: { Args: { p_guide: string }; Returns: number };
+      archive_guide: { Args: { p_guide: string }; Returns: undefined };
+      discard_guide_draft: { Args: { p_guide: string }; Returns: undefined };
       my_cover_asks: {
         Args: Record<string, never>;
         Returns: {
@@ -3045,7 +3144,10 @@ export type Database = {
         }[];
       };
       set_main_paper_file: { Args: { p_file: string }; Returns: undefined };
-      update_paper_file: { Args: { p_file: string; p_name: string; p_tag: string; p_note: string }; Returns: undefined };
+      update_paper_file: {
+        Args: { p_file: string; p_name: string; p_tag: string; p_note: string };
+        Returns: undefined;
+      };
       notify_stage_files: { Args: { p_paper: string; p_stage: string; p_files: string[] }; Returns: number };
       paper_library: {
         Args: Record<PropertyKey, never>;
@@ -3071,7 +3173,10 @@ export type Database = {
         Returns: string;
       };
       set_stage_link: { Args: { p_stage: string; p_link: string | null }; Returns: undefined };
-      set_paper_links: { Args: { p_paper: string; p_lms: string | null; p_physical: string | null }; Returns: undefined };
+      set_paper_links: {
+        Args: { p_paper: string; p_lms: string | null; p_physical: string | null };
+        Returns: undefined;
+      };
       storage_usage: { Args: Record<PropertyKey, never>; Returns: { bucket: string; files: number; bytes: number }[] };
       set_paper_file_days: { Args: { p_days: number }; Returns: undefined };
       set_paper_default_owners: { Args: { p_owners: Json }; Returns: undefined };
@@ -3109,14 +3214,26 @@ export type Database = {
       concession_missing: { Args: { p_id: string; p_card?: string | null }; Returns: string[] };
       concession_student_save: { Args: { p: Json; p_expected_updated_at?: string | null }; Returns: string };
       concession_student_set_card: {
-        Args: { p_id: string; p_card: string; p_status: string; p_note?: string; p_expected_updated_at?: string | null };
+        Args: {
+          p_id: string;
+          p_card: string;
+          p_status: string;
+          p_note?: string;
+          p_expected_updated_at?: string | null;
+        };
         Returns: undefined;
       };
       concession_student_delete: { Args: { p_id: string }; Returns: string[] };
       concession_document_opened: { Args: { p_doc: string }; Returns: undefined };
       concession_roster: {
         Args: { p_exam: string };
-        Returns: { student_id: string; student_no: string; full_name: string; card_type: ConcessionCard; centre_id: string | null }[];
+        Returns: {
+          student_id: string;
+          student_no: string;
+          full_name: string;
+          card_type: ConcessionCard;
+          centre_id: string | null;
+        }[];
       };
       concession_results_save: { Args: { p_exam: string; p_rows: Json }; Returns: number };
       concession_payment_set: {
@@ -3152,7 +3269,13 @@ export type Database = {
         Returns: number;
       };
       fee_class_save: {
-        Args: { p_id: string | null; p_batch_id: string; p_name: string; p_is_active?: boolean; p_mode?: ClassMode | null };
+        Args: {
+          p_id: string | null;
+          p_batch_id: string;
+          p_name: string;
+          p_is_active?: boolean;
+          p_mode?: ClassMode | null;
+        };
         Returns: string;
       };
       class_paid_count_save: { Args: { p_class: string; p_count: number }; Returns: undefined };
@@ -3357,11 +3480,20 @@ export type Database = {
       };
       post_addresses_save: {
         Args: {
-          p_rows: { student_key: string; full_name: string; whatsapp: string | null; address: string; district: string }[];
+          p_rows: {
+            student_key: string;
+            full_name: string;
+            whatsapp: string | null;
+            address: string;
+            district: string;
+          }[];
         };
         Returns: number;
       };
-      post_address_save: { Args: { p_student_key: string; p_address: string; p_checked?: boolean }; Returns: undefined };
+      post_address_save: {
+        Args: { p_student_key: string; p_address: string; p_checked?: boolean };
+        Returns: undefined;
+      };
       post_addresses_confirm: { Args: { p_keys: string[] }; Returns: number };
       post_month_students: {
         Args: { p_batch: string; p_month: string };
@@ -3383,7 +3515,13 @@ export type Database = {
           p_class: string;
           p_month: string;
           p_file_name: string;
-          p_rows: { student_key: string; full_name: string; whatsapp: string | null; address: string; district: string }[];
+          p_rows: {
+            student_key: string;
+            full_name: string;
+            whatsapp: string | null;
+            address: string;
+            district: string;
+          }[];
         };
         Returns: number;
       };
@@ -3411,7 +3549,10 @@ export type Database = {
       };
       post_parcel_whatsapp_sent: { Args: { p_parcel: string }; Returns: undefined };
       tute_pace_status: { Args: Record<string, never>; Returns: { samples: number; needed: number }[] };
-      post_risk_learning: { Args: Record<string, never>; Returns: { resolved: number; returned: number; needed: number }[] };
+      post_risk_learning: {
+        Args: Record<string, never>;
+        Returns: { resolved: number; returned: number; needed: number }[];
+      };
       post_round_risks: { Args: { p_round: string }; Returns: { parcel_id: string; risk: number; reason: string }[] };
       tute_forecast_report: {
         Args: { p_batch: string | null };
@@ -3424,7 +3565,10 @@ export type Database = {
           method: TuteForecastMethod;
         }[];
       };
-      tute_today: { Args: Record<string, never>; Returns: { low: number; out: number; late: number; due_soon: number } };
+      tute_today: {
+        Args: Record<string, never>;
+        Returns: { low: number; out: number; late: number; due_soon: number };
+      };
       send_tute_stock_alerts: { Args: { p_tute?: string | null }; Returns: number };
       tute_save: {
         Args: {
@@ -3706,13 +3850,7 @@ export type PostRoundStatus = "packing" | "handed_over" | "cancelled";
 export type PostParcelStatus = "planned" | "packed" | "handed_over" | "delivered" | "returned" | "lost" | "void";
 export type TutePrintJobStatus = "planned" | "printing" | "received" | "cancelled";
 export type TuteMoveKind =
-  | "opening_stock"
-  | "print_in"
-  | "class_issue"
-  | "post_out"
-  | "return_in"
-  | "damaged"
-  | "count_fix";
+  "opening_stock" | "print_in" | "class_issue" | "post_out" | "return_in" | "damaged" | "count_fix";
 /** not_counted = no count, stock move or print job yet. */
 export type TuteStockStatus = "ok" | "low" | "out" | "not_scheduled" | "not_counted";
 export type TuteStockRow = {

@@ -36,6 +36,8 @@ export type ReviewRow = {
   memberName: string;
   memberEmail: string;
   roleName: string;
+  /** For guides of the same role when sending back. */
+  roleId?: string | null;
   sectionName: string;
   reviewerName: string | null;
   workType: string | null;
@@ -48,6 +50,8 @@ export type ReviewRow = {
   videos: SavedVideo[];
   /** A page count logged from a finished paper stage ("Ready to log"). */
   fromPaper?: boolean;
+  /** Where a "Ready to log" entry came from, in words. Null for work typed in by hand. */
+  sourceLabel?: string | null;
   /** Another item this month from the same member with the same title, in any status. */
   repeat?: { id: string; createdAt: string } | null;
 };
@@ -217,6 +221,7 @@ export function ReviewBody({
           <Item label="Pay month">{monthLabel(row.month)}</Item>
           <Item label="Submitted">{formatDateTime(row.created_at)}</Item>
           {row.workType && <Item label="Type of work">{row.workType}</Item>}
+          {row.sourceLabel && <Item label="Logged from">{row.sourceLabel}</Item>}
           {row.examLabel && <Item label="Exam or test">{row.examLabel}</Item>}
           {row.centreName && <Item label="Class centre">{row.centreName}</Item>}
           <Item label={row.status === "approved" ? "Amount, locked at approval" : "Amount"} wide>

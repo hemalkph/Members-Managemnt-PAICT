@@ -41,7 +41,12 @@ const nic = z
   .toUpperCase()
   .refine((v) => v === "" || parseNic(v) !== null, NIC_MESSAGE);
 
-const requiredNic = z.string().trim().toUpperCase().min(1, "NIC is required").refine((v) => parseNic(v) !== null, NIC_MESSAGE);
+const requiredNic = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .min(1, "NIC is required")
+  .refine((v) => parseNic(v) !== null, NIC_MESSAGE);
 
 const requiredPhone = (label: string) =>
   z
@@ -142,7 +147,11 @@ export const submissionActionSchema = submissionSchema.extend({
 /** Paper work draft: only the page count is entered. */
 export const paperPagesSchema = z.object({
   task_id: uuid,
-  pages: z.number({ error: "Enter the number of pages" }).int("Use a whole number").min(1, "At least 1 page").max(2000, "That's too many pages"),
+  pages: z
+    .number({ error: "Enter the number of pages" })
+    .int("Use a whole number")
+    .min(1, "At least 1 page")
+    .max(2000, "That's too many pages"),
 });
 
 // ---------------------------------------------------------------- review
@@ -250,6 +259,20 @@ export const roleSchema = z.object({
 export type RoleInput = z.input<typeof roleSchema>;
 
 export const idSchema = z.object({ id: uuid });
+
+/** Ready to log: a finished task's quantity, and hiding one version of a suggestion. */
+export const taskQuantitySchema = z.object({
+  task_id: uuid,
+  quantity: z
+    .number({ error: "Enter the quantity" })
+    .int("Use a whole number")
+    .min(1, "At least 1")
+    .max(100000, "That's too many"),
+});
+export const suggestionDismissSchema = z.object({
+  ref: z.string().regex(/^(paper|task|marking|video):[A-Za-z0-9_-]{1,100}$/),
+  version: z.string().min(1).max(120),
+});
 
 // ---------------------------------------------------------------- pay rates (admin)
 export const MAX_RATE = 10_000_000;
@@ -389,7 +412,10 @@ export const examSeriesSchema = z.object({
       }),
     )
     .max(6, "At most 6 parts")
-    .refine((parts) => new Set(parts.map((p) => p.name.toLowerCase())).size === parts.length, "Two parts have the same name"),
+    .refine(
+      (parts) => new Set(parts.map((p) => p.name.toLowerCase())).size === parts.length,
+      "Two parts have the same name",
+    ),
   is_active: z.boolean(),
 });
 export type ExamSeriesInput = z.input<typeof examSeriesSchema>;
@@ -576,7 +602,10 @@ export const paperFileSchema = z.object({
   file_name: z.string().trim().min(1).max(200),
   mime_type: z.string().max(150).nullable(),
   size_bytes: z.number().int().min(1).max(MAX_PAPER_FILE_BYTES, "Each file must be 25 MB or smaller"),
-  tag: z.enum(["paper", "corrected", "images", "answers", "marked", "source", "final", "other"], "Choose what this file is"),
+  tag: z.enum(
+    ["paper", "corrected", "images", "answers", "marked", "source", "final", "other"],
+    "Choose what this file is",
+  ),
   note: optionalText(300, "Remark"),
 });
 export type PaperFileInput = z.input<typeof paperFileSchema>;
@@ -615,8 +644,6 @@ export const paperDefaultOwnersSchema = z.object({
 });
 
 export const stageLinkSchema = z.object({ stage_id: uuid, link: optionalLink });
-
-
 
 // ---------------------------------------------------------------- phone notifications
 export const pushSubscriptionSchema = z.object({
@@ -697,11 +724,17 @@ export const seriesSchema = z
     message: "Pick the days it repeats on",
     path: ["weekdays"],
   })
-  .refine((v) => !v.ends_on || v.ends_on >= v.starts_on, { message: "The end date is before the start", path: ["ends_on"] });
+  .refine((v) => !v.ends_on || v.ends_on >= v.starts_on, {
+    message: "The end date is before the start",
+    path: ["ends_on"],
+  });
 export type SeriesInput = z.infer<typeof seriesSchema>;
 
 export const groupLinksSchema = z.object({
-  lms_group_link: z.union([z.literal(""), z.url({ protocol: /^https$/, error: "Paste a full link starting with https://" }).max(500)]),
+  lms_group_link: z.union([
+    z.literal(""),
+    z.url({ protocol: /^https$/, error: "Paste a full link starting with https://" }).max(500),
+  ]),
   physical_group_link: z.union([
     z.literal(""),
     z.url({ protocol: /^https$/, error: "Paste a full link starting with https://" }).max(500),
@@ -727,7 +760,14 @@ export const markingLogSchema = z.object({
 export const CONCESSION_BUCKET = "concession";
 export const MAX_CONCESSION_FILE_BYTES = 10 * 1024 * 1024; // 10 MB, same as the "concession" bucket
 export const MAX_CONCESSION_FILES_AT_ONCE = 5;
-export const CONCESSION_FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
+export const CONCESSION_FILE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+  "application/pdf",
+];
 
 /** "077 123 4567", "+94771234567" → "0771234567". */
 export function slPhone(value: string): string {
@@ -753,7 +793,10 @@ export const concessionStudentSchema = z.object({
   monthly_amount: z
     .string()
     .trim()
-    .refine((v) => v === "" || (/^\d{1,7}(\.\d{1,2})?$/.test(v) && Number(v) <= 1_000_000), "Enter an amount in rupees"),
+    .refine(
+      (v) => v === "" || (/^\d{1,7}(\.\d{1,2})?$/.test(v) && Number(v) <= 1_000_000),
+      "Enter an amount in rupees",
+    ),
   consent_on: optionalDate,
 });
 export type ConcessionStudentInput = z.input<typeof concessionStudentSchema>;
@@ -801,7 +844,10 @@ export const examPartSchema = z.object({
   id: uuid.optional(),
   exam_id: uuid,
   name: trimmed(1, 60, "Part name"),
-  max_marks: z.coerce.number<string | number>("Enter the full marks").positive("Full marks must be more than 0").max(1000),
+  max_marks: z.coerce
+    .number<string | number>("Enter the full marks")
+    .positive("Full marks must be more than 0")
+    .max(1000),
   sort_order: z.number().int().min(0).max(100).optional(),
 });
 export type ExamPartInput = z.input<typeof examPartSchema>;
@@ -836,7 +882,10 @@ export const concessionPaymentSchema = z
     amount: z
       .string()
       .trim()
-      .refine((v) => v === "" || (/^\d{1,7}(\.\d{1,2})?$/.test(v) && Number(v) <= 1_000_000), "Enter an amount in rupees"),
+      .refine(
+        (v) => v === "" || (/^\d{1,7}(\.\d{1,2})?$/.test(v) && Number(v) <= 1_000_000),
+        "Enter an amount in rupees",
+      ),
     paid_on: z.union([isoDate, z.literal("")]),
     note: optionalText(300, "Note"),
   })
@@ -878,7 +927,10 @@ export const paymentsImportSchema = z.object({
           student_id: uuid,
           month: monthKey,
           status: z.enum(["paid", "unpaid"]),
-          amount: z.string().trim().refine((v) => v === "" || /^\d{1,7}(\.\d{1,2})?$/.test(v), "Enter an amount in rupees"),
+          amount: z
+            .string()
+            .trim()
+            .refine((v) => v === "" || /^\d{1,7}(\.\d{1,2})?$/.test(v), "Enter an amount in rupees"),
           paid_on: z.union([isoDate, z.literal("")]),
           note: optionalText(300, "Note"),
         })
@@ -980,9 +1032,16 @@ export const followupOutcomeSchema = z.object({
   due_month: monthKey,
   student_key: z.string().min(2).max(200),
   student_name: z.string().max(150),
-  whatsapp_norm: z.string().regex(/^[0-9]{9,15}$/).nullable(),
+  whatsapp_norm: z
+    .string()
+    .regex(/^[0-9]{9,15}$/)
+    .nullable(),
   outcome: z.enum(["no_answer", "promised", "cant_afford", "moved_class", "dropped", "excused"]),
-  promised_by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date").nullable().optional(),
+  promised_by: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date")
+    .nullable()
+    .optional(),
   reason: z.enum(["exams", "money", "moved_away", "timing", "other_institute", "other"]).nullable().optional(),
   moved_to: uuid.nullable().optional(),
   note: z.string().max(500).optional(),
@@ -1214,7 +1273,10 @@ export const classFeeSchema = z.object({
   // "2,500" is fine; a blank box must never become Rs 0.
   fee: z.preprocess(
     (v) => (typeof v === "string" ? v.replace(/[,\s]/g, "") || undefined : v),
-    z.coerce.number({ message: "Enter the fee" }).min(0, "The fee can't be below 0").max(10_000_000, "The fee is too large"),
+    z.coerce
+      .number({ message: "Enter the fee" })
+      .min(0, "The fee can't be below 0")
+      .max(10_000_000, "The fee is too large"),
   ),
 });
 export type ClassFeeInput = z.input<typeof classFeeSchema>;
@@ -1267,10 +1329,22 @@ export const alImportRowSchema = z.object({
   nic_status: z.enum(["valid", "parent_nic", "invalid", "missing"]).default("missing"),
   alternate_nics: z.array(z.string().trim().max(40)).max(10).default([]),
   mobile: z.string().trim().max(40).default(""),
-  mobile_norm: z.string().regex(/^[0-9]{9,15}$/).nullable().default(null),
+  mobile_norm: z
+    .string()
+    .regex(/^[0-9]{9,15}$/)
+    .nullable()
+    .default(null),
   whatsapp: z.string().trim().max(40).default(""),
-  whatsapp_norm: z.string().regex(/^[0-9]{9,15}$/).nullable().default(null),
-  date_of_birth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  whatsapp_norm: z
+    .string()
+    .regex(/^[0-9]{9,15}$/)
+    .nullable()
+    .default(null),
+  date_of_birth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .default(null),
   gender: z.string().trim().max(30).default(""),
   district: z.string().trim().max(80).default(""),
   school: z.string().trim().max(200).default(""),
@@ -1317,7 +1391,10 @@ export const alStudentResultSaveSchema = z.object({
   ]),
   assigned_to: uuid.nullable().optional(),
   followup_notes: z.string().trim().max(2000).default(""),
-  result_source: z.enum(["doenets_paste", "manual", "student_submission", "whatsapp_reply"]).nullable().default("manual"),
+  result_source: z
+    .enum(["doenets_paste", "manual", "student_submission", "whatsapp_reply"])
+    .nullable()
+    .default("manual"),
   exam_index_number: z.string().trim().max(30).default(""),
   doe_name: z.string().trim().max(180).default(""),
   stream: z.string().trim().max(80).default(""),
@@ -1471,10 +1548,21 @@ export const marksSaveSchema = z.object({
 
 export const openExamSchema = z.object({
   examId: uuid,
-  passPercent: z.number("Type the pass mark").min(0, "The pass mark must be between 0 and 100").max(100, "The pass mark must be between 0 and 100"),
+  passPercent: z
+    .number("Type the pass mark")
+    .min(0, "The pass mark must be between 0 and 100")
+    .max(100, "The pass mark must be between 0 and 100"),
   grades: z.array(z.object({ grade: z.string().max(3), min: z.number("Type a mark for every grade") })).max(10),
   parts: z
-    .array(z.object({ id: uuid, max: z.number("Type the full marks").positive("Full marks must be more than 0").max(1000, "Full marks can be up to 1,000") }))
+    .array(
+      z.object({
+        id: uuid,
+        max: z
+          .number("Type the full marks")
+          .positive("Full marks must be more than 0")
+          .max(1000, "Full marks can be up to 1,000"),
+      }),
+    )
     .min(1, "This exam has no papers yet"),
 });
 export type OpenExamInput = z.infer<typeof openExamSchema>;
@@ -1495,14 +1583,20 @@ export const answerSheetSchema = z.object({
     .string()
     .trim()
     .max(500, "The link is too long")
-    .refine((v) => v === "" || /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{20,}/.test(v), "Paste the link of a Google sheet"),
+    .refine(
+      (v) => v === "" || /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{20,}/.test(v),
+      "Paste the link of a Google sheet",
+    ),
 });
 
 export const onlineCheckSchema = z.object({
   paperId: uuid,
   save: z.boolean(),
   /** An Operator's choice for rows that needed a look: sheet row to saved student. */
-  picks: z.array(z.object({ row: z.int().min(2).max(100_000), student: uuid })).max(3000).default([]),
+  picks: z
+    .array(z.object({ row: z.int().min(2).max(100_000), student: uuid }))
+    .max(3000)
+    .default([]),
 });
 
 export const addMarkStudentSchema = z.object({
@@ -1569,5 +1663,9 @@ export const paperCountSchema = z.object({
   examId: uuid,
   centreId: uuid,
   partId: uuid,
-  received: z.int("Type a whole number").min(0, "Type a number between 0 and 5,000").max(5000, "Type a number between 0 and 5,000").nullable(),
+  received: z
+    .int("Type a whole number")
+    .min(0, "Type a number between 0 and 5,000")
+    .max(5000, "Type a number between 0 and 5,000")
+    .nullable(),
 });

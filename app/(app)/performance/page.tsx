@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   ArrowRightIcon,
@@ -10,6 +11,8 @@ import {
   TimerIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { CardBoundary } from "@/components/card-error";
+import { Achievements } from "@/components/member/achievements";
 import BlurText from "@/components/reactbits/blur-text";
 import ShinyText from "@/components/reactbits/shiny-text";
 import { StatCard } from "@/components/stat-card";
@@ -19,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requireCompleteProfile } from "@/lib/auth";
-import { monthLabel } from "@/lib/core/month";
+import { APP_TIME_ZONE, dateToMonthKey, monthLabel, todayISO } from "@/lib/core/month";
+import { personalMilestones } from "@/lib/work/achievements";
 import { getTeamPerformance } from "@/lib/tasks/performance";
 import { createClient } from "@/lib/supabase/server";
 
@@ -140,6 +144,55 @@ export default async function MyPerformancePage({ searchParams }: PageProps<"/pe
           </CardContent>
         </Card>
       </div>
+      <CardBoundary label="milestones">
+        <Suspense fallback={null}>
+          <MilestonesSection userId={profile.id} />
+        </Suspense>
+      </CardBoundary>
     </div>
   );
+}
+
+const colomboDay = new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE });
+
+/** Milestones from the member's own approved work, tasks with a due date and approved leave. */
+async function MilestonesSection({ userId }: { userId: string }) {
+  const supabase = await createClient();
+  const [approved, tasks, leave] = await Promise.all([
+    supabase
+      .from("submissions")
+      .select("id, title, reviewed_at, resubmitted_at, claimed_quantity, work_month")
+      .eq("user_id", userId)
+      .eq("status", "approved")
+      .order("reviewed_at")
+      .limit(1000),
+    supabase
+      .from("tasks")
+      .select("id, title, status, due_date, completed_at")
+      .eq("assignee_id", userId)
+      .not("due_date", "is", null)
+      .limit(2000),
+    supabase.from("leave_requests").select("day_from, day_to").eq("user_id", userId).eq("state", "approved"),
+  ]);
+  if (approved.error || tasks.error) throw new Error((approved.error ?? tasks.error)!.message);
+  const milestones = personalMilestones({
+    today: todayISO(),
+    approved: approved.data.map((s) => ({
+      id: s.id,
+      title: s.title,
+      approvedAt: s.reviewed_at ?? s.work_month,
+      // Sent back once, or approved with a changed quantity.
+      corrected: Boolean(s.resubmitted_at) || s.claimed_quantity !== null,
+      month: dateToMonthKey(s.work_month),
+    })),
+    tasks: tasks.data.map((t) => ({
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      dueDay: t.due_date,
+      doneDay: t.completed_at ? colomboDay.format(new Date(t.completed_at)) : null,
+    })),
+    leave: (leave.data ?? []).map((l) => ({ from: l.day_from, to: l.day_to })),
+  });
+  return <Achievements milestones={milestones} />;
 }

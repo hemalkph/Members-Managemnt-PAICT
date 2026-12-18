@@ -24,6 +24,7 @@ export type PageKey =
   | "fee_reminders"
   | "class_ops"
   | "roster"
+  | "guides"
   | "tutes"
   | "post"
   | "structure"
@@ -75,6 +76,8 @@ export const PAGES: PageInfo[] = [
   { key: "class_ops", title: "Classes", href: "/admin/class-ops", forMembers: true },
   // Plan duties and decide leave without seeing classes or paid counts: only Classes → Staff.
   { key: "roster", title: "Staff roster", href: "/admin/class-ops?tab=staff", forMembers: true },
+  // Write, publish and archive team guides. Everyone reads the guides published for their roles.
+  { key: "guides", title: "Guides", href: "/work/guides", forMembers: true },
   // Tute stock and print jobs (no student details), e.g. for the Physical Coordinator.
   { key: "tutes", title: "Tute stock", href: "/admin/tutes", forMembers: true },
   // Postal addresses of Online students: give it only to staff who post the tutes.

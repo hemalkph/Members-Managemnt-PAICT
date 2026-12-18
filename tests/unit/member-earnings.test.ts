@@ -40,7 +40,7 @@ describe("member earnings estimate", () => {
   it("respects both visibility switches on Dashboard and My work", () => {
     for (const page of ["app/(app)/dashboard/page.tsx", "app/(app)/work/page.tsx"]) {
       const src = read(page);
-      expect(src).toMatch(/SHOW_MEMBERS_THEIR_EARNINGS && MEMBERS_CAN_SEE_PAYSLIPS \? getLastPayslip/);
+      expect(src).toMatch(/SHOW_MEMBERS_THEIR_EARNINGS && MEMBERS_CAN_SEE_PAYSLIPS\s*\?\s*getLastPayslip/);
       // The breakdown only renders behind the earnings switch.
       const at = src.indexOf("<EarningsBreakdown");
       expect(src.slice(Math.max(0, at - 260), at)).toMatch(/SHOW_MEMBERS_THEIR_EARNINGS|showPhone/);

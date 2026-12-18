@@ -17,9 +17,14 @@ const hasPage = async (actor: Actor, page: string, edit = false) => {
   return rows[0].ok as boolean;
 };
 
+// The rerun below swaps in this older has_page; the newest goes back once this file is done.
+let newestHasPage = "";
+
 beforeAll(async () => {
   db = await session();
   await asOwner(db);
+  newestHasPage = (await db.query("select pg_get_functiondef('public.has_page(text, boolean)'::regprocedure) as d"))
+    .rows[0].d;
   ({
     rows: [{ id: campaign }],
   } = await db.query("insert into public.al_campaigns (exam_year, title) values (2032, 'Test 2032 A/L') returning id"));
@@ -28,7 +33,11 @@ beforeAll(async () => {
     [campaign],
   );
 });
-afterAll(() => db.end());
+afterAll(async () => {
+  await asOwner(db);
+  await db.query(newestHasPage);
+  await db.end();
+});
 
 describe("A/L Results without two-step login", () => {
   test("the migration runs twice", async () => {
@@ -42,7 +51,9 @@ describe("A/L Results without two-step login", () => {
     expect(await hasPage(editor, "al_results")).toBe(true);
     expect(await hasPage(editor, "al_results", true)).toBe(true);
     await actAs(db, editor);
-    const { rows } = await db.query("select count(*)::int as n from public.al_students where campaign_id = $1", [campaign]);
+    const { rows } = await db.query("select count(*)::int as n from public.al_students where campaign_id = $1", [
+      campaign,
+    ]);
     expect(rows[0].n).toBe(1);
   });
 
@@ -52,7 +63,9 @@ describe("A/L Results without two-step login", () => {
     await db.query("insert into auth.mfa_factors (user_id) values ($1)", [id]);
     expect(await hasPage(aal1(id), "al_results")).toBe(false);
     await actAs(db, aal1(id));
-    const { rows } = await db.query("select count(*)::int as n from public.al_students where campaign_id = $1", [campaign]);
+    const { rows } = await db.query("select count(*)::int as n from public.al_students where campaign_id = $1", [
+      campaign,
+    ]);
     expect(rows[0].n).toBe(0);
     expect(await hasPage({ kind: "user", id, aal: "aal2" }, "al_results", true)).toBe(true);
   });

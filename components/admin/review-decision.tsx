@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
+import { RelatedGuides } from "@/components/guides/related-guides";
 import { Textarea } from "@/components/ui/textarea";
 import { reviewSubmissionsAction } from "@/lib/actions/admin";
 import { raiseIssueAction } from "@/lib/actions/work-issues";
@@ -133,7 +134,13 @@ export function ReviewDecision({
       } else {
         toast.success(result.message);
         if (decision === "rejected" && tag) {
-          const tagged = await raiseIssueAction({ target: "submission", id: row.id, kind: "correction", category: tag, note: comment.trim() });
+          const tagged = await raiseIssueAction({
+            target: "submission",
+            id: row.id,
+            kind: "correction",
+            category: tag,
+            note: comment.trim(),
+          });
           if (!tagged.ok) toast.error(`Sent back, but the tag wasn't saved: ${tagged.error}`);
         }
         onDone(decision === "rejected" ? next : row.id);
@@ -264,6 +271,18 @@ export function ReviewDecision({
         }
         className="bg-background/60 min-h-0 resize-none"
       />
+
+      {sendingBack && (
+        <RelatedGuides
+          roleId={row.roleId ?? null}
+          className="h-7 self-start text-xs"
+          onPick={(g) =>
+            setComment((c) =>
+              `${c.trimEnd()}${c.trim() ? "\n" : ""}Guide: ${g.title} /work/guides?open=${g.guideId}`.slice(0, 1000),
+            )
+          }
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         {canChange ? (
