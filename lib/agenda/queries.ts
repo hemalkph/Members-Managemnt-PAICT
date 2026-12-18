@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { monthKeyToDate, shiftMonth } from "@/lib/core/month";
 import { toMyIssue, type MyIssue } from "@/lib/work/issues";
-import { buildAgenda, type AgendaItem, type ReturnedRow, type StageRow, type TaskRow } from "@/lib/agenda/build";
+import { buildAgenda, type AgendaItem, type ReturnedRow, type ShiftRow, type StageRow, type TaskRow } from "@/lib/agenda/build";
 
 type Client = SupabaseClient<Database>;
 
@@ -13,7 +13,7 @@ type Client = SupabaseClient<Database>;
  * in this pay month or the one before. Every query is limited to the member.
  */
 export async function getMyAgenda(client: Client, me: string, payMonth: string): Promise<AgendaItem[]> {
-  const [stages, tasks, returned] = await Promise.all([
+  const [stages, tasks, returned, shifts] = await Promise.all([
     client
       .from("paper_stages")
       .select("id, owner_id, stage, status, start_date, due_date, due_at, paper:papers(id, title, status)")
@@ -31,13 +31,24 @@ export async function getMyAgenda(client: Client, me: string, payMonth: string):
       .eq("user_id", me)
       .eq("status", "rejected")
       .in("work_month", [monthKeyToDate(shiftMonth(payMonth, -1)), monthKeyToDate(payMonth)]),
+    // Published duties from yesterday on (an overnight duty still shows).
+    client
+      .from("staff_shifts")
+      .select("id, assignee_id, kind, venue, starts_at, ends_at, finished_at")
+      .eq("assignee_id", me)
+      .eq("state", "published")
+      .is("finished_at", null)
+      .gte("ends_at", new Date(Date.now() - 86_400_000).toISOString())
+      .order("starts_at")
+      .limit(60),
   ]);
-  const failed = stages.error ?? tasks.error ?? returned.error;
+  const failed = stages.error ?? tasks.error ?? returned.error ?? shifts.error;
   if (failed) throw new Error(failed.message);
   return buildAgenda(me, {
     stages: (stages.data ?? []) as unknown as StageRow[],
     tasks: (tasks.data ?? []) as TaskRow[],
     returned: (returned.data ?? []) as ReturnedRow[],
+    shifts: (shifts.data ?? []) as ShiftRow[],
   });
 }
 

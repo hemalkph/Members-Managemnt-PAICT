@@ -91,6 +91,41 @@ export async function getOperation(client: Client, account: Account, key: Operat
         ].filter(Boolean);
         return group(urgent + t.low, parts.length ? parts.join(", ") : "Stock is fine", urgent ? "act" : "watch");
       }
+      case "sessions": {
+        // Sessions in the next three days with a check still open, and published duties with no one.
+        const now = new Date();
+        const soon = new Date(now.getTime() + 3 * 86_400_000).toISOString();
+        const [open, gaps] = await Promise.all([
+          client
+            .from("session_checks")
+            .select("session_id, session:class_sessions!inner(state, starts_at)")
+            .eq("done", false)
+            .eq("skipped", false)
+            .in("session.state", ["draft", "published"])
+            .gte("session.starts_at", now.toISOString())
+            .lt("session.starts_at", soon)
+            .limit(500),
+          client
+            .from("staff_shifts")
+            .select("id", { count: "exact", head: true })
+            .eq("state", "published")
+            .is("assignee_id", null)
+            .gte("starts_at", now.toISOString())
+            .lt("starts_at", new Date(now.getTime() + 7 * 86_400_000).toISOString()),
+        ]);
+        if (open.error || gaps.error || gaps.count === null) return unavailable(key);
+        const notReady = new Set((open.data ?? []).map((r) => r.session_id)).size;
+        const parts = [
+          notReady && `${plural(notReady, "session", "sessions")} not ready in the next 3 days`,
+          gaps.count && plural(gaps.count, "duty has no one", "duties have no one"),
+        ].filter(Boolean);
+        return group(
+          notReady + gaps.count,
+          parts.length ? parts.join(", ") : "Ready, and every duty has someone",
+          gaps.count ? "act" : "watch",
+          gaps.count && !notReady ? "/admin/class-ops?tab=staff" : source.href,
+        );
+      }
     }
   } catch {
     return unavailable(key);

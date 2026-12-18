@@ -956,6 +956,118 @@ export type Database = {
         };
         Relationships: [];
       };
+      class_sessions: {
+        Row: {
+          id: string;
+          class_id: string;
+          centre_id: string | null;
+          exam_id: string | null;
+          mode: SessionMode;
+          starts_at: string;
+          ends_at: string;
+          topic: string;
+          meeting_link: string | null;
+          coordinator_id: string | null;
+          state: SessionState;
+          start_reason: string;
+          close_note: string;
+          version: number;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      session_checks: {
+        Row: {
+          id: string;
+          session_id: string;
+          kind: SessionCheckKind;
+          owner_id: string | null;
+          done: boolean;
+          skipped: boolean;
+          evidence: string;
+          paper_id: string | null;
+          tute_ids: string[];
+          checked_by: string | null;
+          checked_at: string | null;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      staff_shifts: {
+        Row: {
+          id: string;
+          session_id: string | null;
+          kind: ShiftKind;
+          role_id: string | null;
+          venue: string;
+          starts_at: string;
+          ends_at: string;
+          state: ShiftState;
+          assignee_id: string | null;
+          vacancy_owner_id: string | null;
+          started_at: string | null;
+          finished_at: string | null;
+          handover: string;
+          version: number;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      shift_events: {
+        Row: {
+          id: string;
+          shift_id: string;
+          actor_id: string | null;
+          event: string;
+          item_id: string | null;
+          person_id: string | null;
+          note: string;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      leave_requests: {
+        Row: {
+          id: string;
+          user_id: string;
+          day_from: string;
+          day_to: string;
+          reason: string;
+          state: LeaveState;
+          version: number;
+          decided_by: string | null;
+          decided_at: string | null;
+          decision_note: string;
+          day_off_id: string | null;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      leave_covers: {
+        Row: {
+          request_id: string;
+          shift_id: string;
+          proposed_id: string | null;
+          shift_version: number;
+          response: "pending" | "accepted" | "declined";
+          responded_at: string | null;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
       task_occurrences: {
         Row: { series_id: string; day: string; task_id: string | null; error: string | null; created_at: string };
         Insert: { [_ in never]: never };
@@ -2854,6 +2966,84 @@ export type Database = {
       transition_work_issue: { Args: { p_id: string; p_version: number; p_next: WorkIssueState; p_note?: string | null }; Returns: number };
       set_task_prerequisites: { Args: { p_task: string; p_requires: string[] }; Returns: string };
       generate_recurring_tasks: { Args: { p_until?: string | null }; Returns: number };
+      save_class_session: {
+        Args: {
+          p_id: string | null;
+          p_version: number | null;
+          p_class: string;
+          p_mode: SessionMode;
+          p_starts: string;
+          p_ends: string;
+          p_centre?: string | null;
+          p_exam?: string | null;
+          p_topic?: string;
+          p_link?: string | null;
+          p_coordinator?: string | null;
+        };
+        Returns: string;
+      };
+      set_session_state: { Args: { p_id: string; p_version: number; p_next: SessionState; p_note?: string }; Returns: number };
+      update_session_checks: { Args: { p_session: string; p_changes: Json }; Returns: number };
+      save_shift: {
+        Args: {
+          p_id: string | null;
+          p_version: number | null;
+          p_session: string | null;
+          p_kind: ShiftKind;
+          p_starts: string;
+          p_ends: string;
+          p_assignee?: string | null;
+          p_role?: string | null;
+          p_venue?: string;
+        };
+        Returns: string;
+      };
+      set_shift_state: { Args: { p_id: string; p_version: number; p_next: ShiftState }; Returns: number };
+      record_duty: {
+        Args: {
+          p_shift: string;
+          p_version: number;
+          p_event: DutyEvent;
+          p_item?: string | null;
+          p_note?: string;
+          p_done?: boolean;
+        };
+        Returns: number;
+      };
+      my_duty: { Args: { p_shift: string }; Returns: Json };
+      active_member_names: { Args: Record<string, never>; Returns: { id: string; name: string }[] };
+      my_cover_asks: {
+        Args: Record<string, never>;
+        Returns: {
+          request_id: string;
+          shift_id: string;
+          starts_at: string;
+          ends_at: string;
+          kind: ShiftKind;
+          venue: string;
+          asked_by: string | null;
+        }[];
+      };
+      request_leave: { Args: { p_from: string; p_to: string; p_reason: string; p_covers: Json }; Returns: string };
+      respond_cover: { Args: { p_request: string; p_shift: string; p_accept: boolean }; Returns: undefined };
+      withdraw_leave: { Args: { p_id: string }; Returns: undefined };
+      decide_leave: {
+        Args: { p_id: string; p_version: number; p_approve: boolean; p_note?: string };
+        Returns: { state: LeaveState; covered: number; gaps: number };
+      };
+      assignee_load: {
+        Args: { p_from: string; p_to: string; p_role?: string | null; p_stage?: string | null };
+        Returns: {
+          user_id: string;
+          name: string;
+          has_role: boolean;
+          due_work: number;
+          clash: boolean;
+          away: boolean;
+          samples: number;
+          median_hours: number | null;
+        }[];
+      };
       set_main_paper_file: { Args: { p_file: string }; Returns: undefined };
       update_paper_file: { Args: { p_file: string; p_name: string; p_tag: string; p_note: string }; Returns: undefined };
       notify_stage_files: { Args: { p_paper: string; p_stage: string; p_files: string[] }; Returns: number };
@@ -3554,6 +3744,13 @@ export type TuteStockRow = {
   classes_next: TuteClassNeed[];
 };
 export type TuteForecastMethod = "last_month" | "avg3" | "smooth" | "trend" | "start_rule" | "none";
+export type SessionMode = "physical" | "online";
+export type SessionState = "draft" | "published" | "running" | "closed" | "cancelled";
+export type SessionCheckKind = "hall" | "link" | "staff" | "paper" | "printing" | "tutes" | "lms";
+export type ShiftKind = "class" | "invigilation" | "marking" | "office" | "meeting";
+export type ShiftState = "draft" | "published" | "cancelled";
+export type DutyEvent = "start" | "check" | "issue" | "finish";
+export type LeaveState = "pending" | "approved" | "declined" | "withdrawn";
 export type ClassMode = "physical" | "online" | "both";
 
 export type TuteClassNeed = {

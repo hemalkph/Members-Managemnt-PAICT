@@ -90,8 +90,14 @@ afterAll(() => db.end());
 
 test("the migration runs twice", async () => {
   await asOwner(db);
-  await db.query(readFileSync(MIGRATION, "utf8"));
-  await db.query(readFileSync(MIGRATION, "utf8"));
+  // This older migration redefines has_page; put the newest one back for the other test files.
+  const current = (await db.query("select pg_get_functiondef('public.has_page(text, boolean)'::regprocedure) as d")).rows[0].d;
+  try {
+    await db.query(readFileSync(MIGRATION, "utf8"));
+    await db.query(readFileSync(MIGRATION, "utf8"));
+  } finally {
+    await db.query(current);
+  }
 });
 
 describe("giving halls", () => {

@@ -27,6 +27,7 @@ import { CATEGORY_LABEL, recurringProblems } from "@/lib/work/issues";
 import { getTeamPerformance, MIN_FOR_RANKING, type MemberPerformance } from "@/lib/tasks/performance";
 import { signedAvatarUrls } from "@/lib/core/storage";
 import { createClient } from "@/lib/supabase/server";
+import { rankCandidates } from "@/lib/team/suggestions";
 
 export const metadata: Metadata = { title: "Team performance" };
 
@@ -57,7 +58,38 @@ export default async function TeamPerformancePage({ searchParams }: PageProps<"/
   const months = PERIODS.find((p) => p === raw) ?? 3;
 
   const supabase = await createClient();
-  const perf = await getTeamPerformance(supabase, months);
+  // eslint-disable-next-line react-hooks/purity -- request time, for this week's load
+  const now = Date.now();
+  const [perf, loadRes] = await Promise.all([
+    getTeamPerformance(supabase, months),
+    // Only for people who assign work: the database says no to everyone else.
+    supabase.rpc("assignee_load", {
+      p_from: new Date(now).toISOString(),
+      p_to: new Date(now + 7 * 86_400_000).toISOString(),
+      p_role: null,
+      p_stage: null,
+    }),
+  ]);
+  const load = (
+    loadRes.error
+      ? []
+      : rankCandidates(
+          (loadRes.data ?? []).map((r) => ({
+            id: r.user_id,
+            name: r.name,
+            active: true,
+            hasRole: true,
+            dueWork: r.due_work,
+            clash: r.clash,
+            away: r.away,
+            samples: 0,
+            medianHours: null,
+          })),
+        )
+  )
+    .filter((m) => m.dueWork > 0)
+    .sort((a, b) => b.dueWork - a.dueWork)
+    .slice(0, 8);
   // Blockers and corrections by kind of problem. RLS keeps each to readers of its source.
   const { data: issueRows } = await supabase
     .from("work_issues")
@@ -91,7 +123,6 @@ export default async function TeamPerformancePage({ searchParams }: PageProps<"/
     mostPages && { icon: FileTextIcon, title: "Most pages", m: mostPages, value: `${mostPages.pages} pages` },
     quickest && { icon: RabbitIcon, title: "Quickest", m: quickest, value: `${days(quickest.avgDays)} per task` },
   ].filter(Boolean) as { icon: typeof TrophyIcon; title: string; m: MemberPerformance; value: string }[];
-
 
   return (
     <div className="space-y-6">
@@ -193,6 +224,36 @@ export default async function TeamPerformancePage({ searchParams }: PageProps<"/
           </CardContent>
         </Card>
       </div>
+
+      {load.length > 0 && (
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle>This week&apos;s load</CardTitle>
+            <CardDescription>Open tasks and duties due in the next 7 days, most first</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-3">
+              {load.map((m) => (
+                <li key={m.id} className="grid gap-1.5">
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="truncate">{m.name}</span>
+                    <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                      {m.dueWork} due
+                      {m.level === "away" ? " · away some days" : m.level === "clash" ? " · on duty" : ""}
+                    </span>
+                  </div>
+                  <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-hidden>
+                    <span
+                      className={m.level === "available" ? "bg-primary block h-full" : "block h-full bg-amber-500"}
+                      style={{ width: `${(m.dueWork / Math.max(1, load[0].dueWork)) * 100}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       {problems.length > 0 && (
         <Card className="gap-3">

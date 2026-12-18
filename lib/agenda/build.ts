@@ -5,6 +5,7 @@ import type { PaperStageName } from "@/lib/supabase/database.types";
 import { formatDay, formatDayRange } from "@/lib/core/format";
 import { dateInColombo } from "@/lib/core/month";
 import { STAGE_LABEL } from "@/lib/papers";
+import { SHIFT_KIND_LABEL, clockRange } from "@/lib/sessions/time";
 
 /** My week's views, kept in the URL as ?view=. Week is the default. */
 export const WEEK_VIEWS = ["agenda", "week", "month"] as const;
@@ -13,7 +14,7 @@ export type WeekView = (typeof WEEK_VIEWS)[number];
 export type AgendaItem = {
   /** Unique across kinds. */
   key: string;
-  kind: "stage" | "task" | "returned";
+  kind: "stage" | "task" | "returned" | "shift";
   id: string;
   title: string;
   sub: string;
@@ -54,10 +55,21 @@ export type TaskRow = {
 
 export type ReturnedRow = { id: string; user_id: string; title: string; date_done: string | null };
 
+/** A published duty of mine. */
+export type ShiftRow = {
+  id: string;
+  assignee_id: string | null;
+  kind: keyof typeof SHIFT_KIND_LABEL;
+  venue: string;
+  starts_at: string;
+  ends_at: string;
+  finished_at: string | null;
+};
+
 /** Builds the member's items. Rows that belong to someone else are dropped, whatever the query returned. */
 export function buildAgenda(
   me: string,
-  rows: { stages: StageRow[]; tasks: TaskRow[]; returned: ReturnedRow[] },
+  rows: { stages: StageRow[]; tasks: TaskRow[]; returned: ReturnedRow[]; shifts?: ShiftRow[] },
 ): AgendaItem[] {
   const stages = rows.stages.filter((s) => s.owner_id === me && s.paper?.status === "in_progress");
 
@@ -122,7 +134,27 @@ export function buildAgenda(
       }),
     );
 
-  return [...fromStages, ...fromTasks, ...fromReturned];
+  const fromShifts = (rows.shifts ?? [])
+    .filter((s) => s.assignee_id === me && !s.finished_at)
+    .map((s): AgendaItem => {
+      const day = dateInColombo(s.starts_at);
+      return {
+        key: `shift:${s.id}`,
+        kind: "shift",
+        id: s.id,
+        title: `${SHIFT_KIND_LABEL[s.kind]} duty`,
+        sub: clockRange(s.starts_at, s.ends_at) + (s.venue ? ` · ${s.venue}` : ""),
+        href: `/dashboard/duty/${s.id}`,
+        first: day,
+        last: day,
+        dueAt: s.starts_at,
+        state: "open",
+        high: false,
+        canFinish: false,
+      };
+    });
+
+  return [...fromStages, ...fromTasks, ...fromReturned, ...fromShifts];
 }
 
 const byUrgency = (a: AgendaItem, b: AgendaItem) =>

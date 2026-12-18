@@ -301,6 +301,14 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
     folder: "Students",
   },
   {
+    page: "roster",
+    title: "Staff roster",
+    href: "/admin/class-ops?tab=staff",
+    icon: SchoolIcon,
+    keywords: "staff roster shifts duties invigilation cover leave",
+    section: "Team",
+  },
+  {
     page: "fee_reminders",
     title: "Fee reminders",
     href: "/admin/fee-reminders",
@@ -367,5 +375,6 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
 
 /** Admin menu, filtered to the pages this account can open (see lib/auth/page-access). */
 export function adminNav(access: Record<PageKey, AccessLevel>): NavItem[] {
-  return ADMIN_NAV.filter((i) => access[i.page] !== "none");
+  // Staff roster is a tab of Classes: list it only for people who can't open Classes.
+  return ADMIN_NAV.filter((i) => access[i.page] !== "none" && !(i.page === "roster" && access.class_ops !== "none"));
 }

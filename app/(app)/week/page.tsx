@@ -11,6 +11,8 @@ import { currentMonthKey, todayISO } from "@/lib/core/month";
 import { addDays } from "@/lib/papers";
 import { createClient } from "@/lib/supabase/server";
 import { DaysOffCard } from "@/components/team/days-off-card";
+import { LeaveRequest } from "@/components/team/leave-request";
+import { getLeaveRequests, getMyShifts } from "@/lib/sessions/queries";
 import { getTeamDirectory } from "@/lib/members/team-directory";
 import { awayOn } from "@/lib/team/availability";
 import { getTeamDaysOff } from "@/lib/team/days-off-queries";
@@ -30,10 +32,13 @@ export default async function MyWeekPage({ searchParams }: PageProps<"/week">) {
   const supabase = await createClient();
   const today = todayISO();
 
-  const [agenda, daysOff, team] = await Promise.all([
+  const [agenda, daysOff, team, myShifts, myLeave, names] = await Promise.all([
     getMyAgenda(supabase, profile.id, currentMonthKey()),
     getTeamDaysOff(supabase, today, addDays(today, AHEAD)),
     profile.is_admin ? getTeamDirectory(supabase) : Promise.resolve([]),
+    getMyShifts(supabase, profile.id, today, AHEAD),
+    getLeaveRequests(supabase, { userId: profile.id }),
+    supabase.rpc("active_member_names"),
   ]);
   // The calendar is for dated work: work sent back from review lives on My Day and My work.
   const items = agenda.filter((i) => i.kind !== "returned");
@@ -46,7 +51,7 @@ export default async function MyWeekPage({ searchParams }: PageProps<"/week">) {
         <div className="space-y-1">
           <BlurText as="h1" text="My week" className="text-2xl font-semibold tracking-tight sm:text-3xl" />
           <p className="text-muted-foreground text-sm">
-            Your paper stages and tasks by day, week or month. You also get a phone alert the evening before a stage
+            Your paper stages, tasks and duties by day, week or month. You also get a phone alert the evening before a stage
             starts.
           </p>
         </div>
@@ -66,6 +71,12 @@ export default async function MyWeekPage({ searchParams }: PageProps<"/week">) {
         me={profile.id}
         isAdmin={profile.is_admin}
         team={team.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name }))}
+        today={today}
+      />
+      <LeaveRequest
+        requests={myLeave}
+        shifts={myShifts}
+        colleagues={(names.data ?? []).filter((n) => n.id !== profile.id)}
         today={today}
       />
     </div>

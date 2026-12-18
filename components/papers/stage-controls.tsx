@@ -1,5 +1,6 @@
 "use client";
 
+import { AssigneeSuggestions } from "@/components/team/assignee-suggestions";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckIcon, LinkIcon, Loader2Icon, PencilIcon, SkipForwardIcon } from "lucide-react";
@@ -204,7 +205,15 @@ export function EditStageDialog({
           }}
         >
           <div className="grid gap-2">
-            <Label>Owner</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label>Owner</Label>
+              <AssigneeSuggestions
+                from={start ? `${start}T00:00:00+05:30` : null}
+                to={due && due >= start ? `${due}T23:59:59+05:30` : null}
+                stage={stage}
+                onPick={setOwner}
+              />
+            </div>
             <Select value={owner || NONE} onValueChange={(v) => setOwner(v === NONE ? "" : v)}>
               <SelectTrigger aria-label="Owner">
                 <SelectValue />

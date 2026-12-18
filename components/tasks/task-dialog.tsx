@@ -1,5 +1,6 @@
 "use client";
 
+import { AssigneeSuggestions } from "@/components/team/assignee-suggestions";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Loader2Icon, PaperclipIcon } from "lucide-react";
@@ -426,7 +427,15 @@ export function TaskDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
-              <Label>Member</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label>Member</Label>
+                <AssigneeSuggestions
+                  from={`${today}T00:00:00+05:30`}
+                  to={`${windowEnd}T23:59:59+05:30`}
+                  roleId={state.role_id || null}
+                  onPick={(id) => set("assignee_id", id)}
+                />
+              </div>
               <Select value={state.assignee_id} onValueChange={(v) => set("assignee_id", v)}>
                 <SelectTrigger aria-label="Member">
                   <SelectValue placeholder="Choose a member" />

@@ -44,7 +44,7 @@ const MAIN = { is_admin: true, is_main_admin: true, page_access: {} };
 const OVERVIEW_ONLY = {
   is_admin: true,
   is_main_admin: false,
-  page_access: { overview: "view", tasks: "none", papers: "none", review: "none", tutes: "none" },
+  page_access: { overview: "view", tasks: "none", papers: "none", review: "none", tutes: "none", class_ops: "none" },
 };
 const DAY = "2026-12-18";
 
@@ -95,6 +95,20 @@ describe("operations overview", () => {
       count: 3,
       detail: "9 items waiting, limit 24 h",
       href: "/admin/review?status=pending&month=2026-11",
+    });
+  });
+
+  it("counts sessions not ready once each, and duties with no one", async () => {
+    const { client } = fakeClient((table) =>
+      table === "session_checks"
+        ? { data: [{ session_id: "a" }, { session_id: "a" }, { session_id: "b" }] }
+        : { count: 1 },
+    );
+    expect(await getOperation(client, MAIN, "sessions", DAY)).toMatchObject({
+      count: 3,
+      detail: "2 sessions not ready in the next 3 days, 1 duty has no one",
+      severity: "act",
+      href: "/admin/class-ops?tab=sessions",
     });
   });
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRightIcon, FileStackIcon, FlameIcon, HourglassIcon, ListTodoIcon } from "lucide-react";
+import { ChevronRightIcon, ClockIcon, FileStackIcon, FlameIcon, HourglassIcon, ListTodoIcon } from "lucide-react";
 import { StageCountdown } from "@/components/papers/stage-countdown";
 import { Badge } from "@/components/ui/badge";
 import type { AgendaItem } from "@/lib/agenda/build";
@@ -21,10 +21,20 @@ export function AgendaRow({ item, day }: { item: AgendaItem; day?: string }) {
       <span
         className={cn(
           "flex size-8 shrink-0 items-center justify-center rounded-md",
-          item.kind === "stage" ? "bg-primary/10 text-primary" : "bg-chart-2/15 text-chart-2",
+          item.kind === "stage"
+            ? "bg-primary/10 text-primary"
+            : item.kind === "shift"
+              ? "bg-chart-4/15 text-chart-4"
+              : "bg-chart-2/15 text-chart-2",
         )}
       >
-        {item.kind === "stage" ? <FileStackIcon className="size-4" /> : <ListTodoIcon className="size-4" />}
+        {item.kind === "stage" ? (
+          <FileStackIcon className="size-4" />
+        ) : item.kind === "shift" ? (
+          <ClockIcon className="size-4" />
+        ) : (
+          <ListTodoIcon className="size-4" />
+        )}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 text-sm font-medium">

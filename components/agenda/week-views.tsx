@@ -202,7 +202,7 @@ function MonthView({ items, today, away }: { items: AgendaItem[]; today: string;
               {/* Phones: one dot per item. Wider screens: the first two titles. */}
               <span className="flex flex-wrap gap-1 sm:hidden">
                 {dayItems.slice(0, 4).map((i) => (
-                  <span key={i.key} className={cn("size-1.5 rounded-full", i.kind === "stage" ? "bg-primary" : "bg-chart-2")} />
+                  <span key={i.key} className={cn("size-1.5 rounded-full", i.kind === "stage" ? "bg-primary" : i.kind === "shift" ? "bg-chart-4" : "bg-chart-2")} />
                 ))}
               </span>
               <span className="hidden min-w-0 space-y-0.5 sm:block">

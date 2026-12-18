@@ -14,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getAllMemberRoles, roleOptionsFrom } from "@/lib/members/roles";
 import { mainAdminUnlocked, requirePage } from "@/lib/auth";
-import { accessMap, PAGES } from "@/lib/auth/page-access";
+import { accessMap, pageAccess, PAGES } from "@/lib/auth/page-access";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { isBirthdayToday } from "@/lib/members/birthday";
 import { initials } from "@/lib/core/format";
@@ -23,6 +23,8 @@ import { flattenRoles, getStructure } from "@/lib/organisation/structure";
 import { signedAvatarUrls } from "@/lib/core/storage";
 import { hasServiceRoleKey } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { LeaveApprovals } from "@/components/team/leave-approvals";
+import { getLeaveRequests, getShiftsBetween } from "@/lib/sessions/queries";
 
 export const metadata: Metadata = { title: "Members" };
 
@@ -87,6 +89,14 @@ export default async function MembersPage({ searchParams }: PageProps<"/admin/me
     const viewOnly = given.every((pg) => pages[pg.key] === "view");
     return `${given.map((pg) => pg.title).join(", ")}${viewOnly ? " (read only)" : ""}`;
   };
+  // Leave waiting for a planner. RLS shows requests only to planners and the person asking.
+  const planner = pageAccess(me, "class_ops") === "edit" || pageAccess(me, "roster") === "edit";
+  const leave =
+    pageAccess(me, "class_ops") !== "none" || pageAccess(me, "roster") !== "none"
+      ? await getLeaveRequests(supabase, { state: "pending" }).catch(() => [])
+      : [];
+  const leaveShifts = (await Promise.all(leave.map((l) => getShiftsBetween(supabase, l.from, l.to).catch(() => [])))).flat();
+  const leaveNames = new Map(everyoneRows.map((p) => [p.id, p.full_name]));
   const today = todayISO();
   const everyone = everyoneRows;
   const activeCount = everyone.filter((p) => p.is_active).length;
@@ -135,6 +145,9 @@ export default async function MembersPage({ searchParams }: PageProps<"/admin/me
           delay={0.3}
         />
       </div>
+      {leave.length > 0 && (
+        <LeaveApprovals leave={leave} shifts={leaveShifts} names={leaveNames} canDecide={planner} me={me.id} />
+      )}
 
       <MemberFilters
         sections={structure.map((s) => ({

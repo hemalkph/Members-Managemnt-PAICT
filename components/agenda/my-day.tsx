@@ -11,7 +11,9 @@ import { StatusDot } from "@/components/fx/status-dot";
 import { SwipeRow } from "@/components/reactbits/swipe-row";
 import { Button } from "@/components/ui/button";
 import { setTaskStatusAction } from "@/lib/actions/tasks";
+import { CoverAsks } from "@/components/agenda/cover-asks";
 import { groupMyDay, type AgendaItem } from "@/lib/agenda/build";
+import type { CoverAsk } from "@/lib/sessions/queries";
 import { CATEGORY_LABEL, type MyIssue } from "@/lib/work/issues";
 import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -24,12 +26,15 @@ export function MyDay({
   today,
   dateLabel,
   issues = [],
+  coverAsks = [],
 }: {
   items: AgendaItem[];
   today: string;
   dateLabel: string;
   /** Open blockers and corrections I raised or must act on. */
   issues?: MyIssue[];
+  /** Duties someone on leave asked me to cover. */
+  coverAsks?: CoverAsk[];
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -77,7 +82,7 @@ export function MyDay({
         </Link>
       </div>
 
-      {groups.length === 0 && issues.length === 0 ? (
+      {groups.length === 0 && issues.length === 0 && coverAsks.length === 0 ? (
         <p className="bg-card text-muted-foreground rounded-xl border px-4 py-3 text-sm">
           Nothing due today. Upcoming work is on{" "}
           <Link href="/week" className="text-foreground underline underline-offset-2">
@@ -86,6 +91,7 @@ export function MyDay({
         </p>
       ) : (
         <div className="bg-card divide-y rounded-xl border">
+          {coverAsks.length > 0 && <CoverAsks asks={coverAsks} />}
           {groups.map((g) => (
             <div key={g.key} className="py-1">
               <p className={cn("px-4 pt-2 pb-1 text-xs", g.key === "overdue" ? "text-destructive" : "text-muted-foreground")}>
