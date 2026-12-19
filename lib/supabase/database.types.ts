@@ -24,6 +24,14 @@ export type ConcessionRelationship = "mother" | "father" | "guardian";
 export type ConcessionAttendance = "present" | "absent" | "excused";
 export type PayoutStatus = "unpaid" | "paid";
 export type TaskStatus = "waiting" | "open" | "done" | "cancelled";
+export type ExpenseKind = "purchase" | "paid";
+export type ExpenseCategory =
+  "stationery" | "equipment" | "transport" | "venue" | "online" | "refreshments" | "repairs" | "other";
+export type ExpenseState = "pending" | "authorised" | "accepted" | "declined" | "reimbursed" | "withdrawn";
+export type ExpenseDecision = "authorise" | "accept_receipt" | "decline" | "reimburse";
+export type AssetState = "available" | "offered" | "held" | "repair" | "lost" | "retired";
+export type AssetCondition = "good" | "fair" | "damaged";
+export type AssetEvent = "offer" | "acknowledge" | "decline" | "return" | "damage" | "loss" | "repair" | "retire";
 export type PaperStageName =
   | "create_si"
   | "typeset_si"
@@ -1072,6 +1080,99 @@ export type Database = {
         Row: { user_id: string; ref: string; version: string; dismissed_at: string };
         Insert: { user_id?: string; ref: string; version: string; dismissed_at?: string };
         Update: { version?: string; dismissed_at?: string };
+        Relationships: [];
+      };
+      expense_requests: {
+        Row: {
+          id: string;
+          requested_by: string;
+          kind: ExpenseKind;
+          category: ExpenseCategory;
+          title: string;
+          note: string;
+          amount: number;
+          authorised_amount: number | null;
+          actual_amount: number | null;
+          spent_on: string | null;
+          class_id: string | null;
+          session_id: string | null;
+          payer: "me" | "organisation";
+          external_ref: string;
+          receipt_path: string | null;
+          receipt_name: string | null;
+          state: ExpenseState;
+          reimbursed_ref: string | null;
+          reimbursed_at: string | null;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        // Written only through submit_expense, add_expense_receipt, withdraw_expense and decide_expense.
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      expense_decisions: {
+        Row: {
+          id: number;
+          request_id: string;
+          decision: "submitted" | "edited" | "receipt" | "withdrawn" | ExpenseDecision;
+          decided_by: string | null;
+          note: string;
+          amount: number | null;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      cost_splits: {
+        Row: {
+          id: string;
+          source: string;
+          month: string;
+          /** [{ class_id, bp }] in basis points. */
+          shares: Json;
+          created_by: string | null;
+          created_at: string;
+          replaced_at: string | null;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      equipment_assets: {
+        Row: {
+          id: string;
+          tag: string;
+          name: string;
+          notes: string;
+          state: AssetState;
+          condition: AssetCondition;
+          holder_id: string | null;
+          due_on: string | null;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      equipment_events: {
+        Row: {
+          id: number;
+          asset_id: string;
+          event: "created" | "edited" | AssetEvent;
+          actor_id: string | null;
+          member_id: string | null;
+          condition: AssetCondition | null;
+          due_on: string | null;
+          note: string;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
         Relationships: [];
       };
       guides: {
@@ -3085,6 +3186,81 @@ export type Database = {
       };
       my_duty: { Args: { p_shift: string }; Returns: Json };
       active_member_names: { Args: Record<string, never>; Returns: { id: string; name: string }[] };
+      submit_expense: {
+        Args: {
+          p_id: string | null;
+          p_version: number;
+          p_kind: ExpenseKind;
+          p_category: ExpenseCategory;
+          p_title: string;
+          p_note: string;
+          p_amount: number;
+          p_spent_on: string | null;
+          p_class: string | null;
+          p_session: string | null;
+          p_payer: "me" | "organisation";
+          p_ref: string;
+          p_receipt_path: string | null;
+          p_receipt_name: string | null;
+        };
+        Returns: string;
+      };
+      add_expense_receipt: {
+        Args: {
+          p_id: string;
+          p_version: number;
+          p_path: string;
+          p_name: string;
+          p_actual: number;
+          p_spent_on: string;
+          p_ref: string;
+        };
+        Returns: undefined;
+      };
+      withdraw_expense: { Args: { p_id: string; p_version: number }; Returns: undefined };
+      decide_expense: {
+        Args: {
+          p_id: string;
+          p_version: number;
+          p_decision: ExpenseDecision;
+          p_note: string;
+          p_amount?: number | null;
+          p_ref?: string | null;
+        };
+        Returns: undefined;
+      };
+      money_expenses: {
+        Args: { p_from: string; p_to: string };
+        Returns: { month: string; expenses: number }[];
+      };
+      money_cost_items: {
+        Args: { p_month: string };
+        Returns: {
+          source: string;
+          kind: "printing" | "postage" | "expense";
+          label: string;
+          amount: number;
+          class_id: string | null;
+          batch_id: string | null;
+        }[];
+      };
+      save_cost_split: { Args: { p_source: string; p_month: string; p_shares: Json }; Returns: undefined };
+      save_asset: { Args: { p_id: string | null; p_tag: string; p_name: string; p_notes: string }; Returns: string };
+      move_asset: {
+        Args: {
+          p_asset: string;
+          p_version: number;
+          p_event: AssetEvent;
+          p_member?: string | null;
+          p_condition?: AssetCondition | null;
+          p_due?: string | null;
+          p_note?: string;
+        };
+        Returns: undefined;
+      };
+      remind_equipment_returns: { Args: Record<string, never>; Returns: number };
+      expense_class_options: { Args: Record<string, never>; Returns: { id: string; name: string }[] };
+      equipment_people: { Args: Record<string, never>; Returns: { id: string; name: string; is_active: boolean }[] };
       search_guides: {
         Args: { p_text?: string; p_role?: string | null; p_limit?: number };
         Returns: {

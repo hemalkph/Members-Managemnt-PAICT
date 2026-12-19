@@ -94,7 +94,7 @@ export async function getDeadlines(
  */
 export async function sendDueRemindersLater(
   supabase: SupabaseClient<Database>,
-  fn: "send_deadline_reminders" | "send_tute_stock_alerts" = "send_deadline_reminders",
+  fn: "send_deadline_reminders" | "send_tute_stock_alerts" | "remind_equipment_returns" = "send_deadline_reminders",
 ): Promise<void> {
   // Request data (the session cookie) must be read before the page finishes.
   const {

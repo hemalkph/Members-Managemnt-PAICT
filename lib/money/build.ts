@@ -6,6 +6,7 @@ import type { Database } from "@/lib/supabase/database.types";
 type Fns = Database["public"]["Functions"];
 export type IncomeRow = Fns["money_income"]["Returns"][number];
 export type CostRow = Fns["money_costs"]["Returns"][number];
+export type ExpenseMonthRow = Fns["money_expenses"]["Returns"][number];
 export type IncomeSource = IncomeRow["income_source"];
 
 export type MoneyClassCell = {
@@ -29,6 +30,8 @@ export type MoneyMonth = {
   staffClosed: boolean;
   printing: number;
   postage: number;
+  /** Accepted expense receipts, by the date they were spent. */
+  expenses: number;
   profit: number;
   /** Classes with a count but no fee: their income is left out. */
   missingFees: number;
@@ -48,13 +51,14 @@ const num = (v: number | string | null | undefined) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** One entry per month key (oldest first), joining income, costs and staff pay. */
+/** One entry per month key (oldest first), joining income, costs, staff pay and accepted expenses. */
 export function buildMoneyMonths(
   keys: string[],
   income: IncomeRow[],
   costs: CostRow[],
   staff: MonthSpend[],
   closedKeys: string[],
+  expenseRows: ExpenseMonthRow[] = [],
 ): MoneyMonth[] {
   const closed = new Set(closedKeys);
   return keys.map((key) => {
@@ -75,6 +79,7 @@ export function buildMoneyMonths(
     const staffPay = num(staff.find((s) => s.key === key)?.spent);
     const printing = num(cost?.printing);
     const postage = num(cost?.postage);
+    const expenses = num(expenseRows.find((e) => dateToMonthKey(e.month) === key)?.expenses);
     return {
       key,
       label: monthLabel(key, "short"),
@@ -84,7 +89,8 @@ export function buildMoneyMonths(
       staffClosed: closed.has(key),
       printing,
       postage,
-      profit: totalIncome - staffPay - printing - postage,
+      expenses,
+      profit: totalIncome - staffPay - printing - postage - expenses,
       missingFees: classes.filter((c) => c.source === "no_fee").length,
     };
   });

@@ -39,8 +39,14 @@ const goodPayload = (phone: string) => ({
   consent: true,
 });
 
+// The rerun below swaps in an older has_page; the newest goes back once this file is done.
+let newestHasPage = "";
+
 beforeAll(async () => {
   db = await session();
+  await asOwner(db);
+  newestHasPage = (await db.query("select pg_get_functiondef('public.has_page(text, boolean)'::regprocedure) as d"))
+    .rows[0].d;
   admin = { kind: "user", id: await createPerson(db, { admin: true }), aal: "aal2" };
   editorId = await createPerson(db, { pageAccess: { al_results: "edit" } });
   editor = { kind: "user", id: editorId, aal: "aal2" };
@@ -51,7 +57,11 @@ beforeAll(async () => {
     "insert into public.al_campaigns (exam_year, title) values (2031, 'Test 2031 A/L') returning id, public_token",
   );
 });
-afterAll(() => db.end());
+afterAll(async () => {
+  await asOwner(db);
+  await db.query(newestHasPage);
+  await db.end();
+});
 
 describe("A/L results", () => {
   test("the migration runs twice", async () => {

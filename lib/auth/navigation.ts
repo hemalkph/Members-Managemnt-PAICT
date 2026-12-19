@@ -3,6 +3,7 @@ import {
   BackpackIcon,
   BookCopyIcon,
   BookOpenTextIcon,
+  ProjectorIcon,
   TruckIcon,
   BarChart3Icon,
   BriefcaseBusinessIcon,
@@ -318,6 +319,14 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
     section: "Team",
   },
   {
+    page: "equipment",
+    title: "Equipment",
+    href: "/admin/class-ops?tab=equipment",
+    icon: ProjectorIcon,
+    keywords: "equipment projector laptop custody assets issue return repair",
+    section: "Team",
+  },
+  {
     page: "roster",
     title: "Staff roster",
     href: "/admin/class-ops?tab=staff",
@@ -395,6 +404,9 @@ export function adminNav(access: Record<PageKey, AccessLevel>): NavItem[] {
   // Staff roster is a tab of Classes: list it only for people who can't open Classes.
   // Guides are on everyone's My work menu, so the admin menu leaves them out.
   return ADMIN_NAV.filter(
-    (i) => access[i.page] !== "none" && i.page !== "guides" && !(i.page === "roster" && access.class_ops !== "none"),
+    (i) =>
+      access[i.page] !== "none" &&
+      i.page !== "guides" &&
+      !((i.page === "roster" || i.page === "equipment") && access.class_ops !== "none"),
   );
 }

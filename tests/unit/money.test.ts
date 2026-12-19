@@ -45,6 +45,22 @@ describe("buildMoneyMonths", () => {
     expect(nov).toMatchObject({ income: 10000, staff: 4000, printing: 1500, postage: 500, profit: 4000 });
   });
 
+  test("accepted expenses are a cost too, so the old profit less them is the new profit", () => {
+    const build = (expenses: { month: string; expenses: number }[] = []) =>
+      buildMoneyMonths(
+        ["2026-11"],
+        [income({ income: 10000 })],
+        [cost("2026-11-01", 1500, 500)],
+        [staff("2026-11", 4000)],
+        [],
+        expenses,
+      )[0];
+    const before = build();
+    const after = build([{ month: "2026-11-01", expenses: 1200 }]);
+    expect(after.expenses).toBe(1200);
+    expect(after.profit).toBe(before.profit - 1200);
+  });
+
   test("staffClosed follows closed months", () => {
     const months = buildMoneyMonths(["2026-10", "2026-11"], [], [], [], ["2026-10"]);
     expect(months.map((m) => [m.key, m.staffClosed])).toEqual([
