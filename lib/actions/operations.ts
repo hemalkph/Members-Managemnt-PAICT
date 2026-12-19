@@ -3,6 +3,7 @@
 import type { ActionResult } from "@/lib/core/action-result";
 import { getActionContext } from "@/lib/auth";
 import { todayISO } from "@/lib/core/month";
+import { getBriefing, type Briefing } from "@/lib/operations/briefing";
 import { getOperation } from "@/lib/operations/queries";
 import { isOperationKey, type OperationGroup } from "@/lib/operations/summary";
 
@@ -16,4 +17,15 @@ export async function refreshOperationAction(key: string): Promise<ActionResult<
   if (!ctx) return { ok: true, message: "", data: null };
   const group = await getOperation(ctx.supabase, ctx.profile, key, todayISO());
   return { ok: true, message: "", data: group };
+}
+
+/** Read the briefing again, for today and with the caller's access as it is now. */
+export async function refreshBriefingAction(): Promise<ActionResult<Briefing | null>> {
+  const ctx = await getActionContext({ page: "overview" });
+  if (!ctx) return { ok: true, message: "", data: null };
+  try {
+    return { ok: true, message: "", data: await getBriefing(ctx.supabase, ctx.profile, todayISO()) };
+  } catch {
+    return { ok: false, error: "Could not refresh the briefing. Try again." };
+  }
 }

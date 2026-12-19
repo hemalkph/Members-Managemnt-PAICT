@@ -18,6 +18,9 @@ export type WorkIssueCategory =
   | "missing_part"
   | "language"
   | "other";
+export type AutomationTrigger = "library.final" | "session.published" | "blocker.raised";
+export type AutomationState = "draft" | "active" | "paused" | "archived";
+export type AutomationRunState = "done" | "failed" | "skipped";
 export type ConcessionCard = "free" | "half" | "paid";
 export type ConcessionStatus = "applied" | "verified" | "under_review" | "ended";
 export type ConcessionRelationship = "mother" | "father" | "guardian";
@@ -1121,6 +1124,55 @@ export type Database = {
           note: string;
           amount: number | null;
           created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      automations: {
+        Row: {
+          id: string;
+          state: AutomationState;
+          version: number;
+          owner_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      automation_versions: {
+        Row: {
+          automation_id: string;
+          version: number;
+          name: string;
+          trigger: AutomationTrigger;
+          condition: Json;
+          actions: Json;
+          saved_by: string | null;
+          saved_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      automation_runs: {
+        Row: {
+          id: string;
+          automation_id: string;
+          version: number;
+          event_key: string;
+          step: number;
+          source_id: string;
+          label: string;
+          state: AutomationRunState;
+          told: number;
+          task_id: string | null;
+          error: string | null;
+          attempts: number;
+          created_at: string;
+          finished_at: string | null;
         };
         Insert: { [_ in never]: never };
         Update: { [_ in never]: never };
@@ -3243,6 +3295,37 @@ export type Database = {
           class_id: string | null;
           batch_id: string | null;
         }[];
+      };
+      preview_automation: {
+        Args: { p_trigger: string; p_condition: Json; p_actions: Json };
+        Returns: {
+          happened_at: string;
+          label: string;
+          step: number;
+          kind: "notify" | "task";
+          people: string[];
+          title: string;
+          body: string;
+          due_days: number | null;
+          problem: string | null;
+        }[];
+      };
+      save_automation: {
+        Args: {
+          p_id: string | null;
+          p_version: number | null;
+          p_name: string;
+          p_trigger: string;
+          p_condition: Json;
+          p_actions: Json;
+        };
+        Returns: string;
+      };
+      set_automation_state: { Args: { p_id: string; p_version: number; p_next: string }; Returns: undefined };
+      retry_automation_run: { Args: { p_run: string }; Returns: AutomationRunState };
+      daily_briefing: {
+        Args: { p_day: string };
+        Returns: { section: string; key: string; total: number; fresh: number; names: string[] | null }[];
       };
       save_cost_split: { Args: { p_source: string; p_month: string; p_shares: Json }; Returns: undefined };
       save_asset: { Args: { p_id: string | null; p_tag: string; p_name: string; p_notes: string }; Returns: string };

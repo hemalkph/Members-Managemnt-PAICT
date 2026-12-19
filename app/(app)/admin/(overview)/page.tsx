@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { DailyBriefing } from "@/components/admin/daily-briefing";
 import { OperationCard } from "@/components/admin/operations-panel";
 import { ReviewDesk } from "@/components/admin/review-desk";
 import { CardBoundary } from "@/components/card-error";
@@ -24,6 +25,7 @@ import { formatBirthday } from "@/lib/members/birthday";
 import { getBirthdays } from "@/lib/members/birthday-queries";
 import { getCurrentNotices } from "@/lib/notifications/notices";
 import { getStructure } from "@/lib/organisation/structure";
+import { getBriefing } from "@/lib/operations/briefing";
 import { getOperation } from "@/lib/operations/queries";
 import { visibleOperations, type OperationKey } from "@/lib/operations/summary";
 import { waitingHours } from "@/lib/review/waiting";
@@ -67,6 +69,14 @@ export default async function AdminDashboardPage() {
           </CardBoundary>
         )}
       </div>
+
+      {operations.length > 0 && (
+        <CardBoundary label="the briefing" className="min-h-44">
+          <Suspense fallback={<Skeleton className="h-44 rounded-xl" />}>
+            <BriefingSection supabase={supabase} profile={profile} today={today} />
+          </Suspense>
+        </CardBoundary>
+      )}
 
       {operations.length > 0 && (
         <section aria-labelledby="attention" className="space-y-2">
@@ -116,6 +126,18 @@ export default async function AdminDashboardPage() {
 }
 
 type Client = Awaited<ReturnType<typeof createClient>>;
+
+async function BriefingSection({
+  supabase,
+  profile,
+  today,
+}: {
+  supabase: Client;
+  profile: Parameters<typeof visibleOperations>[0];
+  today: string;
+}) {
+  return <DailyBriefing initial={await getBriefing(supabase, profile, today)} />;
+}
 
 async function Operation({
   supabase,
