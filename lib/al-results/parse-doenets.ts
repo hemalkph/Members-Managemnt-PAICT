@@ -64,9 +64,10 @@ function parseRank(raw: string): number | null {
 }
 
 function parseZScore(raw: string): number | null {
-  const cleaned = raw.trim();
+  // doenets.lk drops the leading zero ("-.3295") and may use a typographic minus.
+  const cleaned = raw.trim().replace(/^[\u2212\u2013\u2014]/, "-");
   if (!cleaned || /^[-–—]+$|^n\/?a$|^absent$|^ab$|^withheld$/i.test(cleaned)) return null;
-  const m = cleaned.match(/^([+-]?\d(?:\.\d{1,4})?)/);
+  const m = cleaned.match(/^([+-]?(?:\d(?:\.\d{1,4})?|\.\d{1,4}))/);
   if (!m) return null;
   const n = Number(m[1]);
   if (!Number.isFinite(n) || n < -5 || n > 5) return null;
