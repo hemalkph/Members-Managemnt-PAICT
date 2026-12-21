@@ -215,9 +215,11 @@ export function StudentResultDrawer({
     if (parsed.examIndexNumber) setExamIndex(parsed.examIndexNumber);
     if (parsed.doeName) setDoeName(parsed.doeName);
     if (parsed.stream) setStream(parsed.stream);
-    if (parsed.zScore !== null) setZScore(String(parsed.zScore));
-    if (parsed.districtRank !== null) setDistrictRank(String(parsed.districtRank));
-    if (parsed.islandRank !== null) setIslandRank(String(parsed.islandRank));
+    // A whole result box (it has an index number) is the truth: a "-" there means no rank, so clear old values.
+    const wholeResult = Boolean(parsed.examIndexNumber);
+    if (parsed.zScore !== null || wholeResult) setZScore(parsed.zScore !== null ? String(parsed.zScore) : "");
+    if (parsed.districtRank !== null || wholeResult) setDistrictRank(parsed.districtRank !== null ? String(parsed.districtRank) : "");
+    if (parsed.islandRank !== null || wholeResult) setIslandRank(parsed.islandRank !== null ? String(parsed.islandRank) : "");
     if (parsed.generalEnglishGrade) setGeneralEnglish(parsed.generalEnglishGrade);
     if (parsed.commonGeneralTest) setCommonGeneralTest(parsed.commonGeneralTest);
     if (parsed.subjects.length > 0) {
@@ -638,7 +640,7 @@ export function StudentResultDrawer({
                       value={zScore}
                       disabled={!canEdit}
                       onChange={(e) => setZScore(e.target.value)}
-                      placeholder="1.8452"
+                      placeholder="None"
                       className="font-mono tabular-nums"
                     />
                   </div>
@@ -652,7 +654,7 @@ export function StudentResultDrawer({
                       value={districtRank}
                       disabled={!canEdit}
                       onChange={(e) => setDistrictRank(e.target.value.replace(/\D/g, ""))}
-                      placeholder="14"
+                      placeholder="None"
                       className="font-mono tabular-nums"
                     />
                   </div>
@@ -666,7 +668,7 @@ export function StudentResultDrawer({
                       value={islandRank}
                       disabled={!canEdit}
                       onChange={(e) => setIslandRank(e.target.value.replace(/\D/g, ""))}
-                      placeholder="285"
+                      placeholder="None"
                       className="font-mono tabular-nums"
                     />
                   </div>

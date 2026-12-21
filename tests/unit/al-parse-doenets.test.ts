@@ -90,4 +90,14 @@ INFORMATION & COMMUNICATION TECHNOLOGY: A
     expect(res.nicMismatch).toBe(true);
     expect(res.warnings[0]).toContain("does not match");
   });
+  test("reads a Z-score that doenets.lk shows without a leading zero", () => {
+    const paste = `Index Number\n9900011\nDistrict Rank\n-\nIsland Rank\n-\nZ-Score\n-.3295\nSubject Stream\nENGINEERING TECHNOLOGY`;
+    const res = parseDoenetsText(paste);
+    expect(res.zScore).toBe(-0.3295);
+    expect(res.districtRank).toBeNull();
+    expect(res.islandRank).toBeNull();
+    expect(parseDoenetsText("Z-Score\n.5123").zScore).toBe(0.5123);
+    expect(parseDoenetsText("Z-Score\n\u2212.3295").zScore).toBe(-0.3295);
+    expect(parseDoenetsText("Z-Score\n+1.2").zScore).toBe(1.2);
+  });
 });
