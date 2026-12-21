@@ -15,6 +15,7 @@ const HELPER_DOT = { success: "bg-success", warning: "bg-warning", outline: "bg-
 export function MyQueueCard({
   left,
   collectedPct,
+  progressLabel = "of the batch collected",
   helper,
   canEdit,
   busy,
@@ -26,6 +27,8 @@ export function MyQueueCard({
 }: {
   left: number;
   collectedPct: number;
+  /** What the ring counts, after the percent. */
+  progressLabel?: string;
   helper: DoenetsHelper;
   canEdit: boolean;
   busy: boolean;
@@ -65,7 +68,7 @@ export function MyQueueCard({
               "Your queue is clear"
             )}
           </button>
-          <p className="text-xs text-slate-500 dark:text-white/60">{collectedPct}% of the batch collected</p>
+          <p className="text-xs text-slate-500 dark:text-white/60">{collectedPct}% {progressLabel}</p>
         </div>
       </div>
 

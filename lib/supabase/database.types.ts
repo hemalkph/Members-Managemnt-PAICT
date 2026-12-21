@@ -3901,6 +3901,34 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: { id: string; full_name: string; is_admin: boolean }[];
       };
+      al_campaign_team: {
+        Args: { p_campaign: string };
+        Returns: { id: string; full_name: string; is_admin: boolean; is_helper: boolean }[];
+      };
+      al_my_helper_campaigns: {
+        Args: Record<PropertyKey, never>;
+        Returns: { id: string; title: string; exam_year: number }[];
+      };
+      al_helper_candidates: {
+        Args: { p_campaign: string };
+        Returns: { id: string; full_name: string }[];
+      };
+      al_helper_add: {
+        Args: { p_campaign: string; p_user: string };
+        Returns: undefined;
+      };
+      al_helper_remove: {
+        Args: { p_campaign: string; p_user: string };
+        Returns: number;
+      };
+      al_helper_save_result: {
+        Args: { p_student_id: string; p_result: Json };
+        Returns: string;
+      };
+      al_is_helper: {
+        Args: { p_campaign: string };
+        Returns: boolean;
+      };
       mark_students_import: {
         Args: { p_rows: Json; p_save: boolean };
         Returns: {

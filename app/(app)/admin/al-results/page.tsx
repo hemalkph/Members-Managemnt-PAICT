@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { AlResultsWorkspace } from "@/components/al-results/al-results-workspace";
+import { requireAlResults } from "@/lib/al-results/access";
 import {
   getAlCampaigns,
   getAlCampaignStudents,
   getAlCampaignSubmissions,
+  getAlHelperCampaigns,
   getAlTeamMembers,
 } from "@/lib/al-results/queries";
-import { requirePage } from "@/lib/auth";
 import { getSiteUrl } from "@/lib/core/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,21 +18,24 @@ function param(value: string | string[] | undefined) {
 }
 
 export default async function AlResultsAdminPage({ searchParams }: PageProps<"/admin/al-results">) {
-  const { profile, canEdit } = await requirePage("al_results");
+  const { profile, role } = await requireAlResults();
+  const helper = role === "helper";
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const [campaigns, team] = await Promise.all([getAlCampaigns(supabase), getAlTeamMembers(supabase)]);
+  // Helpers only know their batches' titles, and only read the students they claimed.
+  const campaigns = helper ? await getAlHelperCampaigns(supabase) : await getAlCampaigns(supabase);
 
   const requestedId = param(sp.campaign);
   const selectedCampaign = campaigns.find((c) => c.id === requestedId) ?? campaigns[0] ?? null;
 
-  const [students, submissions] = selectedCampaign
+  const [students, submissions, team] = selectedCampaign
     ? await Promise.all([
         getAlCampaignStudents(supabase, selectedCampaign.id),
-        getAlCampaignSubmissions(supabase, selectedCampaign.id),
+        helper ? Promise.resolve([]) : getAlCampaignSubmissions(supabase, selectedCampaign.id),
+        helper ? Promise.resolve([]) : getAlTeamMembers(supabase, selectedCampaign.id),
       ])
-    : [[], []];
+    : [[], [], helper ? [] : await getAlTeamMembers(supabase, null)];
 
   return (
     <AlResultsWorkspace
@@ -43,7 +47,7 @@ export default async function AlResultsAdminPage({ searchParams }: PageProps<"/a
       currentUserId={profile.id}
       currentUserName={profile.full_name || profile.email}
       siteUrl={getSiteUrl()}
-      canEdit={canEdit}
+      role={role}
     />
   );
 }

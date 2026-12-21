@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { startTransition as startLiveUpdate, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AwardIcon,
@@ -13,6 +13,7 @@ import { BatchToolsMenu } from "@/components/al-results/batch-tools-menu";
 import { StudentFilterBar } from "@/components/al-results/student-filter-bar";
 import { SelectionBar, StudentsTable } from "@/components/al-results/students-table";
 import { MyQueueCard } from "@/components/al-results/my-queue-card";
+import { useAlLive } from "@/components/al-results/use-al-live";
 import { useDoenetsHelper } from "@/components/al-results/use-doenets-helper";
 import { EmptyState } from "@/components/empty-state";
 import { Desk } from "@/components/fx/desk";
@@ -24,8 +25,9 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 // Loaded only when first opened, so the page itself starts small.
-const AlAnalyticsPanel = dynamic(() => import("@/components/al-results/al-analytics-panel").then((m) => m.AlAnalyticsPanel), { ssr: false });
-const AlTeamProgressPanel = dynamic(() => import("@/components/al-results/al-analytics-panel").then((m) => m.AlTeamProgressPanel), { ssr: false });
+const AnalyticsLivePanel = dynamic(() => import("@/components/al-results/analytics-live-panel").then((m) => m.AnalyticsLivePanel), { ssr: false });
+const TeamLivePanel = dynamic(() => import("@/components/al-results/team-live-panel").then((m) => m.TeamLivePanel), { ssr: false });
+const HelpersDialog = dynamic(() => import("@/components/al-results/helpers-dialog").then((m) => m.HelpersDialog), { ssr: false });
 const AutoDistributeDialog = dynamic(() => import("@/components/al-results/auto-distribute-dialog").then((m) => m.AutoDistributeDialog), { ssr: false });
 const CreateBatchDialog = dynamic(() => import("@/components/al-results/campaign-dialogs").then((m) => m.CreateBatchDialog), { ssr: false });
 const DoenetsHelperDialog = dynamic(() => import("@/components/al-results/doenets-helper-dialog").then((m) => m.DoenetsHelperDialog), { ssr: false });
@@ -41,8 +43,10 @@ import {
   rotateAlCampaignTokenAction,
   updateAlCampaignSettingsAction,
 } from "@/lib/actions/al-results";
-import { alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
-import { ARROW_KEY_WIDGETS, canStepStudents } from "@/lib/al-results/panel-rules";
+import { alFoundToday, alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
+import { mergeAlChanges } from "@/lib/al-results/live-merge";
+import type { AlRole } from "@/lib/al-results/role";
+import { alVisibleParts, ARROW_KEY_WIDGETS, canStepStudents, type AlTabKey } from "@/lib/al-results/panel-rules";
 import {
   DEFAULT_AL_FILTERS,
   filterAlStudents,
@@ -72,7 +76,7 @@ export function AlResultsWorkspace({
   currentUserId,
   currentUserName,
   siteUrl,
-  canEdit,
+  role,
 }: {
   campaigns: AlCampaign[];
   selectedCampaign: AlCampaign | null;
@@ -82,8 +86,11 @@ export function AlResultsWorkspace({
   currentUserId: string;
   currentUserName: string;
   siteUrl: string;
-  canEdit: boolean;
+  role: AlRole;
 }) {
+  const canEdit = role === "manager";
+  const parts = alVisibleParts(role);
+  const startPreset = (list: AlStudent[]) => (role === "helper" ? "all" : defaultAlPreset(list));
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -94,12 +101,12 @@ export function AlResultsWorkspace({
     setStudents(initialStudents);
   }
 
-  const [preset, setPreset] = useState<AlQualityPreset>(() => defaultAlPreset(initialStudents));
+  const [preset, setPreset] = useState<AlQualityPreset>(() => startPreset(initialStudents));
   const [campaignState, setCampaignState] = useState<AlCampaign | null>(selectedCampaign);
   const [prevSelectedCampaign, setPrevSelectedCampaign] = useState(selectedCampaign);
   if (selectedCampaign !== prevSelectedCampaign) {
     // Only a different batch resets the filter; a refresh of the same one keeps it.
-    if (selectedCampaign?.id !== prevSelectedCampaign?.id) setPreset(defaultAlPreset(initialStudents));
+    if (selectedCampaign?.id !== prevSelectedCampaign?.id) setPreset(startPreset(initialStudents));
     setPrevSelectedCampaign(selectedCampaign);
     setCampaignState(selectedCampaign);
   }
@@ -125,6 +132,7 @@ export function AlResultsWorkspace({
   const [messageOpen, setMessageOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [helperOpen, setHelperOpen] = useState(false);
+  const [helpersOpen, setHelpersOpen] = useState(false);
   const helper = useDoenetsHelper();
 
   // Dialogs and the drawer load their code only once they are first opened.
@@ -137,6 +145,7 @@ export function AlResultsWorkspace({
     message: messageOpen,
     send: sendOpen,
     helper: helperOpen,
+    helpers: helpersOpen,
     drawer: openStudentId !== null,
   };
   for (const [key, isOpen] of Object.entries(openFlags)) {
@@ -150,6 +159,15 @@ export function AlResultsWorkspace({
   }, []);
 
   const [busy, startTransition] = useTransition();
+
+  // Live: other people's saves and claims arrive here, and who has the batch open.
+  const live = useAlLive({
+    campaignId: campaignState?.id ?? null,
+    me: { id: currentUserId, name: currentUserName },
+    working: openStudentId !== null,
+    onChanges: (changes) => startLiveUpdate(() => setStudents((prev) => mergeAlChanges(prev, changes))),
+    onFlood: () => router.refresh(),
+  });
 
   const memberNameById = useMemo(() => new Map(team.map((m) => [m.id, m.fullName])), [team]);
 
@@ -183,7 +201,10 @@ export function AlResultsWorkspace({
     [students, preset],
   );
 
-  const analytics = useMemo(() => computeAlAnalytics(presetStudents, team), [presetStudents, team]);
+  // Charts and team numbers follow a deferred copy, so live changes never hold up typing or the table.
+  const deferredPresetStudents = useDeferredValue(presetStudents);
+  const deferredStudents = useDeferredValue(students);
+  const analytics = useMemo(() => computeAlAnalytics(deferredPresetStudents, team), [deferredPresetStudents, team]);
 
   const myQueueCount = useMemo(
     () =>
@@ -377,7 +398,7 @@ export function AlResultsWorkspace({
         .join(" · ")
     : "Collect and check national A/L results for PA ICT batches";
 
-  const statItems: TaskKpiItem[] = [
+  const allStatItems: TaskKpiItem[] = [
     {
       key: "cohort",
       label: "Students",
@@ -420,7 +441,26 @@ export function AlResultsWorkspace({
     },
   ];
 
-  const viewTabs: SlidingTab[] = [
+  // Helpers see their own two numbers only.
+  const statItems: TaskKpiItem[] =
+    parts.kpis === "mine"
+      ? [
+          {
+            key: "left",
+            label: "Left in my queue",
+            value: myQueueCount,
+            hint: myQueueCount > 0 ? "Claimed or assigned to you" : "Claim the next student",
+          },
+          {
+            key: "today",
+            label: "Found by me today",
+            value: alFoundToday(students, currentUserId),
+            hint: "Results you saved today",
+          },
+        ]
+      : allStatItems;
+
+  const viewTabs: SlidingTab[] = ([
     { key: "students", label: "Students", count: filteredStudents.length, onSelect: () => setActiveTab("students") },
     {
       key: "submissions",
@@ -430,7 +470,7 @@ export function AlResultsWorkspace({
     },
     { key: "analytics", label: "Analytics", onSelect: () => setActiveTab("analytics") },
     { key: "team", label: "Team", onSelect: () => setActiveTab("team") },
-  ];
+  ] satisfies (SlidingTab & { key: AlTabKey })[]).filter((t) => parts.tabs.includes(t.key));
 
   const cohortTabs: SlidingTab[] = QUALITY_PRESETS.map((p) => ({
     key: p.key,
@@ -469,6 +509,7 @@ export function AlResultsWorkspace({
                   </SelectContent>
                 </Select>
               )}
+              {parts.batchTools && (
               <BatchToolsMenu
                 canEdit={canEdit}
                 hasCampaign={Boolean(campaignState)}
@@ -481,17 +522,19 @@ export function AlResultsWorkspace({
                 onAskForResults={() => setSendOpen(true)}
                 onExportCsv={handleExportCsv}
               />
+              )}
             </div>
           </div>
 
-          {campaignState && students.length > 0 && (
+          {campaignState && (students.length > 0 || role === "helper") && (
             <div className="grid gap-4 lg:grid-cols-12">
               <MyQueueCard
                 className="lg:col-span-5"
                 left={myQueueCount}
                 collectedPct={analytics.completionPct}
+                progressLabel={role === "helper" ? "of your students collected" : undefined}
                 helper={helper}
-                canEdit={canEdit}
+                canEdit={role !== "viewer"}
                 busy={busy}
                 showingMine={activeTab === "students" && filters.assignee === "mine"}
                 onClaimNext={handleClaimNext}
@@ -506,7 +549,7 @@ export function AlResultsWorkspace({
           )}
         </Desk>
 
-        {!canEdit && <ReadOnlyNotice />}
+        {role === "viewer" && <ReadOnlyNotice />}
 
         {!campaignState ? (
           <EmptyState
@@ -524,13 +567,21 @@ export function AlResultsWorkspace({
           />
         ) : (
           <div className="space-y-4">
-            <div className="max-w-full overflow-x-auto">
-              <SlidingTabs aria-label="A/L Results views" tabs={viewTabs} value={activeTab} />
-            </div>
+            {viewTabs.length > 1 && (
+              <div className="max-w-full overflow-x-auto">
+                <SlidingTabs aria-label="A/L Results views" tabs={viewTabs} value={activeTab} />
+              </div>
+            )}
 
             {activeTab === "students" && (
               <div className="space-y-4">
-              {students.length === 0 ? (
+              {students.length === 0 && role === "helper" ? (
+                <EmptyState
+                  icon={AwardIcon}
+                  title="No students yet"
+                  description="Claim the next student to start, or ask an A/L Results admin to give you some."
+                />
+              ) : students.length === 0 ? (
                 <EmptyState
                   icon={FileUpIcon}
                   title="Upload Results.xlsx to load students"
@@ -546,9 +597,11 @@ export function AlResultsWorkspace({
                 />
               ) : (
                 <>
-                  <div className="max-w-full overflow-x-auto">
-                    <SlidingTabs aria-label="Which students" tabs={cohortTabs} value={preset} />
-                  </div>
+                  {parts.cohorts && (
+                    <div className="max-w-full overflow-x-auto">
+                      <SlidingTabs aria-label="Which students" tabs={cohortTabs} value={preset} />
+                    </div>
+                  )}
 
                   <StudentFilterBar
                     filters={filters}
@@ -560,6 +613,7 @@ export function AlResultsWorkspace({
                     districts={distinctDistricts}
                     institutes={distinctInstitutes}
                     searchRef={searchInputRef}
+                    showAssignee={parts.assignedFilter}
                   />
 
                   {canEdit && selectedIds.size > 0 && (
@@ -580,7 +634,7 @@ export function AlResultsWorkspace({
                     page={safePage}
                     totalPages={totalPages}
                     pageSize={pageSize}
-                    canEdit={canEdit}
+                    canEdit={parts.selection}
                     selectedIds={selectedIds}
                     openStudentId={openStudentId}
                     sortField={sortField}
@@ -621,8 +675,9 @@ export function AlResultsWorkspace({
             )}
 
             {activeTab === "analytics" && (
-              <AlAnalyticsPanel
+              <AnalyticsLivePanel
                 analytics={analytics}
+                students={deferredPresetStudents}
                 onSelectStudent={(s) => setOpenStudentId(s.id)}
                 onShowStudents={(next) => {
                   setFilters({ ...DEFAULT_AL_FILTERS, ...next });
@@ -634,18 +689,33 @@ export function AlResultsWorkspace({
             )}
 
             {activeTab === "team" && (
-              <AlTeamProgressPanel
-                analytics={analytics}
-                canEdit={canEdit}
+              <TeamLivePanel
+                students={deferredStudents}
+                team={team}
+                online={live.online}
+                connected={live.connected}
+                canManage={canEdit}
+                onAddHelper={() => setHelpersOpen(true)}
                 onOpenDistribute={() => setDistributeOpen(true)}
                 onFilterByMember={(memberId) => {
                   setFilter("assignee", memberId);
                   setActiveTab("students");
                   setPage(0);
                 }}
+                onOpenStudent={setOpenStudentId}
               />
             )}
           </div>
+        )}
+
+        {campaignState && canEdit && mounted("helpers") && (
+          <HelpersDialog
+            open={helpersOpen}
+            onOpenChange={setHelpersOpen}
+            campaignId={campaignState.id}
+            batchTitle={campaignState.title}
+            helpers={team.filter((m) => m.isHelper)}
+          />
         )}
 
         {mounted("helper") && <DoenetsHelperDialog open={helperOpen} onOpenChange={setHelperOpen} helper={helper} />}
@@ -659,7 +729,7 @@ export function AlResultsWorkspace({
             messageTemplate={messageTemplate}
             senderName={currentUserName}
             team={team}
-            canEdit={canEdit}
+            parts={parts.drawer}
             hasPrev={openIndex > 0}
             hasNext={openIndex >= 0 && openIndex + 1 < filteredStudents.length}
             onClose={() => setOpenStudentId(null)}
