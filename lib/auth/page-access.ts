@@ -25,6 +25,8 @@ export type PageKey =
   | "class_ops"
   | "tutes"
   | "post"
+  | "post_pack"
+  | "post_label"
   | "structure"
   | "activity";
 
@@ -41,6 +43,10 @@ export type PageInfo = {
   forMembers?: boolean;
   /** The page has nothing to edit, so "Read only" makes no difference. */
   viewOnly?: boolean;
+  /** Off by default, even for admins: given only on purpose (main admins still have everything). */
+  explicit?: boolean;
+  /** A job inside another page: no menu entry of its own, it opens that page. */
+  within?: PageKey;
 };
 
 export const PAGES: PageInfo[] = [
@@ -76,6 +82,10 @@ export const PAGES: PageInfo[] = [
   { key: "tutes", title: "Tute stock", href: "/admin/tutes", forMembers: true },
   // Postal addresses of Online students: give it only to staff who post the tutes.
   { key: "post", title: "Speed Post", href: "/admin/post", forMembers: true },
+  // Jobs on a released Speed Post round. A coordinator also assigns the person to each round.
+  // Packing: trays, books and counts only (no names or addresses). Labels: that round's delivery details.
+  { key: "post_pack", title: "Speed Post packing", href: "/admin/post", forMembers: true, viewOnly: true, explicit: true, within: "post" },
+  { key: "post_label", title: "Speed Post labels and tracking", href: "/admin/post", forMembers: true, viewOnly: true, explicit: true, within: "post" },
   { key: "structure", title: "Sections & roles", href: "/admin/structure" },
   { key: "activity", title: "Activity log", href: "/admin/activity", mainOnly: true },
 ];
@@ -95,7 +105,7 @@ export function editablePages(account: AccountType): PageInfo[] {
 export function defaultAccess(account: AccountType, key: PageKey): AccessLevel {
   const page = PAGE_BY_KEY[key];
   if (account.is_admin && account.is_main_admin) return "edit";
-  if (page.mainOnly) return "none";
+  if (page.mainOnly || page.explicit) return "none";
   return account.is_admin ? "edit" : "none";
 }
 

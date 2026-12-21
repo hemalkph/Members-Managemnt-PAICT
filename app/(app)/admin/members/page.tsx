@@ -78,7 +78,7 @@ export default async function MembersPage({ searchParams }: PageProps<"/admin/me
     const pages = accessMap(p);
     if (p.is_admin) {
       if (!p.page_access) return null;
-      const off = PAGES.filter((pg) => !pg.mainOnly && pages[pg.key] === "none").length;
+      const off = PAGES.filter((pg) => !pg.mainOnly && !pg.explicit && pages[pg.key] === "none").length;
       const view = PAGES.filter((pg) => pages[pg.key] === "view").length;
       return [off ? `${off} hidden` : null, view ? `${view} read only` : null].filter(Boolean).join(" · ") || null;
     }

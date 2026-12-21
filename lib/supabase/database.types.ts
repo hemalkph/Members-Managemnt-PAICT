@@ -403,6 +403,7 @@ export type Database = {
           is_active: boolean;
           sort_order: number;
           created_at: string;
+          post_pilot: boolean;
         };
         Insert: { id?: string; name: string; is_active?: boolean; sort_order?: number };
         Update: { name?: string; is_active?: boolean; sort_order?: number };
@@ -2084,6 +2085,23 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      post_cards: {
+        Row: {
+          id: string;
+          batch_id: string;
+          class_id: string | null;
+          name: string;
+          code: string | null;
+          ref_pattern: string | null;
+          is_default: boolean;
+          archived_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       post_rounds: {
         Row: {
           id: string;
@@ -2096,6 +2114,9 @@ export type Database = {
           created_at: string;
           handed_over_by: string | null;
           handed_over_at: string | null;
+          draft_id: string | null;
+          request_id: string | null;
+          grouping: "contents" | "card" | null;
         };
         Insert: never;
         Update: never;
@@ -2117,6 +2138,17 @@ export type Database = {
           packed_at: string | null;
           status_at: string | null;
           wa_sent_at: string | null;
+          city: string;
+          phone1: string | null;
+          phone2: string | null;
+          reference: string;
+          tray: number | null;
+          slot: number | null;
+          group_key: string | null;
+          handling: "bulk" | "special" | null;
+          label_rev: number;
+          printed_rev: number | null;
+          applied_rev: number | null;
         };
         Insert: never;
         Update: never;
@@ -3066,6 +3098,57 @@ export type Database = {
         Returns: number;
       };
       post_list_delete: { Args: { p_class: string; p_month: string }; Returns: undefined };
+      post_card_save: {
+        Args: {
+          p_id: string | null;
+          p_batch: string;
+          p_class: string | null;
+          p_name: string;
+          p_code: string | null;
+          p_ref_pattern: string | null;
+        };
+        Returns: string;
+      };
+      post_card_archive: { Args: { p_id: string; p_archived: boolean }; Returns: undefined };
+      post_draft_open: { Args: { p_batch: string; p_month: string; p_kind?: "main" | "top_up" }; Returns: string };
+      post_draft_stage: {
+        Args: { p_draft: string; p_card: string; p_file_name: string; p_rows: PostDraftStageRow[] };
+        Returns: string;
+      };
+      post_draft_review: { Args: { p_draft: string; p_upload: string }; Returns: Json };
+      post_draft_apply: { Args: { p_draft: string; p_upload: string; p_revision: number }; Returns: Json };
+      post_draft_row_save: { Args: { p_row: string; p_values: Json }; Returns: number };
+      post_draft_rows_confirm: { Args: { p_draft: string; p_ids: string[] }; Returns: number };
+      post_draft_preview: { Args: { p_draft: string }; Returns: Json };
+      post_draft_overview: { Args: { p_batch: string; p_month: string }; Returns: Json };
+      post_draft_rows_page: {
+        Args: {
+          p_draft: string;
+          p_filter: string;
+          p_card: string | null;
+          p_search: string | null;
+          p_after: string | null;
+          p_limit: number;
+          p_ids?: string[] | null;
+        };
+        Returns: Json;
+      };
+      post_draft_confirm_clean: { Args: { p_draft: string }; Returns: number };
+      post_draft_release: {
+        Args: { p_draft: string; p_revision: number; p_fingerprint: string; p_request: string };
+        Returns: string;
+      };
+      post_draft_set_save: {
+        Args: { p_draft: string; p_card: string; p_kind: "base" | "extra"; p_month: string | null; p_items: Json };
+        Returns: number;
+      };
+      post_draft_choice_save: { Args: { p_row: string; p_items: Json }; Returns: number };
+      post_draft_one_off_add: { Args: { p_draft: string; p_card: string; p_values: Json; p_items: Json }; Returns: Json };
+      post_draft_one_off_remove: { Args: { p_row: string }; Returns: number };
+      post_draft_extras_decide: { Args: { p_draft: string; p_rows: string[]; p_apply: boolean }; Returns: number };
+      post_draft_same_learner: { Args: { p_draft: string; p_rows: string[]; p_same: boolean }; Returns: number };
+      post_draft_household: { Args: { p_draft: string; p_rows: string[]; p_combine: boolean }; Returns: number };
+      post_draft_grouping: { Args: { p_draft: string; p_grouping: "contents" | "card" }; Returns: number };
       post_lists: {
         Args: { p_batch: string; p_month: string };
         Returns: {
@@ -3081,6 +3164,45 @@ export type Database = {
       post_parcel_pack: { Args: { p_parcel: string; p_packed?: boolean }; Returns: undefined };
       post_parcel_set_tracking: { Args: { p_parcel: string; p_tracking: string }; Returns: undefined };
       post_parcel_void: { Args: { p_parcel: string }; Returns: undefined };
+      post_parcel_correct: {
+        Args: { p_parcel: string; p_rev: number; p_values: Json; p_address_book?: boolean };
+        Returns: number;
+      };
+      post_draft_labels: { Args: { p_draft: string }; Returns: Json };
+      post_round_labels: { Args: { p_round: string }; Returns: Json };
+      post_label_job_create: {
+        Args: {
+          p_round: string;
+          p_scope: "all" | "tray" | "specials" | "selected";
+          p_tray: number | null;
+          p_ids: string[] | null;
+          p_mode: "separate" | "shared-specials" | "mixed";
+          p_layout: Json;
+          p_first_slot: number;
+          p_dividers: boolean;
+          p_reverse: boolean;
+          p_sheets: number;
+          p_reason: string | null;
+          p_request: string;
+        };
+        Returns: string;
+      };
+      post_label_job_get: { Args: { p_job: string }; Returns: Json };
+      post_label_job_printed: { Args: { p_job: string }; Returns: number };
+      post_label_job_applied: { Args: { p_job: string; p_ids?: string[] | null }; Returns: number };
+      post_label_layouts_list: { Args: Record<string, never>; Returns: Json };
+      post_label_layout_save: { Args: { p_name: string; p_layout: Json }; Returns: string };
+      post_label_layout_delete: { Args: { p_id: string }; Returns: undefined };
+      post_label_fits_list: { Args: { p_batch: string }; Returns: string[] };
+      post_label_fit_approve: { Args: { p_batch: string; p_key: string; p_code: string }; Returns: undefined };
+      post_round_access: { Args: { p_round: string }; Returns: Json };
+      post_my_rounds: { Args: Record<string, never>; Returns: Json };
+      post_round_staff: { Args: { p_round: string }; Returns: Json };
+      post_round_assign: { Args: { p_round: string; p_staff: string; p_duty: "pack" | "label"; p_on?: boolean }; Returns: undefined };
+      post_packing_summary: { Args: { p_round: string }; Returns: Json };
+      post_tray_claim: { Args: { p_round: string; p_tray: number; p_takeover?: boolean }; Returns: Json };
+      post_tray_pack: { Args: { p_round: string; p_tray: number; p_qty: number; p_version: number; p_request: string }; Returns: Json };
+      post_tray_undo: { Args: { p_round: string; p_tray: number; p_version: number; p_request: string }; Returns: Json };
       post_round_cancel: { Args: { p_round: string }; Returns: undefined };
       post_round_handover: { Args: { p_round: string; p_receipt_total?: number | null }; Returns: number };
       post_parcel_set_status: {
@@ -3463,3 +3585,23 @@ export type Task = Tables<"tasks">;
 export type Exam = Tables<"exams">;
 export type Paper = Tables<"papers">;
 export type PaperStage = Tables<"paper_stages">;
+
+/** One postal row as post_draft_stage takes it (built from lib/post/roster.ts PostalRow). */
+export type PostDraftStageRow = {
+  source_row: number;
+  stable_key: string | null;
+  name: string;
+  address: string;
+  city: string;
+  mobile1: string;
+  mobile2: string;
+  description: string;
+  display_name: string;
+  phone1: string | null;
+  phone2: string | null;
+  card_code: string | null;
+  content_month: string | null;
+  sets: number;
+  new_student: boolean;
+  issues: string[];
+};

@@ -39,7 +39,7 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { AccessLevel, PageKey } from "@/lib/auth/page-access";
+import { PAGES, type AccessLevel, type PageKey } from "@/lib/auth/page-access";
 
 export type NavItem = {
   title: string;
@@ -323,7 +323,7 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
     title: "Speed Post",
     href: "/admin/post",
     icon: TruckIcon,
-    keywords: "post speed post parcels address labels tracking courier dispatch send tutes online students",
+    keywords: "post speed post prepare post parcels address labels trays release tracking courier dispatch send tutes online students",
     section: "Manage",
     folder: "Students",
   },
@@ -367,5 +367,6 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
 
 /** Admin menu, filtered to the pages this account can open (see lib/auth/page-access). */
 export function adminNav(access: Record<PageKey, AccessLevel>): NavItem[] {
-  return ADMIN_NAV.filter((i) => access[i.page] !== "none");
+  // A job inside a page (Speed Post packing) opens that page's one menu entry.
+  return ADMIN_NAV.filter((i) => access[i.page] !== "none" || PAGES.some((p) => p.within === i.page && access[p.key] !== "none"));
 }

@@ -2,27 +2,99 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
+import { LabelPrintJob, LabelPrintSetup } from "@/components/post/label-print";
 import { PrintButton } from "@/components/students/print-button";
 import { Button } from "@/components/ui/button";
-import { requirePage } from "@/lib/auth";
+import { requirePostAccess } from "@/lib/auth";
 import { monthLabel } from "@/lib/core/month";
 import { uuid } from "@/lib/core/validation";
-import { getPostRound } from "@/lib/post/queries";
+import {
+  getPostLabelFits,
+  getPostLabelJob,
+  getPostLabelLayouts,
+  getPostRound,
+  getPostRoundAccess,
+  getPostRoundLabels,
+} from "@/lib/post/queries";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Speed Post labels" };
 
-/** Labels (default) or the post list (?view=list), printed from the browser so Sinhala addresses print right. */
+/** Labels (default) or the post list (?view=list), printed from the browser so Sinhala addresses print right.
+ *  Pilot rounds print through Label Studio: physically sized sheets and print jobs that record what printed. */
 export default async function PostPrintPage({ params, searchParams }: PageProps<"/admin/post/[round]/print">) {
-  await requirePage("post");
+  await requirePostAccess();
   const { round: id } = await params;
   const sp = await searchParams;
   if (!uuid.safeParse(id).success) notFound();
   const supabase = await createClient();
+  const access = await getPostRoundAccess(supabase, id);
+  if (!access) notFound();
+  const list = sp.view === "list";
+
+  // Pilot round label printing: coordinators and assigned label operators only (never pack-only or review-only).
+  if (access.pilot && !list) {
+    if (!access.label) {
+      if (!access.view && !access.pack) notFound();
+      return (
+        <div className="space-y-4">
+          <Button asChild variant="ghost">
+            <Link href={`/admin/post/${id}`}>
+              <ArrowLeftIcon /> Back to the round
+            </Link>
+          </Button>
+          <p className="text-muted-foreground text-sm">
+            Printing labels needs Speed Post edit access or a labels assignment on this round.
+            {access.view ? " The post list is still open to you." : ""}
+          </p>
+        </div>
+      );
+    }
+    const jobId = typeof sp.job === "string" && uuid.safeParse(sp.job).success ? sp.job : null;
+    if (jobId) {
+      const job = await getPostLabelJob(supabase, jobId);
+      if (!job || job.job.round_id !== id) notFound();
+      const roundLabels = await getPostRoundLabels(supabase, id);
+      if (!roundLabels) notFound();
+      const fits = await getPostLabelFits(supabase, roundLabels.round.batch_id);
+      return <LabelPrintJob job={job} batchId={roundLabels.round.batch_id} fits={fits} canPrint={access.label} canEdit={access.edit} />;
+    }
+    const labels = await getPostRoundLabels(supabase, id);
+    if (!labels) notFound();
+    const [layouts, fits] = await Promise.all([getPostLabelLayouts(supabase), getPostLabelFits(supabase, labels.round.batch_id)]);
+    const rawTray = typeof sp.tray === "string" ? Number(sp.tray) : NaN;
+    const initialTray = Number.isInteger(rawTray) && rawTray > 0 ? rawTray : undefined;
+    return (
+      <LabelPrintSetup
+        data={labels}
+        layouts={layouts}
+        fits={fits}
+        canPrint={access.label}
+        canEdit={access.edit}
+        canViewList={access.view}
+        initialTray={initialTray}
+      />
+    );
+  }
+
+  // Post list (?view=list) requires postal view access; legacy label printing requires edit access (never review-only).
+  if (!access.view) notFound();
+  if (!list && !access.edit) {
+    return (
+      <div className="space-y-4">
+        <Button asChild variant="ghost">
+          <Link href={`/admin/post/${id}`}>
+            <ArrowLeftIcon /> Back to the round
+          </Link>
+        </Button>
+        <p className="text-muted-foreground text-sm">Printing labels needs Speed Post edit access. The post list is still open to you.</p>
+      </div>
+    );
+  }
+
   const round = await getPostRound(supabase, id);
   if (!round) notFound();
   const parcels = round.parcelList.filter((p) => p.status !== "void");
-  const list = sp.view === "list";
 
   return (
     <div className="space-y-4">
