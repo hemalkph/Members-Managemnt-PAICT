@@ -1,5 +1,6 @@
 "use client";
 
+import { AssigneeSuggestions } from "@/components/team/assignee-suggestions";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Loader2Icon, PaperclipIcon } from "lucide-react";
@@ -18,12 +19,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { saveTaskAction, setTaskFieldFilesAction } from "@/lib/actions/tasks";
+import { MultiSelect } from "@/components/ui/multi-select";
+import { saveSeriesAction } from "@/lib/actions/recurrence";
+import { saveTaskAction, setPrerequisitesAction, setTaskFieldFilesAction } from "@/lib/actions/tasks";
+import type { RecurrenceRule } from "@/lib/tasks/recurrence";
 import { DayOffWarning } from "@/components/team/day-off-warning";
 import { MAX_TASK_FILE_BYTES } from "@/lib/core/validation";
 import { addDaysISO, availabilityLabel, awayOn, freeFirst, nextWorkingDay, type DayOff } from "@/lib/team/availability";
 import type { TaskView } from "@/lib/tasks/queries";
 import { fillTitle, type TaskTypeView } from "@/lib/tasks/types";
+import { RecurrenceEditor } from "./recurrence-editor";
 import { PendingFiles, uploadTaskFiles } from "./task-files";
 import { TaskTypeIcon } from "./task-type-icon";
 
@@ -37,6 +42,8 @@ export type TaskFormOptions = {
   centres: { id: string; name: string }[];
   /** Task types (presets) and their fields. */
   types: TaskTypeView[];
+  /** Ordinary open or waiting tasks another task can wait for. */
+  prerequisites?: { id: string; label: string }[];
 };
 
 type State = {
@@ -96,6 +103,21 @@ export function TaskDialog({
   const [files, setFiles] = useState<File[]>([]);
   // Files chosen for the type's "File upload" fields, by field id.
   const [fieldFiles, setFieldFiles] = useState<Record<string, File>>({});
+  // What this task waits for (ordinary tasks), and the repeat rule (new tasks only).
+  const startRequires = (task?.waitsFor ?? []).map((w) => w.id);
+  const [requires, setRequires] = useState<string[]>(startRequires);
+  const [repeat, setRepeat] = useState(false);
+  const [rule, setRule] = useState<RecurrenceRule>(() => {
+    const d = new Date(`${today}T00:00:00Z`);
+    return {
+      frequency: "weekly",
+      weekdays: [d.getUTCDay() || 7],
+      monthDay: d.getUTCDate(),
+      startsOn: today,
+      endsOn: null,
+    };
+  });
+  const canWait = !task?.paperId && !repeat && (options.prerequisites?.length ?? 0) > 0;
   const fileInput = useRef<HTMLInputElement>(null);
   const set = <K extends keyof State>(key: K, value: State[K]) => setState((s) => ({ ...s, [key]: value }));
   // The title follows the type's title pattern until it is typed over.
@@ -156,7 +178,7 @@ export function TaskDialog({
       return;
     }
     const fileFields = type?.fields.filter((f) => f.kind === "file") ?? [];
-    const missing = fileFields.find((f) => f.required && !fieldFiles[f.id] && !state.details[f.id]);
+    const missing = !repeat && fileFields.find((f) => f.required && !fieldFiles[f.id] && !state.details[f.id]);
     if (missing) {
       toast.error(`${missing.label}: choose a file.`);
       return;
@@ -167,6 +189,35 @@ export function TaskDialog({
       return;
     }
     startTransition(async () => {
+      if (repeat) {
+        const saved = await saveSeriesAction({
+          title: state.title,
+          description: state.description,
+          assignee_id: state.assignee_id,
+          role_id: state.role_id,
+          type_id: state.type_id,
+          details: type ? Object.fromEntries(type.fields.map((f) => [f.id, state.details[f.id] ?? ""])) : {},
+          priority: state.high ? "high" : "normal",
+          quantity,
+          frequency: rule.frequency,
+          weekdays: rule.weekdays,
+          month_day: rule.monthDay,
+          starts_on: rule.startsOn,
+          ends_on: rule.endsOn ?? "",
+        });
+        if (!saved.ok) {
+          toast.error(saved.error);
+          return;
+        }
+        const made = saved.data?.made;
+        toast.success(
+          saved.message,
+          made ? { description: `${made} task${made === 1 ? "" : "s"} made for the coming week` } : undefined,
+        );
+        onOpenChange(false);
+        router.refresh();
+        return;
+      }
       const result = await saveTaskAction({
         id: task?.id,
         title: state.title,
@@ -184,6 +235,11 @@ export function TaskDialog({
       if (!result.ok) {
         toast.error(result.error);
         return;
+      }
+      const sameRequires = [...requires].sort().join() === [...startRequires].sort().join();
+      if (canWait && !sameRequires && result.data) {
+        const linked = await setPrerequisitesAction({ task_id: result.data.id, requires });
+        if (!linked.ok) toast.error(`${result.message}, but what it waits for wasn't saved: ${linked.error}`);
       }
       // Files for "File upload" fields: upload, then link each to its field.
       const chosen = Object.entries(fieldFiles).filter(([id]) => type?.fields.some((f) => f.id === id));
@@ -371,7 +427,15 @@ export function TaskDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
-              <Label>Member</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label>Member</Label>
+                <AssigneeSuggestions
+                  from={`${today}T00:00:00+05:30`}
+                  to={`${windowEnd}T23:59:59+05:30`}
+                  roleId={state.role_id || null}
+                  onPick={(id) => set("assignee_id", id)}
+                />
+              </div>
               <Select value={state.assignee_id} onValueChange={(v) => set("assignee_id", v)}>
                 <SelectTrigger aria-label="Member">
                   <SelectValue placeholder="Choose a member" />
@@ -410,56 +474,63 @@ export function TaskDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-2">
-              <Label>Exam / test (optional)</Label>
-              <Select value={state.exam_id || NONE} onValueChange={(v) => set("exam_id", v === NONE ? "" : v)}>
-                <SelectTrigger aria-label="Exam">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Not for an exam</SelectItem>
-                  {options.exams.map((e) => (
-                    <SelectItem key={e.id} value={e.id}>
-                      {e.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label>Class centre (optional)</Label>
-              <Select value={state.centre_id || NONE} onValueChange={(v) => set("centre_id", v === NONE ? "" : v)}>
-                <SelectTrigger aria-label="Centre">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Not for a centre</SelectItem>
-                  {options.centres.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="task-due">Due date</Label>
-              <Input
-                id="task-due"
-                type="date"
-                min={task ? undefined : today}
-                value={state.due_date}
-                onChange={(e) => set("due_date", e.target.value)}
-              />
-              {dueAway && assignee && (
-                <DayOffWarning
-                  name={assignee.name}
-                  day={state.due_date}
-                  nextDay={nextWorkingDay(daysOff, assignee.id, state.due_date)}
-                  onMove={() => set("due_date", nextWorkingDay(daysOff, assignee.id, state.due_date))}
+            {/* A repeating task keeps no exam or centre, so these show only for one task. */}
+            {!repeat && (
+              <>
+                <div className="grid gap-2">
+                  <Label>Exam / test (optional)</Label>
+                  <Select value={state.exam_id || NONE} onValueChange={(v) => set("exam_id", v === NONE ? "" : v)}>
+                    <SelectTrigger aria-label="Exam">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Not for an exam</SelectItem>
+                      {options.exams.map((e) => (
+                        <SelectItem key={e.id} value={e.id}>
+                          {e.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label>Class centre (optional)</Label>
+                  <Select value={state.centre_id || NONE} onValueChange={(v) => set("centre_id", v === NONE ? "" : v)}>
+                    <SelectTrigger aria-label="Centre">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Not for a centre</SelectItem>
+                      {options.centres.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            )}
+            {!repeat && (
+              <div className="grid gap-2">
+                <Label htmlFor="task-due">Due date</Label>
+                <Input
+                  id="task-due"
+                  type="date"
+                  min={task ? undefined : today}
+                  value={state.due_date}
+                  onChange={(e) => set("due_date", e.target.value)}
                 />
-              )}
-            </div>
+                {dueAway && assignee && (
+                  <DayOffWarning
+                    name={assignee.name}
+                    day={state.due_date}
+                    nextDay={nextWorkingDay(daysOff, assignee.id, state.due_date)}
+                    onMove={() => set("due_date", nextWorkingDay(daysOff, assignee.id, state.due_date))}
+                  />
+                )}
+              </div>
+            )}
             <div className="grid gap-2">
               <Label htmlFor="task-qty">Quantity (optional)</Label>
               <Input
@@ -474,6 +545,41 @@ export function TaskDialog({
             </div>
           </div>
 
+          {!task && (
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <Label htmlFor="task-repeat">Repeat</Label>
+                  <p className="text-muted-foreground text-xs">A new task is made for each date, a week ahead.</p>
+                </div>
+                <Switch id="task-repeat" checked={repeat} onCheckedChange={setRepeat} />
+              </div>
+              {repeat && (
+                <RecurrenceEditor rule={rule} onChange={setRule} today={today} assigneeName={assignee?.name ?? null} />
+              )}
+            </div>
+          )}
+
+          {canWait && (
+            <div className="grid gap-2">
+              <Label htmlFor="task-waits">Waits for (optional)</Label>
+              <MultiSelect
+                id="task-waits"
+                options={options
+                  .prerequisites!.filter((o) => o.id !== task?.id)
+                  .map((o) => ({ value: o.id, label: o.label }))}
+                value={requires}
+                onChange={setRequires}
+                placeholder="Starts straight away"
+              />
+              <p className="text-muted-foreground text-xs">
+                {requires.length > 0
+                  ? "It waits, then opens by itself once all of these are done."
+                  : "Pick tasks that must be done first."}
+              </p>
+            </div>
+          )}
+
           <div className="grid gap-2">
             <Label htmlFor="task-details">Details (optional)</Label>
             <Textarea
@@ -486,35 +592,37 @@ export function TaskDialog({
             />
           </div>
 
-          <div className="grid gap-2">
-            <Label>{task ? "Add files (optional)" : "Files for the member (optional)"}</Label>
-            <PendingFiles files={files} onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))} />
-            <Button
-              type="button"
-              variant="outline"
-              className="border-dashed"
-              onClick={() => fileInput.current?.click()}
-            >
-              <PaperclipIcon /> Choose files
-            </Button>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              className="hidden"
-              aria-label="Choose files"
-              onChange={(e) => {
-                const chosen = Array.from(e.target.files ?? []);
-                setFiles((f) => [...f, ...chosen]);
-                e.target.value = "";
-              }}
-            />
-            <p className="text-muted-foreground text-xs">
-              {task
-                ? "They show as new files for the member."
-                : "e.g. type setting or design material. Up to 50 MB each."}
-            </p>
-          </div>
+          {!repeat && (
+            <div className="grid gap-2">
+              <Label>{task ? "Add files (optional)" : "Files for the member (optional)"}</Label>
+              <PendingFiles files={files} onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))} />
+              <Button
+                type="button"
+                variant="outline"
+                className="border-dashed"
+                onClick={() => fileInput.current?.click()}
+              >
+                <PaperclipIcon /> Choose files
+              </Button>
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                className="hidden"
+                aria-label="Choose files"
+                onChange={(e) => {
+                  const chosen = Array.from(e.target.files ?? []);
+                  setFiles((f) => [...f, ...chosen]);
+                  e.target.value = "";
+                }}
+              />
+              <p className="text-muted-foreground text-xs">
+                {task
+                  ? "They show as new files for the member."
+                  : "e.g. type setting or design material. Up to 50 MB each."}
+              </p>
+            </div>
+          )}
 
           <div className="flex items-center justify-between rounded-lg border p-3">
             <div>
@@ -530,7 +638,7 @@ export function TaskDialog({
             </Button>
             <Button type="submit" disabled={pending || state.title.trim().length < 2 || !state.assignee_id}>
               {pending && <Loader2Icon className="animate-spin" />}
-              {task ? "Save" : "Assign task"}
+              {task ? "Save" : repeat ? "Set up repeat" : "Assign task"}
             </Button>
           </DialogFooter>
         </form>

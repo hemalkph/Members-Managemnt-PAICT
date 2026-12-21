@@ -10,11 +10,12 @@ import { ACCENT, AXIS_TICK, GRID, TOOLTIP_CLASS } from "./theme";
 const INCOME = "var(--chart-2)";
 const COSTS = "var(--chart-3)";
 
-/** Income (teal) rising above the line, costs (orange) hanging below it, profit as the blue line between. */
-export function MirrorBars({ data, height = 256 }: { data: MirrorRow[]; height?: number }) {
+/** Income (teal) rising above the line, costs (orange) hanging below it, profit as the blue line between.
+ * With `classes` the columns are classes, not months, so each margin is a dot and nothing joins them. */
+export function MirrorBars({ data, height = 256, classes = false }: { data: MirrorRow[]; height?: number; classes?: boolean }) {
   const reduceMotion = useReducedMotion();
   if (allZero(data.flatMap((d) => [d.income, d.costs]))) {
-    return <ChartEmpty height={height}>No income or costs in these months yet</ChartEmpty>;
+    return <ChartEmpty height={height}>No income or costs {classes ? "this month" : "in these months"} yet</ChartEmpty>;
   }
   const axis = niceAxis(data.flatMap((d) => [d.income, d.costs, d.profit]));
 
@@ -47,7 +48,7 @@ export function MirrorBars({ data, height = 256 }: { data: MirrorRow[]; height?:
                     <dd className="text-right">{formatLKR(d.income)}</dd>
                     <dt>Costs{d.estimate ? " (estimate)" : ""}</dt>
                     <dd className="text-right">{formatLKR(-d.costs)}</dd>
-                    <dt className="text-foreground">Profit</dt>
+                    <dt className="text-foreground">{classes ? "Margin" : "Profit"}</dt>
                     <dd className={d.profit < 0 ? "text-destructive text-right" : "text-foreground text-right"}>
                       {formatLKR(d.profit)}
                     </dd>
@@ -67,8 +68,8 @@ export function MirrorBars({ data, height = 256 }: { data: MirrorRow[]; height?:
             type="monotone"
             dataKey="profit"
             stroke={ACCENT}
-            strokeWidth={2}
-            dot={{ r: 3, fill: ACCENT }}
+            strokeWidth={classes ? 0 : 2}
+            dot={{ r: classes ? 5 : 3, fill: ACCENT }}
             activeDot={{ r: 4 }}
             isAnimationActive={!reduceMotion}
           />

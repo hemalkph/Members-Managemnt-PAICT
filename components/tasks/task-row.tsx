@@ -61,12 +61,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { deleteTaskAction, sendTaskBackAction, setTaskStatusAction } from "@/lib/actions/tasks";
 import { getSiteUrl } from "@/lib/core/env";
 import { formatBytes, formatDate } from "@/lib/core/format";
+import { waitsForLabel } from "@/lib/tasks/dependencies";
 import type { TaskView } from "@/lib/tasks/queries";
 import { taskWhatsAppText, whatsAppLink } from "@/lib/tasks/whatsapp";
 import { cn } from "@/lib/utils";
+import { TaskDiscussion } from "./discussion";
 import { TaskDetails } from "./task-details";
 import { TaskFilesButton } from "./task-files";
 import { TASK_COLOR_SWATCHES, TaskTypeIcon } from "./task-type-icon";
+import { IssueList, RaiseBlocker } from "./work-issues";
+import { RelatedGuides } from "@/components/guides/related-guides";
 
 /**
  * One task as a full-width row that opens in place.
@@ -154,6 +158,8 @@ export function TaskRow({
   const isCancelled = task.status === "cancelled";
   const finished = isDone || isCancelled;
   const sentBack = isOpen && Boolean(task.fixNote);
+  const blocked = !finished && task.issues.some((i) => i.kind === "blocker" && i.state !== "resolved");
+  const waitsFor = !paper && isWaiting ? waitsForLabel(task.waitsFor) : null;
   const fixedAgain = isDone && Boolean(task.sentBackAt);
 
   const incoming = mode === "member" ? "brief" : "work";
@@ -164,16 +170,18 @@ export function TaskRow({
   const status = (() => {
     if (isCancelled) return { label: "Cancelled", dot: "bg-foreground/30", text: "bg-muted text-muted-foreground" };
     if (isDone) {
-      if (fixedAgain) return { label: "Check fix", dot: "bg-amber-500", text: "bg-amber-500/12 text-amber-800 dark:text-amber-300" };
+      if (fixedAgain)
+        return { label: "Check fix", dot: "bg-amber-500", text: "bg-amber-500/12 text-amber-800 dark:text-amber-300" };
       return { label: "Done", dot: "bg-emerald-500", text: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300" };
     }
     if (isWaiting) return { label: "Up next", dot: "bg-foreground/25", text: "bg-muted text-muted-foreground" };
-    if (task.overdue) return { label: "Overdue", dot: "bg-destructive animate-pulse", text: "bg-destructive/10 text-destructive" };
+    if (task.overdue)
+      return { label: "Overdue", dot: "bg-destructive animate-pulse", text: "bg-destructive/10 text-destructive" };
     if (sentBack) return { label: "Needs fix", dot: "bg-destructive", text: "bg-destructive/10 text-destructive" };
-    if (task.dueSoon) return { label: "Due soon", dot: "bg-amber-500", text: "bg-amber-500/12 text-amber-800 dark:text-amber-300" };
+    if (task.dueSoon)
+      return { label: "Due soon", dot: "bg-amber-500", text: "bg-amber-500/12 text-amber-800 dark:text-amber-300" };
     return { label: "Open", dot: "bg-primary", text: "bg-primary/10 text-primary" };
   })();
-
 
   return (
     <>
@@ -204,7 +212,12 @@ export function TaskRow({
                   <FileStackIcon className="size-[18px]" />
                 </span>
               ) : task.typeName ? (
-                <TaskTypeIcon icon={task.typeIcon} color={task.typeColor} size={18} className="size-10 shrink-0 rounded-xl" />
+                <TaskTypeIcon
+                  icon={task.typeIcon}
+                  color={task.typeColor}
+                  size={18}
+                  className="size-10 shrink-0 rounded-xl"
+                />
               ) : (
                 <span className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl">
                   <ListTodoIcon className="size-[18px]" />
@@ -227,7 +240,14 @@ export function TaskRow({
                     </span>
                   )}
                   {sentBack && (
-                    <span className="bg-destructive/10 text-destructive rounded-full px-2 py-0.5 text-xs font-medium">Sent back</span>
+                    <span className="bg-destructive/10 text-destructive rounded-full px-2 py-0.5 text-xs font-medium">
+                      Sent back
+                    </span>
+                  )}
+                  {blocked && (
+                    <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+                      Blocked
+                    </span>
                   )}
                   {newFilesCount > 0 && (
                     <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs font-medium tabular-nums">
@@ -242,12 +262,17 @@ export function TaskRow({
                   ) : (
                     <span className="inline-flex items-center gap-1.5">
                       {task.typeName && (
-                        <span aria-hidden className={cn("size-1.5 rounded-full", TASK_COLOR_SWATCHES[task.typeColor])} />
+                        <span
+                          aria-hidden
+                          className={cn("size-1.5 rounded-full", TASK_COLOR_SWATCHES[task.typeColor])}
+                        />
                       )}
                       {kindLabel}
                     </span>
                   )}
-                  {mode === "admin" && <span className="text-foreground max-w-[160px] truncate">{task.assigneeName}</span>}
+                  {mode === "admin" && (
+                    <span className="text-foreground max-w-[160px] truncate">{task.assigneeName}</span>
+                  )}
                   {task.roleName && <span>{task.roleName}</span>}
                   {isDone && task.completedLabel ? (
                     <span>Done {task.completedLabel}</span>
@@ -324,7 +349,11 @@ export function TaskRow({
                                 aria-label={`Mark ${heading} done`}
                                 className="text-muted-foreground hover:text-foreground"
                               >
-                                {pending ? <Loader2Icon className="size-4 animate-spin" /> : <CheckCircle2Icon className="size-4" />}
+                                {pending ? (
+                                  <Loader2Icon className="size-4 animate-spin" />
+                                ) : (
+                                  <CheckCircle2Icon className="size-4" />
+                                )}
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent>Mark done</TooltipContent>
@@ -382,7 +411,11 @@ export function TaskRow({
                                 aria-label={`Restore ${heading} to open`}
                                 className="text-muted-foreground hover:text-foreground"
                               >
-                                {pending ? <Loader2Icon className="size-4 animate-spin" /> : <RotateCcwIcon className="size-4" />}
+                                {pending ? (
+                                  <Loader2Icon className="size-4 animate-spin" />
+                                ) : (
+                                  <RotateCcwIcon className="size-4" />
+                                )}
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent>Restore to Open</TooltipContent>
@@ -521,11 +554,14 @@ export function TaskRow({
                 {/* MEMBER ACTIONS */}
                 {mode === "member" && (
                   <>
-                    {!paper && (
-                      <TaskFilesButton task={task} mode="member" variant="icon" />
-                    )}
+                    {!paper && <TaskFilesButton task={task} mode="member" variant="icon" />}
                     {paper && (isOpen || isDone) && (
-                      <Button asChild size="sm" variant={isOpen ? "default" : "outline"} className="h-8 rounded-full px-3 text-xs">
+                      <Button
+                        asChild
+                        size="sm"
+                        variant={isOpen ? "default" : "outline"}
+                        className="h-8 rounded-full px-3 text-xs"
+                      >
                         <Link href={`/papers/${task.paperId}`}>
                           <FileStackIcon className="size-3.5" /> {isOpen ? "Open paper" : "Paper"}
                         </Link>
@@ -559,7 +595,11 @@ export function TaskRow({
                             onClick={() => setStatus("done")}
                             className="h-8 rounded-full bg-emerald-600 px-3 text-xs text-white shadow-sm hover:bg-emerald-700 active:scale-95 dark:bg-emerald-500 dark:text-emerald-950 dark:hover:bg-emerald-400"
                           >
-                            {pending ? <Loader2Icon className="size-3.5 animate-spin" /> : <CheckIcon className="size-3.5" />}
+                            {pending ? (
+                              <Loader2Icon className="size-3.5 animate-spin" />
+                            ) : (
+                              <CheckIcon className="size-3.5" />
+                            )}
                             Done
                           </Button>
                         </TooltipTrigger>
@@ -627,10 +667,14 @@ export function TaskRow({
               )}
 
               {/* Waiting paper stage hint */}
-              {isWaiting && (
+              {isWaiting && (paper || waitsFor) && (
                 <div className="text-muted-foreground flex items-center gap-2 text-xs">
                   <HourglassIcon className="size-3.5 shrink-0" />
-                  <span>Starts automatically once the previous stage of this paper is completed.</span>
+                  <span>
+                    {paper
+                      ? "Starts automatically once the previous stage of this paper is completed."
+                      : `${waitsFor}. It opens by itself once they're done.`}
+                  </span>
                 </div>
               )}
 
@@ -640,13 +684,22 @@ export function TaskRow({
                 {task.roleName && <MetaCell label="Role" value={task.roleName} />}
                 <MetaCell
                   label="Due date"
-                  value={task.dueDate ? `${formatDate(task.dueDate)}${task.dueLabel ? ` (${task.dueLabel})` : ""}` : "No due date"}
+                  value={
+                    task.dueDate
+                      ? `${formatDate(task.dueDate)}${task.dueLabel ? ` (${task.dueLabel})` : ""}`
+                      : "No due date"
+                  }
                   tone={task.overdue && isOpen ? "destructive" : task.dueSoon && isOpen ? "warning" : undefined}
                 />
                 {task.examLabel && <MetaCell label="Exam" value={task.examLabel} />}
                 {task.centreName && <MetaCell label="Centre" value={task.centreName} />}
                 {task.quantity && <MetaCell label="Quantity" value={String(task.quantity)} />}
-                {task.workCount > 0 && <MetaCell label="Work logged" value={`${task.workCount} submission${task.workCount === 1 ? "" : "s"}`} />}
+                {task.workCount > 0 && (
+                  <MetaCell
+                    label="Work logged"
+                    value={`${task.workCount} submission${task.workCount === 1 ? "" : "s"}`}
+                  />
+                )}
                 {task.createdByName && <MetaCell label="Assigned by" value={task.createdByName} />}
                 {task.createdAtLabel && <MetaCell label="Assigned on" value={task.createdAtLabel} />}
                 {task.completedLabel && <MetaCell label="Completed on" value={task.completedLabel} />}
@@ -659,9 +712,7 @@ export function TaskRow({
                   <div className="grid gap-3 md:grid-cols-2">
                     {task.description && (
                       <div className="space-y-1">
-                        <p className="text-muted-foreground text-xs">
-                          Notes
-                        </p>
+                        <p className="text-muted-foreground text-xs">Notes</p>
                         <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
                           {task.description}
                         </p>
@@ -669,9 +720,7 @@ export function TaskRow({
                     )}
                     {task.typeInstructions && !finished && (
                       <div className="space-y-1">
-                        <p className="text-muted-foreground text-xs">
-                          Standard instructions
-                        </p>
+                        <p className="text-muted-foreground text-xs">Standard instructions</p>
                         <p className="text-muted-foreground text-sm leading-relaxed break-words whitespace-pre-line">
                           {task.typeInstructions}
                         </p>
@@ -686,11 +735,23 @@ export function TaskRow({
                 <>
                   <Separator />
                   <div className="space-y-2">
-                    <p className="text-muted-foreground text-xs">
-                      Task details
-                    </p>
+                    <p className="text-muted-foreground text-xs">Task details</p>
                     <TaskDetails details={task.details} files={task.files} />
                   </div>
+                </>
+              )}
+
+              {/* Blockers, then the conversation (ordinary tasks; stage tasks talk on the paper). */}
+              {task.issues.length > 0 && (
+                <>
+                  <Separator />
+                  <IssueList issues={task.issues} canManage={mode === "admin" && !readOnly} />
+                </>
+              )}
+              {!paper && (
+                <>
+                  <Separator />
+                  <TaskDiscussion taskId={task.id} />
                 </>
               )}
 
@@ -721,7 +782,9 @@ export function TaskRow({
                             >
                               <FileIcon className="text-muted-foreground size-3.5 shrink-0" />
                               <span className="truncate font-medium">{f.fileName}</span>
-                              <span className="text-muted-foreground shrink-0 text-[10px]">{formatBytes(f.sizeBytes)}</span>
+                              <span className="text-muted-foreground shrink-0 text-[10px]">
+                                {formatBytes(f.sizeBytes)}
+                              </span>
                               {isNewFile && <span className="text-primary shrink-0">New</span>}
                               <DownloadIcon className="text-muted-foreground size-3 shrink-0" />
                             </a>
@@ -730,9 +793,7 @@ export function TaskRow({
                       {!paper && task.files.length > 3 && (
                         <span className="text-muted-foreground text-xs">+{task.files.length - 3} more</span>
                       )}
-                      {!paper && (
-                        <TaskFilesButton task={task} mode={mode} readOnly={readOnly} variant="pill" />
-                      )}
+                      {!paper && <TaskFilesButton task={task} mode={mode} readOnly={readOnly} variant="pill" />}
                     </div>
 
                     {/* Right Footer Quick Buttons */}
@@ -745,17 +806,18 @@ export function TaskRow({
                         </Button>
                       )}
                       {mode === "admin" && isOpen && waHref && (
-                        <Button
-                          asChild
-                          size="sm"
-                          variant="outline"
-                          className="h-8 text-xs"
-                        >
+                        <Button asChild size="sm" variant="outline" className="h-8 text-xs">
                           <a href={waHref} target="_blank" rel="noreferrer">
                             <MessageCircleIcon className="size-3.5" />
                             {task.overdue ? `Remind ${firstName}` : `WhatsApp ${firstName}`}
                           </a>
                         </Button>
+                      )}
+                      {mode === "member" && !paper && (isOpen || isWaiting) && !blocked && (
+                        <RaiseBlocker target="task" id={task.id} />
+                      )}
+                      {mode === "member" && !paper && (isOpen || isWaiting || blocked) && (
+                        <RelatedGuides roleId={task.roleId} />
                       )}
                       {mode === "member" && !paper && isOpen && (
                         <Button asChild size="sm" variant="outline" className="h-8 text-xs">
@@ -813,8 +875,8 @@ export function TaskRow({
             <AlertDialogHeader>
               <AlertDialogTitle>Delete this task?</AlertDialogTitle>
               <AlertDialogDescription>
-                <span className="text-foreground font-medium">{heading}</span> and its attached files will be permanently
-                removed. If you might need it later, cancel the task instead.
+                <span className="text-foreground font-medium">{heading}</span> and its attached files will be
+                permanently removed. If you might need it later, cancel the task instead.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -830,15 +892,7 @@ export function TaskRow({
   );
 }
 
-function MetaCell({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone?: "destructive" | "warning";
-}) {
+function MetaCell({ label, value, tone }: { label: string; value: string; tone?: "destructive" | "warning" }) {
   return (
     <div className="min-w-0 space-y-0.5">
       <p className="text-muted-foreground text-xs">{label}</p>

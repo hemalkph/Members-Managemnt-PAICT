@@ -56,7 +56,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
   let query = supabase
     .from("submissions")
     .select(
-      "id, user_id, title, description, quantity, date_done, links, status, admin_comment, resubmitted_at, reviewed_at, created_at, updated_at, work_month, member:profiles!submissions_user_id_fkey(full_name, email), reviewer:profiles!submissions_reviewed_by_fkey(full_name), roles(name, sections(name)), rate_items(name, unit), exam:exams(name, batch:batches(name)), centre:centres(name), unit_price, amount, task_id, submission_attachments(id, file_name, size_bytes), submission_videos(drive_file_id, name, source, folder_name, duration_ms)",
+      "id, user_id, role_id, title, description, quantity, date_done, links, status, admin_comment, resubmitted_at, reviewed_at, created_at, updated_at, work_month, member:profiles!submissions_user_id_fkey(full_name, email), reviewer:profiles!submissions_reviewed_by_fkey(full_name), roles(name, sections(name)), rate_items(name, unit), exam:exams(name, batch:batches(name)), centre:centres(name), unit_price, amount, task_id, source, submission_attachments(id, file_name, size_bytes), submission_videos(drive_file_id, name, source, folder_name, duration_ms)",
     )
     .eq("work_month", monthKeyToDate(month))
     .order("created_at", { ascending: false });
@@ -88,6 +88,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
     memberName: s.member?.full_name || s.member?.email || "Unknown",
     memberEmail: s.member?.email ?? "",
     roleName: s.roles?.name ?? "—",
+    roleId: s.role_id,
     sectionName: s.roles?.sections?.name ?? "—",
     reviewerName: s.reviewer?.full_name ?? null,
     workType: s.rate_items?.name ?? null,
@@ -99,6 +100,12 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
     attachments: s.submission_attachments,
     videos: s.submission_videos,
     fromPaper: Boolean(s.task_id) && /page/i.test(s.rate_items?.unit ?? ""),
+    sourceLabel:
+      s.source === "paper"
+        ? "Ready to log, a finished paper stage"
+        : s.source === "task"
+          ? "Ready to log, a finished task"
+          : null,
   }));
   // The tabs count every status among the search matches; the list shows the chosen one.
   const found = monthRows.filter((r) => matchesSearch(r, q));

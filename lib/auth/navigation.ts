@@ -2,6 +2,8 @@ import {
   AwardIcon,
   BackpackIcon,
   BookCopyIcon,
+  BookOpenTextIcon,
+  ProjectorIcon,
   TruckIcon,
   BarChart3Icon,
   BriefcaseBusinessIcon,
@@ -100,6 +102,14 @@ export const MEMBER_NAV: NavItem[] = [
     href: "/work",
     icon: ListChecksIcon,
     keywords: "submissions history",
+    section: "My space",
+    folder: "My work",
+  },
+  {
+    title: "Guides",
+    href: "/work/guides",
+    icon: BookOpenTextIcon,
+    keywords: "how to procedures training templates help",
     section: "My space",
     folder: "My work",
   },
@@ -301,6 +311,30 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
     folder: "Students",
   },
   {
+    page: "guides",
+    title: "Guides",
+    href: "/work/guides",
+    icon: BookOpenTextIcon,
+    keywords: "guides how to procedures training templates help",
+    section: "Team",
+  },
+  {
+    page: "equipment",
+    title: "Equipment",
+    href: "/admin/class-ops?tab=equipment",
+    icon: ProjectorIcon,
+    keywords: "equipment projector laptop custody assets issue return repair",
+    section: "Team",
+  },
+  {
+    page: "roster",
+    title: "Staff roster",
+    href: "/admin/class-ops?tab=staff",
+    icon: SchoolIcon,
+    keywords: "staff roster shifts duties invigilation cover leave",
+    section: "Team",
+  },
+  {
     page: "fee_reminders",
     title: "Fee reminders",
     href: "/admin/fee-reminders",
@@ -367,6 +401,12 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
 
 /** Admin menu, filtered to the pages this account can open (see lib/auth/page-access). */
 export function adminNav(access: Record<PageKey, AccessLevel>): NavItem[] {
+  // Staff roster is a tab of Classes: list it only for people who can't open Classes.
+  // Guides are on everyone's My work menu, so the admin menu leaves them out.
   // A job inside a page (Speed Post packing) opens that page's one menu entry.
-  return ADMIN_NAV.filter((i) => access[i.page] !== "none" || PAGES.some((p) => p.within === i.page && access[p.key] !== "none"));
+  return ADMIN_NAV.filter((i) => {
+    if (i.page === "guides") return false;
+    if ((i.page === "roster" || i.page === "equipment") && access.class_ops !== "none") return false;
+    return access[i.page] !== "none" || PAGES.some((p) => p.within === i.page && access[p.key] !== "none");
+  });
 }

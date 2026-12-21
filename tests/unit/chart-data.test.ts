@@ -11,6 +11,7 @@ const month = (over: Partial<MoneyMonth>): MoneyMonth => ({
   staffClosed: true,
   printing: 0,
   postage: 0,
+  expenses: 0,
   profit: 0,
   missingFees: 0,
   ...over,
@@ -43,8 +44,15 @@ describe("chart data", () => {
 
   it("pads the axis around zero", () => {
     // Round steps that always land on zero.
-    expect(niceAxis([-143390, 282000])).toEqual({ domain: [-200000, 300000], ticks: [-200000, -100000, 0, 100000, 200000, 300000] });
+    expect(niceAxis([-143390, 282000])).toEqual({
+      domain: [-200000, 300000],
+      ticks: [-200000, -100000, 0, 100000, 200000, 300000],
+    });
     expect(niceAxis([5, 10])).toEqual({ domain: [0, 10], ticks: [0, 2, 4, 6, 8, 10] });
     expect(niceAxis([0, 0])).toEqual({ domain: [0, 1], ticks: [0, 1] });
+  });
+
+  it("labels the zero line 0, not -0, when there are no costs", () => {
+    expect(niceAxis([-0, 105000]).ticks.some((t) => Object.is(t, -0))).toBe(false);
   });
 });

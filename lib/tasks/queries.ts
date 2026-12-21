@@ -5,7 +5,9 @@ import type { Database, PaperStageName, TaskStatus } from "@/lib/supabase/databa
 import type { StageStatus } from "@/lib/papers";
 import { formatDate, formatDateTime } from "@/lib/core/format";
 import { todayISO } from "@/lib/core/month";
+import type { Prerequisite } from "@/lib/tasks/dependencies";
 import { readDetails, readFields, TASK_COLORS, type TaskColor, type TaskDetail, type TaskTypeView } from "@/lib/tasks/types";
+import { toIssueView, type IssueView } from "@/lib/work/issues";
 
 export type TaskFileView = {
   id: string;
@@ -62,10 +64,14 @@ export type TaskView = {
   typeInstructions: string | null;
   /** The type's fields as filled in when the task was given. */
   details: TaskDetail[];
+  /** Ordinary tasks: what this one waits for. Titles the viewer can't see are null. */
+  waitsFor: Prerequisite[];
+  /** Blockers raised on it, newest first. */
+  issues: IssueView[];
 };
 
 const SELECT =
-  "id, title, description, assignee_id, role_id, exam_id, centre_id, quantity, due_date, priority, status, created_at, completed_at, fix_note, sent_back_at, paper_stage_id, created_by, assignee:profiles!tasks_assignee_id_fkey(full_name, email), creator:profiles!tasks_created_by_fkey(full_name, email), roles(name), exam:exams(name, batch:batches(name)), centre:centres(name), stage:paper_stages(paper_id, due_at, stage, paper:papers(paper_stages(stage, status, position))), submissions(count), task_files(id, kind, file_name, size_bytes, seen_at, created_at), type_id, details, task_types(name, icon, color, description)";
+  "id, title, description, assignee_id, role_id, exam_id, centre_id, quantity, due_date, priority, status, created_at, completed_at, fix_note, sent_back_at, paper_stage_id, created_by, assignee:profiles!tasks_assignee_id_fkey(full_name, email), creator:profiles!tasks_created_by_fkey(full_name, email), roles(name), exam:exams(name, batch:batches(name)), centre:centres(name), stage:paper_stages(paper_id, due_at, stage, paper:papers(paper_stages(stage, status, position))), submissions(count), task_files(id, kind, file_name, size_bytes, seen_at, created_at), type_id, details, task_types(name, icon, color, description), waits:task_dependencies!task_dependencies_task_id_fkey(requires_id, requires:tasks!task_dependencies_requires_id_fkey(title, status)), work_issues(id, kind, category, state, note, version, reopened, created_at)";
 
 const DAY = 86_400_000;
 
@@ -117,6 +123,8 @@ type Row = {
   type_id: string | null;
   details: unknown;
   task_types: { name: string; icon: string | null; color: string; description: string | null } | null;
+  waits: { requires_id: string; requires: { title: string; status: TaskStatus } | null }[] | null;
+  work_issues: Parameters<typeof toIssueView>[0][] | null;
 };
 
 export async function getTasks(
@@ -195,6 +203,8 @@ export async function getTasks(
     typeColor: asColor(t.task_types?.color),
     typeInstructions: t.task_types?.description ?? null,
     details: readDetails(t.details),
+    waitsFor: (t.waits ?? []).map((w) => ({ id: w.requires_id, title: w.requires?.title ?? null, done: w.requires?.status === "done" })),
+    issues: (t.work_issues ?? []).map(toIssueView),
   }));
 }
 

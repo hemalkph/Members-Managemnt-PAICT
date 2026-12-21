@@ -7,6 +7,7 @@ import { pageAccess } from "@/lib/auth/page-access";
 import {
   firstError,
   idSchema,
+  prerequisitesSchema,
   taskFilesSchema,
   taskSchema,
   taskSendBackSchema,
@@ -119,6 +120,24 @@ export async function setTaskStatusAction(input: { id: string; status: "open" | 
   return { ok: true, message };
 }
 
+/**
+ * Tasks editors: the tasks this one waits for. It waits until all are done, then
+ * opens by itself. The database refuses loops, paper stage tasks and early starts.
+ */
+export async function setPrerequisitesAction(input: { task_id: string; requires: string[] }): Promise<ActionResult> {
+  const ctx = await getActionContext({ page: "tasks", edit: true });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = prerequisitesSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { data, error } = await ctx.supabase.rpc("set_task_prerequisites", {
+    p_task: parsed.data.task_id,
+    p_requires: parsed.data.requires,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidateTasks();
+  return { ok: true, message: data === "waiting" ? "It waits until those are done" : "Saved" };
+}
+
 /** Admins: send a finished task back to the member with what to fix. */
 export async function sendTaskBackAction(input: { id: string; note: string }): Promise<ActionResult> {
   const ctx = await getActionContext({ page: "tasks", edit: true });
@@ -153,6 +172,9 @@ export async function deleteTaskAction(input: { id: string }): Promise<ActionRes
 
   const { data: files } = await ctx.supabase.from("task_files").select("storage_path").eq("task_id", parsed.data.id);
   const { error } = await ctx.supabase.from("tasks").delete().eq("id", parsed.data.id);
+  if (error?.code === "23503" && error.message.includes("task_dependencies")) {
+    return { ok: false, error: "Other tasks wait for this one. Take it out of them first." };
+  }
   if (error) return { ok: false, error: friendlyDbError(error) };
   if (files?.length) await ctx.supabase.storage.from(TASKS_BUCKET).remove(files.map((f) => f.storage_path));
   revalidateTasks();

@@ -6,12 +6,35 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type SubmissionStatus = "pending" | "approved" | "rejected";
+export type WorkIssueKind = "blocker" | "correction";
+export type WorkIssueState = "open" | "acknowledged" | "resolved";
+export type WorkIssueCategory =
+  | "missing_info"
+  | "waiting_on_someone"
+  | "file_problem"
+  | "tools"
+  | "accuracy"
+  | "format"
+  | "missing_part"
+  | "language"
+  | "other";
+export type AutomationTrigger = "library.final" | "session.published" | "blocker.raised";
+export type AutomationState = "draft" | "active" | "paused" | "archived";
+export type AutomationRunState = "done" | "failed" | "skipped";
 export type ConcessionCard = "free" | "half" | "paid";
 export type ConcessionStatus = "applied" | "verified" | "under_review" | "ended";
 export type ConcessionRelationship = "mother" | "father" | "guardian";
 export type ConcessionAttendance = "present" | "absent" | "excused";
 export type PayoutStatus = "unpaid" | "paid";
 export type TaskStatus = "waiting" | "open" | "done" | "cancelled";
+export type ExpenseKind = "purchase" | "paid";
+export type ExpenseCategory =
+  "stationery" | "equipment" | "transport" | "venue" | "online" | "refreshments" | "repairs" | "other";
+export type ExpenseState = "pending" | "authorised" | "accepted" | "declined" | "reimbursed" | "withdrawn";
+export type ExpenseDecision = "authorise" | "accept_receipt" | "decline" | "reimburse";
+export type AssetState = "available" | "offered" | "held" | "repair" | "lost" | "retired";
+export type AssetCondition = "good" | "fair" | "damaged";
+export type AssetEvent = "offer" | "acknowledge" | "decline" | "return" | "damage" | "loss" | "repair" | "retire";
 export type PaperStageName =
   | "create_si"
   | "typeset_si"
@@ -26,13 +49,7 @@ export type PaperStageName =
   | "mark";
 export type PaperFileTag = "paper" | "corrected" | "images" | "answers" | "marked" | "source" | "final" | "other";
 export type FeeFollowupStatus =
-  | "pending"
-  | "messaged"
-  | "promised"
-  | "excused"
-  | "dropped"
-  | "cant_afford"
-  | "moved_class";
+  "pending" | "messaged" | "promised" | "excused" | "dropped" | "cant_afford" | "moved_class";
 export type AlNicStatus = "valid" | "parent_nic" | "invalid" | "missing";
 export type AlShyBucket = "1st" | "2nd" | "3rd" | "older" | "early" | "unknown";
 export type AlCheckStatus =
@@ -521,7 +538,12 @@ export type Database = {
           occupation: string;
           phone?: string | null;
         };
-        Update: { relationship?: ConcessionRelationship; full_name?: string; occupation?: string; phone?: string | null };
+        Update: {
+          relationship?: ConcessionRelationship;
+          full_name?: string;
+          occupation?: string;
+          phone?: string | null;
+        };
         Relationships: [
           {
             foreignKeyName: "concession_guardians_student_id_fkey";
@@ -760,8 +782,16 @@ export type Database = {
           author_id: string | null;
           body: string;
           created_at: string;
+          parent_id: string | null;
         };
-        Insert: { id?: string; paper_id: string; stage?: PaperStageName | null; author_id: string; body: string };
+        Insert: {
+          id?: string;
+          paper_id: string;
+          stage?: PaperStageName | null;
+          author_id: string;
+          body: string;
+          parent_id?: string | null;
+        };
         Update: { [_ in never]: never };
         Relationships: [
           {
@@ -785,7 +815,14 @@ export type Database = {
           last_used_at: string | null;
           session_id: string | null;
         };
-        Insert: { id?: string; user_id: string; endpoint: string; p256dh: string; auth: string; device?: string | null };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          device?: string | null;
+        };
         Update: { last_used_at?: string | null };
         Relationships: [];
       };
@@ -840,6 +877,398 @@ export type Database = {
       text_templates: {
         Row: { id: string; user_id: string; body: string; created_at: string };
         Insert: { id?: string; user_id?: string; body: string };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      task_comments: {
+        Row: {
+          id: string;
+          task_id: string;
+          parent_id: string | null;
+          author_id: string | null;
+          body: string;
+          mentions: string[];
+          file_ids: string[];
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      work_issues: {
+        Row: {
+          id: string;
+          task_id: string | null;
+          stage_id: string | null;
+          submission_id: string | null;
+          kind: WorkIssueKind;
+          category: WorkIssueCategory;
+          severity: "low" | "normal" | "high";
+          raised_by: string | null;
+          owner_id: string | null;
+          note: string | null;
+          state: WorkIssueState;
+          version: number;
+          reopened: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      task_dependencies: {
+        Row: { task_id: string; requires_id: string; created_at: string };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      task_series: {
+        Row: {
+          id: string;
+          title: string;
+          description: string | null;
+          assignee_id: string;
+          role_id: string | null;
+          type_id: string | null;
+          details: Json;
+          priority: "normal" | "high";
+          quantity: number | null;
+          frequency: "weekly" | "monthly";
+          weekdays: number[];
+          month_day: number | null;
+          starts_on: string;
+          ends_on: string | null;
+          paused: boolean;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          description?: string | null;
+          assignee_id: string;
+          role_id?: string | null;
+          type_id?: string | null;
+          details?: Json;
+          priority?: "normal" | "high";
+          quantity?: number | null;
+          frequency: "weekly" | "monthly";
+          weekdays?: number[];
+          month_day?: number | null;
+          starts_on: string;
+          ends_on?: string | null;
+          paused?: boolean;
+          created_by: string;
+        };
+        Update: {
+          title?: string;
+          description?: string | null;
+          assignee_id?: string;
+          role_id?: string | null;
+          type_id?: string | null;
+          details?: Json;
+          priority?: "normal" | "high";
+          quantity?: number | null;
+          frequency?: "weekly" | "monthly";
+          weekdays?: number[];
+          month_day?: number | null;
+          starts_on?: string;
+          ends_on?: string | null;
+          paused?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      class_sessions: {
+        Row: {
+          id: string;
+          class_id: string;
+          centre_id: string | null;
+          exam_id: string | null;
+          mode: SessionMode;
+          starts_at: string;
+          ends_at: string;
+          topic: string;
+          meeting_link: string | null;
+          coordinator_id: string | null;
+          state: SessionState;
+          start_reason: string;
+          close_note: string;
+          version: number;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      session_checks: {
+        Row: {
+          id: string;
+          session_id: string;
+          kind: SessionCheckKind;
+          owner_id: string | null;
+          done: boolean;
+          skipped: boolean;
+          evidence: string;
+          paper_id: string | null;
+          tute_ids: string[];
+          checked_by: string | null;
+          checked_at: string | null;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      staff_shifts: {
+        Row: {
+          id: string;
+          session_id: string | null;
+          kind: ShiftKind;
+          role_id: string | null;
+          venue: string;
+          starts_at: string;
+          ends_at: string;
+          state: ShiftState;
+          assignee_id: string | null;
+          vacancy_owner_id: string | null;
+          started_at: string | null;
+          finished_at: string | null;
+          handover: string;
+          version: number;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      shift_events: {
+        Row: {
+          id: string;
+          shift_id: string;
+          actor_id: string | null;
+          event: string;
+          item_id: string | null;
+          person_id: string | null;
+          note: string;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      leave_requests: {
+        Row: {
+          id: string;
+          user_id: string;
+          day_from: string;
+          day_to: string;
+          reason: string;
+          state: LeaveState;
+          version: number;
+          decided_by: string | null;
+          decided_at: string | null;
+          decision_note: string;
+          day_off_id: string | null;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      work_suggestion_dismissals: {
+        Row: { user_id: string; ref: string; version: string; dismissed_at: string };
+        Insert: { user_id?: string; ref: string; version: string; dismissed_at?: string };
+        Update: { version?: string; dismissed_at?: string };
+        Relationships: [];
+      };
+      expense_requests: {
+        Row: {
+          id: string;
+          requested_by: string;
+          kind: ExpenseKind;
+          category: ExpenseCategory;
+          title: string;
+          note: string;
+          amount: number;
+          authorised_amount: number | null;
+          actual_amount: number | null;
+          spent_on: string | null;
+          class_id: string | null;
+          session_id: string | null;
+          payer: "me" | "organisation";
+          external_ref: string;
+          receipt_path: string | null;
+          receipt_name: string | null;
+          state: ExpenseState;
+          reimbursed_ref: string | null;
+          reimbursed_at: string | null;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        // Written only through submit_expense, add_expense_receipt, withdraw_expense and decide_expense.
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      expense_decisions: {
+        Row: {
+          id: number;
+          request_id: string;
+          decision: "submitted" | "edited" | "receipt" | "withdrawn" | ExpenseDecision;
+          decided_by: string | null;
+          note: string;
+          amount: number | null;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      automations: {
+        Row: {
+          id: string;
+          state: AutomationState;
+          version: number;
+          owner_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      automation_versions: {
+        Row: {
+          automation_id: string;
+          version: number;
+          name: string;
+          trigger: AutomationTrigger;
+          condition: Json;
+          actions: Json;
+          saved_by: string | null;
+          saved_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      automation_runs: {
+        Row: {
+          id: string;
+          automation_id: string;
+          version: number;
+          event_key: string;
+          step: number;
+          source_id: string;
+          label: string;
+          state: AutomationRunState;
+          told: number;
+          task_id: string | null;
+          error: string | null;
+          attempts: number;
+          created_at: string;
+          finished_at: string | null;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      cost_splits: {
+        Row: {
+          id: string;
+          source: string;
+          month: string;
+          /** [{ class_id, bp }] in basis points. */
+          shares: Json;
+          created_by: string | null;
+          created_at: string;
+          replaced_at: string | null;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      equipment_assets: {
+        Row: {
+          id: string;
+          tag: string;
+          name: string;
+          notes: string;
+          state: AssetState;
+          condition: AssetCondition;
+          holder_id: string | null;
+          due_on: string | null;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      equipment_events: {
+        Row: {
+          id: number;
+          asset_id: string;
+          event: "created" | "edited" | AssetEvent;
+          actor_id: string | null;
+          member_id: string | null;
+          condition: AssetCondition | null;
+          due_on: string | null;
+          note: string;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      guides: {
+        Row: { id: string; created_by: string | null; created_at: string };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      guide_versions: {
+        Row: {
+          id: string;
+          guide_id: string;
+          version: number;
+          title: string;
+          body: string;
+          tags: string[];
+          role_ids: string[];
+          links: Json;
+          status: "draft" | "published" | "superseded" | "archived";
+          created_by: string | null;
+          created_at: string;
+          published_at: string | null;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      leave_covers: {
+        Row: {
+          request_id: string;
+          shift_id: string;
+          proposed_id: string | null;
+          shift_version: number;
+          response: "pending" | "accepted" | "declined";
+          responded_at: string | null;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      task_occurrences: {
+        Row: { series_id: string; day: string; task_id: string | null; error: string | null; created_at: string };
+        Insert: { [_ in never]: never };
         Update: { [_ in never]: never };
         Relationships: [];
       };
@@ -1366,6 +1795,7 @@ export type Database = {
           unit_price: number | null;
           amount: number | null;
           claimed_quantity: number | null;
+          source: "manual" | "paper" | "task";
           created_at: string;
           updated_at: string;
         };
@@ -1389,6 +1819,7 @@ export type Database = {
           centre_id?: string | null;
           task_id?: string | null;
           claimed_quantity?: number | null;
+          source?: "manual" | "paper" | "task";
           created_at?: string;
           updated_at?: string;
         };
@@ -1412,6 +1843,7 @@ export type Database = {
           centre_id?: string | null;
           task_id?: string | null;
           claimed_quantity?: number | null;
+          source?: "manual" | "paper" | "task";
           created_at?: string;
           updated_at?: string;
         };
@@ -2579,7 +3011,14 @@ export type Database = {
         Relationships: [];
       };
       mark_answers: {
-        Row: { sheet_id: string; part_id: string; file_id: string; sent_at: string | null; sent_count: number; added_at: string };
+        Row: {
+          sheet_id: string;
+          part_id: string;
+          file_id: string;
+          sent_at: string | null;
+          sent_count: number;
+          added_at: string;
+        };
         Insert: never;
         Update: never;
         Relationships: [
@@ -2750,12 +3189,256 @@ export type Database = {
         Returns: string;
       };
       update_paper_stage: {
-        Args: { p_stage: string; p_owner: string | null; p_start: string | null; p_due: string | null; p_action?: string };
+        Args: {
+          p_stage: string;
+          p_owner: string | null;
+          p_start: string | null;
+          p_due: string | null;
+          p_action?: string;
+        };
         Returns: undefined;
       };
       task_file_seen: { Args: { p_file: string }; Returns: undefined };
+      post_task_comment: {
+        Args: { p_task: string; p_parent: string | null; p_body: string; p_mentions?: string[]; p_files?: string[] };
+        Returns: string;
+      };
+      task_thread: { Args: { p_task: string }; Returns: Json };
+      raise_work_issue: {
+        Args: {
+          p_target: string;
+          p_id: string;
+          p_kind: WorkIssueKind;
+          p_category: WorkIssueCategory;
+          p_severity?: string;
+          p_note?: string | null;
+        };
+        Returns: string;
+      };
+      transition_work_issue: {
+        Args: { p_id: string; p_version: number; p_next: WorkIssueState; p_note?: string | null };
+        Returns: number;
+      };
+      set_task_prerequisites: { Args: { p_task: string; p_requires: string[] }; Returns: string };
+      generate_recurring_tasks: { Args: { p_until?: string | null }; Returns: number };
+      save_class_session: {
+        Args: {
+          p_id: string | null;
+          p_version: number | null;
+          p_class: string;
+          p_mode: SessionMode;
+          p_starts: string;
+          p_ends: string;
+          p_centre?: string | null;
+          p_exam?: string | null;
+          p_topic?: string;
+          p_link?: string | null;
+          p_coordinator?: string | null;
+        };
+        Returns: string;
+      };
+      set_session_state: {
+        Args: { p_id: string; p_version: number; p_next: SessionState; p_note?: string };
+        Returns: number;
+      };
+      update_session_checks: { Args: { p_session: string; p_changes: Json }; Returns: number };
+      save_shift: {
+        Args: {
+          p_id: string | null;
+          p_version: number | null;
+          p_session: string | null;
+          p_kind: ShiftKind;
+          p_starts: string;
+          p_ends: string;
+          p_assignee?: string | null;
+          p_role?: string | null;
+          p_venue?: string;
+        };
+        Returns: string;
+      };
+      set_shift_state: { Args: { p_id: string; p_version: number; p_next: ShiftState }; Returns: number };
+      record_duty: {
+        Args: {
+          p_shift: string;
+          p_version: number;
+          p_event: DutyEvent;
+          p_item?: string | null;
+          p_note?: string;
+          p_done?: boolean;
+        };
+        Returns: number;
+      };
+      my_duty: { Args: { p_shift: string }; Returns: Json };
+      active_member_names: { Args: Record<string, never>; Returns: { id: string; name: string }[] };
+      submit_expense: {
+        Args: {
+          p_id: string | null;
+          p_version: number;
+          p_kind: ExpenseKind;
+          p_category: ExpenseCategory;
+          p_title: string;
+          p_note: string;
+          p_amount: number;
+          p_spent_on: string | null;
+          p_class: string | null;
+          p_session: string | null;
+          p_payer: "me" | "organisation";
+          p_ref: string;
+          p_receipt_path: string | null;
+          p_receipt_name: string | null;
+        };
+        Returns: string;
+      };
+      add_expense_receipt: {
+        Args: {
+          p_id: string;
+          p_version: number;
+          p_path: string;
+          p_name: string;
+          p_actual: number;
+          p_spent_on: string;
+          p_ref: string;
+        };
+        Returns: undefined;
+      };
+      withdraw_expense: { Args: { p_id: string; p_version: number }; Returns: undefined };
+      decide_expense: {
+        Args: {
+          p_id: string;
+          p_version: number;
+          p_decision: ExpenseDecision;
+          p_note: string;
+          p_amount?: number | null;
+          p_ref?: string | null;
+        };
+        Returns: undefined;
+      };
+      money_expenses: {
+        Args: { p_from: string; p_to: string };
+        Returns: { month: string; expenses: number }[];
+      };
+      money_cost_items: {
+        Args: { p_month: string };
+        Returns: {
+          source: string;
+          kind: "printing" | "postage" | "expense";
+          label: string;
+          amount: number;
+          class_id: string | null;
+          batch_id: string | null;
+        }[];
+      };
+      preview_automation: {
+        Args: { p_trigger: string; p_condition: Json; p_actions: Json };
+        Returns: {
+          happened_at: string;
+          label: string;
+          step: number;
+          kind: "notify" | "task";
+          people: string[];
+          title: string;
+          body: string;
+          due_days: number | null;
+          problem: string | null;
+        }[];
+      };
+      save_automation: {
+        Args: {
+          p_id: string | null;
+          p_version: number | null;
+          p_name: string;
+          p_trigger: string;
+          p_condition: Json;
+          p_actions: Json;
+        };
+        Returns: string;
+      };
+      set_automation_state: { Args: { p_id: string; p_version: number; p_next: string }; Returns: undefined };
+      retry_automation_run: { Args: { p_run: string }; Returns: AutomationRunState };
+      daily_briefing: {
+        Args: { p_day: string };
+        Returns: { section: string; key: string; total: number; fresh: number; names: string[] | null }[];
+      };
+      save_cost_split: { Args: { p_source: string; p_month: string; p_shares: Json }; Returns: undefined };
+      save_asset: { Args: { p_id: string | null; p_tag: string; p_name: string; p_notes: string }; Returns: string };
+      move_asset: {
+        Args: {
+          p_asset: string;
+          p_version: number;
+          p_event: AssetEvent;
+          p_member?: string | null;
+          p_condition?: AssetCondition | null;
+          p_due?: string | null;
+          p_note?: string;
+        };
+        Returns: undefined;
+      };
+      remind_equipment_returns: { Args: Record<string, never>; Returns: number };
+      expense_class_options: { Args: Record<string, never>; Returns: { id: string; name: string }[] };
+      equipment_people: { Args: Record<string, never>; Returns: { id: string; name: string; is_active: boolean }[] };
+      search_guides: {
+        Args: { p_text?: string; p_role?: string | null; p_limit?: number };
+        Returns: {
+          guide_id: string;
+          version: number;
+          title: string;
+          tags: string[];
+          role_ids: string[];
+          snippet: string;
+          published_at: string | null;
+        }[];
+      };
+      save_guide_draft: {
+        Args: {
+          p_guide: string | null;
+          p_title: string;
+          p_body: string;
+          p_tags: string[];
+          p_roles: string[];
+          p_links: Json;
+        };
+        Returns: string;
+      };
+      publish_guide: { Args: { p_guide: string }; Returns: number };
+      archive_guide: { Args: { p_guide: string }; Returns: undefined };
+      discard_guide_draft: { Args: { p_guide: string }; Returns: undefined };
+      my_cover_asks: {
+        Args: Record<string, never>;
+        Returns: {
+          request_id: string;
+          shift_id: string;
+          starts_at: string;
+          ends_at: string;
+          kind: ShiftKind;
+          venue: string;
+          asked_by: string | null;
+        }[];
+      };
+      request_leave: { Args: { p_from: string; p_to: string; p_reason: string; p_covers: Json }; Returns: string };
+      respond_cover: { Args: { p_request: string; p_shift: string; p_accept: boolean }; Returns: undefined };
+      withdraw_leave: { Args: { p_id: string }; Returns: undefined };
+      decide_leave: {
+        Args: { p_id: string; p_version: number; p_approve: boolean; p_note?: string };
+        Returns: { state: LeaveState; covered: number; gaps: number };
+      };
+      assignee_load: {
+        Args: { p_from: string; p_to: string; p_role?: string | null; p_stage?: string | null };
+        Returns: {
+          user_id: string;
+          name: string;
+          has_role: boolean;
+          due_work: number;
+          clash: boolean;
+          away: boolean;
+          samples: number;
+          median_hours: number | null;
+        }[];
+      };
       set_main_paper_file: { Args: { p_file: string }; Returns: undefined };
-      update_paper_file: { Args: { p_file: string; p_name: string; p_tag: string; p_note: string }; Returns: undefined };
+      update_paper_file: {
+        Args: { p_file: string; p_name: string; p_tag: string; p_note: string };
+        Returns: undefined;
+      };
       notify_stage_files: { Args: { p_paper: string; p_stage: string; p_files: string[] }; Returns: number };
       paper_library: {
         Args: Record<PropertyKey, never>;
@@ -2781,7 +3464,10 @@ export type Database = {
         Returns: string;
       };
       set_stage_link: { Args: { p_stage: string; p_link: string | null }; Returns: undefined };
-      set_paper_links: { Args: { p_paper: string; p_lms: string | null; p_physical: string | null }; Returns: undefined };
+      set_paper_links: {
+        Args: { p_paper: string; p_lms: string | null; p_physical: string | null };
+        Returns: undefined;
+      };
       storage_usage: { Args: Record<PropertyKey, never>; Returns: { bucket: string; files: number; bytes: number }[] };
       set_paper_file_days: { Args: { p_days: number }; Returns: undefined };
       set_paper_default_owners: { Args: { p_owners: Json }; Returns: undefined };
@@ -2819,14 +3505,26 @@ export type Database = {
       concession_missing: { Args: { p_id: string; p_card?: string | null }; Returns: string[] };
       concession_student_save: { Args: { p: Json; p_expected_updated_at?: string | null }; Returns: string };
       concession_student_set_card: {
-        Args: { p_id: string; p_card: string; p_status: string; p_note?: string; p_expected_updated_at?: string | null };
+        Args: {
+          p_id: string;
+          p_card: string;
+          p_status: string;
+          p_note?: string;
+          p_expected_updated_at?: string | null;
+        };
         Returns: undefined;
       };
       concession_student_delete: { Args: { p_id: string }; Returns: string[] };
       concession_document_opened: { Args: { p_doc: string }; Returns: undefined };
       concession_roster: {
         Args: { p_exam: string };
-        Returns: { student_id: string; student_no: string; full_name: string; card_type: ConcessionCard; centre_id: string | null }[];
+        Returns: {
+          student_id: string;
+          student_no: string;
+          full_name: string;
+          card_type: ConcessionCard;
+          centre_id: string | null;
+        }[];
       };
       concession_results_save: { Args: { p_exam: string; p_rows: Json }; Returns: number };
       concession_payment_set: {
@@ -2862,7 +3560,13 @@ export type Database = {
         Returns: number;
       };
       fee_class_save: {
-        Args: { p_id: string | null; p_batch_id: string; p_name: string; p_is_active?: boolean; p_mode?: ClassMode | null };
+        Args: {
+          p_id: string | null;
+          p_batch_id: string;
+          p_name: string;
+          p_is_active?: boolean;
+          p_mode?: ClassMode | null;
+        };
         Returns: string;
       };
       class_paid_count_save: { Args: { p_class: string; p_count: number }; Returns: undefined };
@@ -3067,11 +3771,20 @@ export type Database = {
       };
       post_addresses_save: {
         Args: {
-          p_rows: { student_key: string; full_name: string; whatsapp: string | null; address: string; district: string }[];
+          p_rows: {
+            student_key: string;
+            full_name: string;
+            whatsapp: string | null;
+            address: string;
+            district: string;
+          }[];
         };
         Returns: number;
       };
-      post_address_save: { Args: { p_student_key: string; p_address: string; p_checked?: boolean }; Returns: undefined };
+      post_address_save: {
+        Args: { p_student_key: string; p_address: string; p_checked?: boolean };
+        Returns: undefined;
+      };
       post_addresses_confirm: { Args: { p_keys: string[] }; Returns: number };
       post_month_students: {
         Args: { p_batch: string; p_month: string };
@@ -3093,7 +3806,13 @@ export type Database = {
           p_class: string;
           p_month: string;
           p_file_name: string;
-          p_rows: { student_key: string; full_name: string; whatsapp: string | null; address: string; district: string }[];
+          p_rows: {
+            student_key: string;
+            full_name: string;
+            whatsapp: string | null;
+            address: string;
+            district: string;
+          }[];
         };
         Returns: number;
       };
@@ -3211,7 +3930,10 @@ export type Database = {
       };
       post_parcel_whatsapp_sent: { Args: { p_parcel: string }; Returns: undefined };
       tute_pace_status: { Args: Record<string, never>; Returns: { samples: number; needed: number }[] };
-      post_risk_learning: { Args: Record<string, never>; Returns: { resolved: number; returned: number; needed: number }[] };
+      post_risk_learning: {
+        Args: Record<string, never>;
+        Returns: { resolved: number; returned: number; needed: number }[];
+      };
       post_round_risks: { Args: { p_round: string }; Returns: { parcel_id: string; risk: number; reason: string }[] };
       tute_forecast_report: {
         Args: { p_batch: string | null };
@@ -3224,7 +3946,10 @@ export type Database = {
           method: TuteForecastMethod;
         }[];
       };
-      tute_today: { Args: Record<string, never>; Returns: { low: number; out: number; late: number; due_soon: number } };
+      tute_today: {
+        Args: Record<string, never>;
+        Returns: { low: number; out: number; late: number; due_soon: number };
+      };
       send_tute_stock_alerts: { Args: { p_tute?: string | null }; Returns: number };
       tute_save: {
         Args: {
@@ -3297,6 +4022,34 @@ export type Database = {
       al_results_team: {
         Args: Record<PropertyKey, never>;
         Returns: { id: string; full_name: string; is_admin: boolean }[];
+      };
+      al_campaign_team: {
+        Args: { p_campaign: string };
+        Returns: { id: string; full_name: string; is_admin: boolean; is_helper: boolean }[];
+      };
+      al_my_helper_campaigns: {
+        Args: Record<PropertyKey, never>;
+        Returns: { id: string; title: string; exam_year: number }[];
+      };
+      al_helper_candidates: {
+        Args: { p_campaign: string };
+        Returns: { id: string; full_name: string }[];
+      };
+      al_helper_add: {
+        Args: { p_campaign: string; p_user: string };
+        Returns: undefined;
+      };
+      al_helper_remove: {
+        Args: { p_campaign: string; p_user: string };
+        Returns: number;
+      };
+      al_helper_save_result: {
+        Args: { p_student_id: string; p_result: Json };
+        Returns: string;
+      };
+      al_is_helper: {
+        Args: { p_campaign: string };
+        Returns: boolean;
       };
       mark_students_import: {
         Args: { p_rows: Json; p_save: boolean };
@@ -3506,13 +4259,7 @@ export type PostRoundStatus = "packing" | "handed_over" | "cancelled";
 export type PostParcelStatus = "planned" | "packed" | "handed_over" | "delivered" | "returned" | "lost" | "void";
 export type TutePrintJobStatus = "planned" | "printing" | "received" | "cancelled";
 export type TuteMoveKind =
-  | "opening_stock"
-  | "print_in"
-  | "class_issue"
-  | "post_out"
-  | "return_in"
-  | "damaged"
-  | "count_fix";
+  "opening_stock" | "print_in" | "class_issue" | "post_out" | "return_in" | "damaged" | "count_fix";
 /** not_counted = no count, stock move or print job yet. */
 export type TuteStockStatus = "ok" | "low" | "out" | "not_scheduled" | "not_counted";
 export type TuteStockRow = {
@@ -3544,6 +4291,13 @@ export type TuteStockRow = {
   classes_next: TuteClassNeed[];
 };
 export type TuteForecastMethod = "last_month" | "avg3" | "smooth" | "trend" | "start_rule" | "none";
+export type SessionMode = "physical" | "online";
+export type SessionState = "draft" | "published" | "running" | "closed" | "cancelled";
+export type SessionCheckKind = "hall" | "link" | "staff" | "paper" | "printing" | "tutes" | "lms";
+export type ShiftKind = "class" | "invigilation" | "marking" | "office" | "meeting";
+export type ShiftState = "draft" | "published" | "cancelled";
+export type DutyEvent = "start" | "check" | "issue" | "finish";
+export type LeaveState = "pending" | "approved" | "declined" | "withdrawn";
 export type ClassMode = "physical" | "online" | "both";
 
 export type TuteClassNeed = {

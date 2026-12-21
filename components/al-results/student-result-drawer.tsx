@@ -34,7 +34,7 @@ import type { DoenetsHelper } from "@/components/al-results/use-doenets-helper";
 import { markAlMessagedAction, saveAlStudentResultAction } from "@/lib/actions/al-results";
 import { helperNic, helperResultProblem } from "@/lib/al-results/doenets-helper";
 import { renderAlMessage } from "@/lib/al-results/message";
-import { statusAfterGrade } from "@/lib/al-results/panel-rules";
+import { statusAfterGrade, type AlDrawerParts } from "@/lib/al-results/panel-rules";
 import { parseDoenetsText, type ParsedDoenetsResult } from "@/lib/al-results/parse-doenets";
 import {
   AL_GRADES,
@@ -85,7 +85,7 @@ export function StudentResultDrawer({
   messageTemplate,
   senderName,
   team,
-  canEdit,
+  parts,
   hasPrev,
   hasNext,
   onClose,
@@ -103,7 +103,8 @@ export function StudentResultDrawer({
   messageTemplate: string;
   senderName: string;
   team: AlTeamMember[];
-  canEdit: boolean;
+  /** What this person may see and change (alVisibleParts(role).drawer). */
+  parts: AlDrawerParts;
   hasPrev: boolean;
   hasNext: boolean;
   onClose: () => void;
@@ -114,6 +115,7 @@ export function StudentResultDrawer({
   /** The doenets.lk helper userscript, when this browser has it. */
   helper: DoenetsHelper;
 }) {
+  const canEdit = parts.save;
   const [nic, setNic] = useState("");
   const [checkStatus, setCheckStatus] = useState<AlCheckStatus>("pending");
   const [assignedTo, setAssignedTo] = useState<string>("__none__");
@@ -292,9 +294,10 @@ export function StudentResultDrawer({
     startSaving(async () => {
       const res = await saveAlStudentResultAction({
         student_id: student.id,
-        nic: nic.trim(),
+        // Helpers change results only: NIC, assignment and "verified" stay with the admins.
+        ...(parts.nic ? { nic: nic.trim() } : {}),
+        ...(parts.assign ? { assigned_to: nextAssigned } : {}),
         check_status: checkStatus,
-        assigned_to: nextAssigned,
         followup_notes: notes,
         result_source: resultSource,
         exam_index_number: examIndex.trim(),
@@ -309,7 +312,7 @@ export function StudentResultDrawer({
         island_rank: parsedIr,
         result_summary: summary,
         raw_result_paste: rawPaste,
-        result_verified: verified,
+        result_verified: parts.verified && verified,
         consent,
       });
 
@@ -322,9 +325,9 @@ export function StudentResultDrawer({
       onSaved(
         {
           id: student.id,
-          nic: nic.trim().toUpperCase(),
-          checkStatus,
-          assignedTo: nextAssigned,
+          ...(parts.nic ? { nic: nic.trim().toUpperCase() } : {}),
+          checkStatus: !parts.assign && checkStatus === "pending" ? "in_progress" : checkStatus,
+          ...(parts.assign ? { assignedTo: nextAssigned } : {}),
           followupNotes: notes,
           resultSource,
           examIndexNumber: examIndex.trim(),
@@ -444,7 +447,7 @@ export function StudentResultDrawer({
                 <CopyIcon />
                 Copy NIC
               </Button>
-              {contactWa && (
+              {contactWa && parts.whatsapp && (
                 <Button type="button" size="sm" variant="outline" asChild>
                   <a href={alWhatsAppUrl(contactWa, waMessage)} target="_blank" rel="noopener noreferrer" onClick={markMessaged}>
                     <MessageCircleIcon />
@@ -801,6 +804,7 @@ export function StudentResultDrawer({
               ))}
             </ToggleGroup>
 
+            {(parts.nic || parts.assign) && (
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="al-nic" className={fieldLabel}>
@@ -832,6 +836,7 @@ export function StudentResultDrawer({
                 </Select>
               </div>
             </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="al-notes" className={fieldLabel}>

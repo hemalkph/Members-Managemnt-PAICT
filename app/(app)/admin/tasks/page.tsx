@@ -3,6 +3,7 @@ import { getTeamDaysOff } from "@/lib/team/days-off-queries";
 import type { Metadata } from "next";
 import { waNumber } from "@/components/papers/review-contacts";
 import { AdminTaskBoard } from "@/components/tasks/admin-task-board";
+import type { SeriesView } from "@/components/tasks/recurrence-editor";
 import { requirePage } from "@/lib/auth";
 import { todayISO } from "@/lib/core/month";
 import { uuid } from "@/lib/core/validation";
@@ -89,6 +90,36 @@ export default async function AdminTasksPage({ searchParams }: PageProps<"/admin
       .gte("completed_at", thirtyDaysAgo),
   ]);
 
+  // Tasks another can wait for, and the repeating tasks with what they've made.
+  const [{ data: waitable }, { data: seriesRows }, { data: occurrenceRows }] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select("id, title, assignee_id")
+      .in("status", ["open", "waiting"])
+      .is("paper_stage_id", null)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .limit(500),
+    supabase
+      .from("task_series")
+      .select("id, title, assignee_id, frequency, weekdays, month_day, starts_on, ends_on, paused")
+      .order("created_at"),
+    supabase.from("task_occurrences").select("series_id, task_id, error, day").order("day"),
+  ]);
+  const series: SeriesView[] = (seriesRows ?? []).map((s) => {
+    const mine = (occurrenceRows ?? []).filter((o) => o.series_id === s.id);
+    const failed = mine.filter((o) => o.error);
+    return {
+      id: s.id,
+      title: s.title,
+      assigneeName: names.get(s.assignee_id) ?? "Unknown member",
+      rule: { frequency: s.frequency, weekdays: s.weekdays, monthDay: s.month_day, startsOn: s.starts_on, endsOn: s.ends_on },
+      paused: s.paused,
+      made: mine.filter((o) => o.task_id).length,
+      failed: failed.length,
+      lastError: failed.at(-1)?.error ?? null,
+    };
+  });
+
   const tags = activeOptions(classOptions);
   const daysOff = await getTeamDaysOff(supabase, today, addDaysISO(today, 60));
   const weekAhead = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
@@ -108,6 +139,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps<"/admin
     centres: tags.centres.map((c) => ({ id: c.id, name: c.name })),
     types,
     daysOff,
+    prerequisites: (waitable ?? []).map((t) => ({ id: t.id, label: `${t.title} · ${names.get(t.assignee_id) ?? "Unknown member"}` })),
   };
 
   return (
@@ -131,6 +163,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps<"/admin
       allExams={classOptions.exams.map((e) => ({ id: e.id, label: e.label }))}
       today={today}
       readOnly={!canEdit}
+      series={series}
       team={team
         .map((p) => {
           const mine = openTasks.filter((t) => t.assigneeId === p.id);

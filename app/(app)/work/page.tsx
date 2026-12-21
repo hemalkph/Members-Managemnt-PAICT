@@ -1,20 +1,25 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { FilePlus2Icon, InboxIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
+import { EarningsBreakdown } from "@/components/member/earnings-breakdown";
 import { MonthlySummary } from "@/components/member/monthly-summary";
-import { PaperDraftsCard } from "@/components/member/paper-drafts-card";
+import { ReadyToLog } from "@/components/member/ready-to-log";
+import { WorkTabs } from "@/components/member/work-tabs";
+import { CardBoundary } from "@/components/card-error";
 import { SubmissionCard } from "@/components/member/submission-card";
 import { MonthSelect } from "@/components/month-select";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { requireCompleteProfile } from "@/lib/auth";
-import { SHOW_MEMBERS_THEIR_EARNINGS } from "@/lib/core/config";
+import { MEMBERS_CAN_SEE_PAYSLIPS, SHOW_MEMBERS_THEIR_EARNINGS } from "@/lib/core/config";
 import { getMySalary, getSubmissionsForMonth, summarise } from "@/lib/members/queries";
-import { monthLabel, parseMonthParam } from "@/lib/core/month";
+import { monthLabel, parseMonthParam, periodProgress } from "@/lib/core/month";
+import { getLastPayslip } from "@/lib/payments";
 import { parseWorkStatus } from "@/lib/review/navigation";
-import { getPaperDrafts, toDraftItems } from "@/lib/papers/drafts";
 import { createClient } from "@/lib/supabase/server";
+import { getWorkSuggestions } from "@/lib/work/suggestions";
 
 export const metadata: Metadata = { title: "My work" };
 
@@ -24,11 +29,13 @@ export default async function MyWorkPage({ searchParams }: PageProps<"/work">) {
   const month = parseMonthParam(sp.month);
   const onlySentBack = parseWorkStatus(sp.status) === "rejected";
   const supabase = await createClient();
-  const [submissions, salary, drafts, { data: limitData }] = await Promise.all([
+  const [submissions, salary, { data: limitData }, lastPayslip] = await Promise.all([
     getSubmissionsForMonth(supabase, profile.id, month),
     SHOW_MEMBERS_THEIR_EARNINGS ? getMySalary(supabase, profile.id, month) : Promise.resolve(0),
-    getPaperDrafts(supabase, profile.id),
     supabase.rpc("review_limit_hours"),
+    SHOW_MEMBERS_THEIR_EARNINGS && MEMBERS_CAN_SEE_PAYSLIPS
+      ? getLastPayslip(supabase, profile.id)
+      : Promise.resolve(null),
   ]);
   // Falls back to 24 h until migration 082 runs.
   // eslint-disable-next-line react-hooks/purity -- request time, for "Waiting 30 h"
@@ -53,8 +60,25 @@ export default async function MyWorkPage({ searchParams }: PageProps<"/work">) {
           </>
         }
       />
-      <PaperDraftsCard drafts={toDraftItems(drafts)} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />
-      <MonthlySummary month={month} {...summary} salary={salary} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />
+      <WorkTabs value="work" />
+      {/* Its own boundary: Drive and the Marks desk can be slow, and never hold up the list. */}
+      <CardBoundary label="ready to log">
+        <Suspense fallback={null}>
+          <ReadyToLogSection userId={profile.id} />
+        </Suspense>
+      </CardBoundary>
+      {/* The pay estimate explains the money, so the summary keeps to counts. */}
+      <MonthlySummary month={month} {...summary} salary={salary} showMoney={false} />
+      {SHOW_MEMBERS_THEIR_EARNINGS && (summary.earnedApproved > 0 || summary.earnedPending > 0 || salary > 0) && (
+        <EarningsBreakdown
+          monthName={monthLabel(month)}
+          salary={salary}
+          approved={summary.earnedApproved}
+          pending={summary.earnedPending}
+          {...periodProgress(month)}
+          payslip={lastPayslip && { id: lastPayslip.id, monthName: monthLabel(lastPayslip.month) }}
+        />
+      )}
       {onlySentBack && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-medium">Sent back</h2>
@@ -94,4 +118,10 @@ export default async function MyWorkPage({ searchParams }: PageProps<"/work">) {
       )}
     </div>
   );
+}
+
+async function ReadyToLogSection({ userId }: { userId: string }) {
+  const supabase = await createClient();
+  const suggestions = await getWorkSuggestions(supabase, userId);
+  return <ReadyToLog suggestions={suggestions} showMoney={SHOW_MEMBERS_THEIR_EARNINGS} />;
 }

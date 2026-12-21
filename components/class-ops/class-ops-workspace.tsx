@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { BookCopyIcon, BookOpenIcon, PlusIcon, SchoolIcon, UploadIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { ClassList } from "@/components/class-ops/class-list";
 import { PaidChart } from "@/components/class-ops/paid-chart";
 import { EmptyState } from "@/components/empty-state";
 import { SlidingTabs } from "@/components/fx/sliding-tabs";
+import { ScrollFade } from "@animate-ui/react/primitives/effects/scroll-fade";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
@@ -31,6 +32,8 @@ import { monthLabel, shiftMonth, todayISO } from "@/lib/core/month";
 import { enterDelay, tween } from "@/lib/motion";
 
 type Batch = { id: string; name: string; isActive: boolean };
+export type OpsTab = "classes" | "plan" | "sessions" | "staff" | "equipment";
+const SERVER_TABS: OpsTab[] = ["sessions", "staff", "equipment"];
 
 /** Classes grouped by batch, in the overview's order. */
 function byBatch(classes: ClassRow[]) {
@@ -53,6 +56,8 @@ export function ClassOpsWorkspace({
   month,
   tab: initialTab,
   canEdit,
+  opsView = null,
+  showEquipment = false,
 }: {
   months: string[];
   classes: ClassRow[];
@@ -61,13 +66,17 @@ export function ClassOpsWorkspace({
   coverUrls: Record<string, string>;
   plan: PlannedTute[];
   month: string;
-  tab: "classes" | "plan";
+  tab: OpsTab;
   canEdit: boolean;
+  /** Sessions, Staff or Equipment, loaded by the server for that tab. */
+  opsView?: ReactNode;
+  /** People with equipment access see its tab. */
+  showEquipment?: boolean;
 }) {
   const router = useRouter();
   const reduce = useReducedMotion();
   const [pending, startTransition] = useTransition();
-  const [activeTab, setActiveTab] = useState<"classes" | "plan">(initialTab);
+  const [activeTab, setActiveTab] = useState<OpsTab>(initialTab);
   const [showArchived, setShowArchived] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
 
@@ -83,7 +92,13 @@ export function ClassOpsWorkspace({
   );
   const chartRows = useMemo(() => paidChartRows(classes), [classes]);
 
-  const changeTab = (next: "classes" | "plan") => {
+  const changeTab = (next: OpsTab) => {
+    // Sessions and Staff come from the server; Classes and Tute plan switch in place.
+    if (SERVER_TABS.includes(next) || SERVER_TABS.includes(activeTab)) {
+      setActiveTab(next);
+      startTransition(() => router.push(`?${new URLSearchParams({ month, tab: next })}`, { scroll: false }));
+      return;
+    }
     setActiveTab(next);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
@@ -201,14 +216,21 @@ export function ClassOpsWorkspace({
       </motion.div>
 
       <motion.div {...enter(1)} className="flex flex-wrap items-center justify-between gap-2">
-        <SlidingTabs
-          aria-label="Classes view"
-          value={activeTab}
-          tabs={[
-            { key: "classes", label: "Classes", onSelect: () => changeTab("classes") },
-            { key: "plan", label: "Tute plan", onSelect: () => changeTab("plan") },
-          ]}
-        />
+        <ScrollFade orientation="horizontal" className="max-w-full overflow-x-auto [scrollbar-width:none]">
+          <SlidingTabs
+            aria-label="Classes view"
+            value={activeTab}
+            tabs={[
+              { key: "classes", label: "Classes", onSelect: () => changeTab("classes") },
+              { key: "plan", label: "Tute plan", onSelect: () => changeTab("plan") },
+              { key: "sessions", label: "Sessions", onSelect: () => changeTab("sessions") },
+              { key: "staff", label: "Staff", onSelect: () => changeTab("staff") },
+              ...(showEquipment
+                ? [{ key: "equipment" as const, label: "Equipment", onSelect: () => changeTab("equipment") }]
+                : []),
+            ]}
+          />
+        </ScrollFade>
         <div className="flex items-center gap-2">
           {newClass}
           <MoreMenu>
@@ -232,7 +254,13 @@ export function ClassOpsWorkspace({
       </motion.div>
 
       <motion.div {...enter(2)}>
-        {activeTab === "classes" ? (
+        {SERVER_TABS.includes(activeTab) ? (
+          initialTab === activeTab ? (
+            opsView
+          ) : (
+            <p className="text-muted-foreground text-sm">Loading</p>
+          )
+        ) : activeTab === "classes" ? (
           <div className="space-y-3">
             {!isThisMonth && (
               <p className="text-muted-foreground text-sm">

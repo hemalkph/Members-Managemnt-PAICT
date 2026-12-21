@@ -11,7 +11,14 @@ export function rankRows<T extends { label: string; value: number }>(rows: T[], 
   return { shown: sorted.slice(0, limit), rest: sorted.slice(limit) };
 }
 
-export type MirrorRow = { key: string; label: string; income: number; costs: number; profit: number; estimate: boolean };
+export type MirrorRow = {
+  key: string;
+  label: string;
+  income: number;
+  costs: number;
+  profit: number;
+  estimate: boolean;
+};
 
 /** Income above the line, costs hanging below it, profit as the line between. */
 export function mirrorRows(months: MoneyMonth[]): MirrorRow[] {
@@ -19,7 +26,7 @@ export function mirrorRows(months: MoneyMonth[]): MirrorRow[] {
     key: m.key,
     label: m.label,
     income: m.income,
-    costs: -(m.staff + m.printing + m.postage),
+    costs: -(m.staff + m.printing + m.postage + m.expenses),
     profit: m.profit,
     estimate: !m.staffClosed,
   }));
@@ -36,6 +43,6 @@ export function niceAxis(values: number[]): { domain: [number, number]; ticks: n
   const lo = Math.floor(min / step) * step;
   const hi = Math.ceil(max / step) * step;
   const ticks: number[] = [];
-  for (let t = lo; t <= hi + step / 2; t += step) ticks.push(Math.round(t));
+  for (let t = lo; t <= hi + step / 2; t += step) ticks.push(Math.round(t) + 0); // + 0 turns -0 into 0
   return { domain: [lo, hi], ticks };
 }

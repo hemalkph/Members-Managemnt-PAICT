@@ -35,6 +35,7 @@ export function StudentFilterBar({
   districts,
   institutes,
   searchRef,
+  showAssignee = true,
 }: {
   filters: AlStudentFilters;
   onChange: (next: AlStudentFilters) => void;
@@ -42,6 +43,8 @@ export function StudentFilterBar({
   districts: string[];
   institutes: string[];
   searchRef: RefObject<HTMLInputElement | null>;
+  /** Helpers only see their own students, so who it's assigned to says nothing. */
+  showAssignee?: boolean;
 }) {
   const set = <K extends keyof AlStudentFilters>(key: K, value: AlStudentFilters[K]) =>
     onChange({ ...filters, [key]: value });
@@ -77,21 +80,23 @@ export function StudentFilterBar({
         </SelectContent>
       </Select>
 
-      <Select value={filters.assignee} onValueChange={(v) => set("assignee", v)}>
-        <SelectTrigger aria-label="Assigned to" className="h-10 w-44 rounded-lg">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Anyone</SelectItem>
-          <SelectItem value="mine">Assigned to me</SelectItem>
-          <SelectItem value="unassigned">Not assigned</SelectItem>
-          {team.map((m) => (
-            <SelectItem key={m.id} value={m.id}>
-              {m.fullName}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {showAssignee && (
+        <Select value={filters.assignee} onValueChange={(v) => set("assignee", v)}>
+          <SelectTrigger aria-label="Assigned to" className="h-10 w-44 rounded-lg">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Anyone</SelectItem>
+            <SelectItem value="mine">Assigned to me</SelectItem>
+            <SelectItem value="unassigned">Not assigned</SelectItem>
+            {team.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.fullName}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
 
       <Popover>
         <PopoverTrigger asChild>

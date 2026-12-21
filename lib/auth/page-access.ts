@@ -23,6 +23,9 @@ export type PageKey =
   | "student_details"
   | "fee_reminders"
   | "class_ops"
+  | "roster"
+  | "guides"
+  | "equipment"
   | "tutes"
   | "post"
   | "post_pack"
@@ -78,6 +81,12 @@ export const PAGES: PageInfo[] = [
   { key: "fee_reminders", title: "Fee reminders", href: "/admin/fee-reminders", forMembers: true },
   // Classes in each batch (Physical / Online), their month-by-month tutes and daily paid counts.
   { key: "class_ops", title: "Classes", href: "/admin/class-ops", forMembers: true },
+  // Plan duties and decide leave without seeing classes or paid counts: only Classes → Staff.
+  { key: "roster", title: "Staff roster", href: "/admin/class-ops?tab=staff", forMembers: true },
+  // Write, publish and archive team guides. Everyone reads the guides published for their roles.
+  { key: "guides", title: "Guides", href: "/work/guides", forMembers: true },
+  // Issue, take back and repair tagged equipment. Everyone confirms what they hold on Profile.
+  { key: "equipment", title: "Equipment", href: "/admin/class-ops?tab=equipment", forMembers: true },
   // Tute stock and print jobs (no student details), e.g. for the Physical Coordinator.
   { key: "tutes", title: "Tute stock", href: "/admin/tutes", forMembers: true },
   // Postal addresses of Online students: give it only to staff who post the tutes.

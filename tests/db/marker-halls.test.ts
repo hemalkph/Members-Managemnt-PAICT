@@ -67,8 +67,14 @@ async function student(centre: string | null = null, on = true): Promise<string>
   return id;
 }
 
+// The rerun below swaps in an older has_page; the newest goes back once this file is done.
+let newestHasPage = "";
+
 beforeAll(async () => {
   db = await session();
+  await asOwner(db);
+  newestHasPage = (await db.query("select pg_get_functiondef('public.has_page(text, boolean)'::regprocedure) as d"))
+    .rows[0].d;
   main = await person("Mia Main", { mainAdmin: true });
   operator = await person("Olu Operator", { pageAccess: { student_details: "edit", marks: "edit" } });
   await asOwner(db);
@@ -86,12 +92,22 @@ beforeEach(async () => {
   anna = await person("Anna Marker", { pageAccess: { marks: "edit" } });
   await give(anna, sasip, online);
 });
-afterAll(() => db.end());
+afterAll(async () => {
+  await asOwner(db);
+  await db.query(newestHasPage);
+  await db.end();
+});
 
 test("the migration runs twice", async () => {
   await asOwner(db);
-  await db.query(readFileSync(MIGRATION, "utf8"));
-  await db.query(readFileSync(MIGRATION, "utf8"));
+  // This older migration redefines has_page; put the newest one back for the other test files.
+  const current = (await db.query("select pg_get_functiondef('public.has_page(text, boolean)'::regprocedure) as d")).rows[0].d;
+  try {
+    await db.query(readFileSync(MIGRATION, "utf8"));
+    await db.query(readFileSync(MIGRATION, "utf8"));
+  } finally {
+    await db.query(current);
+  }
 });
 
 describe("giving halls", () => {

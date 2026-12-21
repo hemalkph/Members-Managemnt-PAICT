@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { alActionContext } from "@/lib/al-results/access";
 import { getActionContext, NOT_ALLOWED } from "@/lib/auth";
 import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
 import {
@@ -10,6 +11,7 @@ import {
   alCampaignCreateSchema,
   alCampaignSettingsSchema,
   alClaimNextSchema,
+  alHelperSchema,
   alImportBatchSchema,
   alMessageSaveSchema,
   alPublicSubmissionSchema,
@@ -23,6 +25,7 @@ import {
   type AlCampaignCreateInput,
   type AlCampaignSettingsInput,
   type AlClaimNextInput,
+  type AlHelperInput,
   type AlImportBatchInput,
   type AlMessageSaveInput,
   type AlPublicSubmissionInput,
@@ -154,8 +157,8 @@ export async function importAlStudentsBatchAction(
 export async function saveAlStudentResultAction(
   input: AlStudentResultSaveInput,
 ): Promise<ActionResult<{ updatedAt: string }>> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const ctx = await alActionContext();
+  if (!ctx || ctx.role === "viewer") return { ok: false, error: NOT_ALLOWED };
   const parsed = alStudentResultSaveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
 
@@ -175,6 +178,38 @@ export async function saveAlStudentResultAction(
 
   const summary = d.result_summary.trim() || formatResultSummary(cleanSubjects);
   const nowIso = new Date().toISOString();
+
+  // Helpers save results only, through one database function that checks the student is theirs.
+  if (ctx.role === "helper") {
+    if (d.nic !== undefined || d.assigned_to !== undefined || d.result_verified) {
+      return { ok: false, error: "Only A/L Results admins can change this." };
+    }
+    const { data: savedAt, error: saveError } = await ctx.supabase.rpc("al_helper_save_result", {
+      p_student_id: d.student_id,
+      p_result: {
+        // A helper's own student is never put back in the queue by saving it.
+        check_status: d.check_status === "pending" ? "in_progress" : d.check_status,
+        followup_notes: d.followup_notes,
+        result_source: d.result_source,
+        exam_index_number: d.exam_index_number,
+        doe_name: d.doe_name,
+        stream: d.stream,
+        ict_grade: ictGrade,
+        subjects: cleanSubjects,
+        general_english_grade: d.general_english_grade,
+        common_general_test: d.common_general_test,
+        z_score: d.z_score,
+        district_rank: d.district_rank,
+        island_rank: d.island_rank,
+        result_summary: summary,
+        raw_result_paste: d.raw_result_paste,
+        consent: d.consent,
+      },
+    });
+    if (saveError) return { ok: false, error: friendlyDbError(saveError) };
+    revalidate();
+    return { ok: true, message: "Saved student record", data: { updatedAt: savedAt ?? nowIso } };
+  }
 
   const { data: existing, error: readError } = await ctx.supabase
     .from("al_students")
@@ -339,8 +374,8 @@ export async function autoDistributeAlStudentsAction(
 export async function claimNextAlStudentAction(
   input: AlClaimNextInput,
 ): Promise<ActionResult<{ studentId: string | null }>> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const ctx = await alActionContext();
+  if (!ctx || ctx.role === "viewer") return { ok: false, error: NOT_ALLOWED };
   const parsed = alClaimNextSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
 
@@ -355,6 +390,53 @@ export async function claimNextAlStudentAction(
     ok: true,
     message: data ? "Claimed next student for checking" : "All students in this queue are already checked or claimed!",
     data: { studentId: data ?? null },
+  };
+}
+
+/** Members who can be added as helpers on this batch (A/L editors only). */
+export async function listAlHelperCandidatesAction(
+  campaignId: string,
+): Promise<ActionResult<{ candidates: { id: string; fullName: string }[] }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(campaignId);
+  if (!parsed.success) return { ok: false, error: "Invalid batch." };
+  const { data, error } = await ctx.supabase.rpc("al_helper_candidates", { p_campaign: parsed.data });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, data: { candidates: (data ?? []).map((r) => ({ id: r.id, fullName: r.full_name })) } };
+}
+
+export async function addAlHelperAction(input: AlHelperInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alHelperSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("al_helper_add", {
+    p_campaign: parsed.data.campaign_id,
+    p_user: parsed.data.user_id,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return { ok: true, message: "Helper added" };
+}
+
+/** Their unfinished students go back to the queue. */
+export async function removeAlHelperAction(input: AlHelperInput): Promise<ActionResult<{ returned: number }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alHelperSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { data, error } = await ctx.supabase.rpc("al_helper_remove", {
+    p_campaign: parsed.data.campaign_id,
+    p_user: parsed.data.user_id,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  const returned = Number(data ?? 0);
+  return {
+    ok: true,
+    message: returned > 0 ? `Helper removed. ${returned} unfinished students went back to the queue` : "Helper removed",
+    data: { returned },
   };
 }
 

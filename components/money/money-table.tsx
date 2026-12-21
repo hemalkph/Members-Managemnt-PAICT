@@ -20,7 +20,10 @@ function IncomeCell({ cell }: { cell: MoneyClassCell | undefined }) {
     );
   }
   return (
-    <span className="tabular-nums" title={`${SOURCE_HINT[cell.source]}${cell.paid !== null ? ` · ${cell.paid} paid` : ""}`}>
+    <span
+      className="tabular-nums"
+      title={`${SOURCE_HINT[cell.source]}${cell.paid !== null ? ` · ${cell.paid} paid` : ""}`}
+    >
       {formatLKR(cell.income ?? 0)}
     </span>
   );
@@ -69,7 +72,13 @@ export function MoneyTable({ months }: { months: MoneyMonth[] }) {
             ))}
           </TableRow>
         ))}
-        {totalRow("Total income", (m) => <span className="font-semibold">{formatLKR(m.income)}</span>, "bg-muted/40")}
+        {totalRow(
+          "Total income",
+          (m) => (
+            <span className="font-semibold">{formatLKR(m.income)}</span>
+          ),
+          "bg-muted/40",
+        )}
         {totalRow("Staff pay", (m) => (
           <span>
             {formatLKR(m.staff)}
@@ -78,9 +87,12 @@ export function MoneyTable({ months }: { months: MoneyMonth[] }) {
         ))}
         {totalRow("Printing", (m) => formatLKR(m.printing))}
         {totalRow("Postage", (m) => formatLKR(m.postage))}
+        {totalRow("Other expenses", (m) => formatLKR(m.expenses))}
         {totalRow(
           "Profit",
-          (m) => <span className={cn("font-semibold", m.profit < 0 && "text-destructive")}>{formatLKR(m.profit)}</span>,
+          (m) => (
+            <span className={cn("font-semibold", m.profit < 0 && "text-destructive")}>{formatLKR(m.profit)}</span>
+          ),
           "bg-muted/40",
         )}
       </TableBody>

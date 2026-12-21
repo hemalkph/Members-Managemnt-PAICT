@@ -1,21 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { BellIcon } from "lucide-react";
 import { relativeTime } from "@/components/notifications/notification-item";
 import { NotificationList } from "@/components/notifications/notification-list";
+import { Rules } from "@/components/notifications/rules";
+import { CardBoundary } from "@/components/card-error";
 import { EmptyState } from "@/components/empty-state";
 import { PhoneAlertsCard } from "@/components/pwa/phone-alerts-card";
 import BlurText from "@/components/reactbits/blur-text";
 import { Sticker } from "@/components/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { requireUser } from "@/lib/auth";
+import { Skeleton } from "@/components/ui/skeleton";
+import { mainAdminUnlocked, requireUser } from "@/lib/auth";
+import { getRules } from "@/lib/automation/queries";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Notifications" };
 
 export default async function NotificationsPage({ searchParams }: PageProps<"/notifications">) {
   const profile = await requireUser();
-  const onlyUnread = (await searchParams).show === "unread";
+  const show = (await searchParams).show;
+  const onlyUnread = show === "unread";
+  const canRules = profile.is_admin && (await mainAdminUnlocked(profile));
+  const showRules = show === "rules" && canRules;
   const supabase = await createClient();
 
   let query = supabase
@@ -59,7 +67,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/no
             <p className="text-muted-foreground text-sm">Reviews, payments, notices and deadline reminders.</p>
           </div>
         </div>
-        <Tabs value={onlyUnread ? "unread" : "all"}>
+        <Tabs value={showRules ? "rules" : onlyUnread ? "unread" : "all"}>
           <TabsList>
             <TabsTrigger value="all" asChild>
               <Link href="/notifications">All</Link>
@@ -67,21 +75,41 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/no
             <TabsTrigger value="unread" asChild>
               <Link href="/notifications?show=unread">Unread{count ? ` (${count})` : ""}</Link>
             </TabsTrigger>
+            {canRules && (
+              <TabsTrigger value="rules" asChild>
+                <Link href="/notifications?show=rules">Rules</Link>
+              </TabsTrigger>
+            )}
           </TabsList>
         </Tabs>
       </div>
 
-      <PhoneAlertsCard vapidKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null} devices={devices ?? 0} />
-
-      {items.length === 0 ? (
-        <EmptyState
-          icon={BellIcon}
-          title={onlyUnread ? "No unread notifications" : "No notifications yet"}
-          description="You'll see reviews of your work, payments, notices and deadline reminders here."
-        />
+      {showRules ? (
+        <CardBoundary label="the rules" className="min-h-40">
+          <Suspense fallback={<Skeleton className="h-40 rounded-xl" />}>
+            <RulesSection />
+          </Suspense>
+        </CardBoundary>
       ) : (
-        <NotificationList key={`${onlyUnread}-${items.length}-${count}`} items={items} unread={count ?? 0} />
+        <>
+          <PhoneAlertsCard vapidKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null} devices={devices ?? 0} />
+
+          {items.length === 0 ? (
+            <EmptyState
+              icon={BellIcon}
+              title={onlyUnread ? "No unread notifications" : "No notifications yet"}
+              description="You'll see reviews of your work, payments, notices and deadline reminders here."
+            />
+          ) : (
+            <NotificationList key={`${onlyUnread}-${items.length}-${count}`} items={items} unread={count ?? 0} />
+          )}
+        </>
       )}
     </div>
   );
+}
+
+/** Main admins only: read here only after the check above, and again by the database. */
+async function RulesSection() {
+  return <Rules {...await getRules(await createClient())} />;
 }

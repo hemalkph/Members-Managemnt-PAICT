@@ -19,6 +19,8 @@ import {
   markingLogSchema,
   paperPagesSchema,
   submissionActionSchema,
+  suggestionDismissSchema,
+  taskQuantitySchema,
   type AttachmentInput,
 } from "@/lib/core/validation";
 import type { z } from "zod";
@@ -95,7 +97,9 @@ async function insertVideos(ctx: Ctx, submissionId: string, videos: VerifiedVide
   );
   if (!error) return null;
   // The database names the video that is already logged elsewhere.
-  return error.code === "23505" && error.message.includes("already logged") ? error.message : "Could not save the videos.";
+  return error.code === "23505" && error.message.includes("already logged")
+    ? error.message
+    : "Could not save the videos.";
 }
 
 async function insertAttachments(ctx: Ctx, submissionId: string, attachments: AttachmentInput[]) {
@@ -150,7 +154,7 @@ export async function createSubmissionAction(input: SubmissionActionInput): Prom
     .select("id")
     .single();
 
-  if (error || !created) return { ok: false, error: friendlyDbError(error) };
+  if (error || !created) return { ok: false, error: error ? submissionError(error) : friendlyDbError(error) };
 
   const attachError = await insertAttachments(ctx, created.id, v.attachments);
   const videoError = attachError ? null : await insertVideos(ctx, created.id, videos.rows);
@@ -219,7 +223,7 @@ export async function updateSubmissionAction(
     })
     .eq("id", id)
     .eq("status", existing.status);
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  if (error) return { ok: false, error: submissionError(error) };
 
   // Remove files the member deleted in the form.
   const toRemove = existing.submission_attachments.filter((a) => v.removed_attachment_ids.includes(a.id));
@@ -298,23 +302,11 @@ export async function logPaperPagesAction(input: { task_id: string; pages: numbe
   if (!draft) return { ok: false, error: "This work is already logged." };
   if (!draft.rate) return { ok: false, error: "Choose your role and work type in the full form." };
 
-  // Logged in the month it was finished, or this month if that one is closed.
-  const doneOn = draft.completedAt
-    ? new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE }).format(new Date(draft.completedAt))
-    : todayISO();
-  let month = doneOn.slice(0, 7);
-  let dateDone = doneOn;
-  const [closed, deadlines] = await Promise.all([
-    getClosedMonthKeys(ctx.supabase),
-    ctx.profile.is_admin ? Promise.resolve(new Map()) : getDeadlines(ctx.supabase, [month]),
-  ]);
-  if (closed.includes(month) || deadlines.get(month)?.passed) {
-    month = currentMonthKey();
-    dateDone = todayISO();
-  }
+  const { month, dateDone } = await workMonthFor(ctx, draft.completedAt);
 
   const pages = parsed.data.pages;
   const { error } = await ctx.supabase.from("submissions").insert({
+    source: "paper",
     user_id: ctx.profile.id,
     role_id: draft.rate.roleId,
     rate_item_id: draft.rate.rateItemId,
@@ -327,10 +319,93 @@ export async function logPaperPagesAction(input: { task_id: string; pages: numbe
     exam_id: draft.examId,
     task_id: draft.taskId,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  if (error) return { ok: false, error: submissionError(error) };
 
   revalidateWork();
   return { ok: true, message: `${pages} page${pages === 1 ? "" : "s"} sent for review` };
+}
+
+/** Logged in the month the work was finished, or this month if that one is closed. */
+async function workMonthFor(ctx: Ctx, completedAt: string | null): Promise<{ month: string; dateDone: string }> {
+  const doneOn = completedAt
+    ? new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE }).format(new Date(completedAt))
+    : todayISO();
+  const month = doneOn.slice(0, 7);
+  const [closed, deadlines] = await Promise.all([
+    getClosedMonthKeys(ctx.supabase),
+    ctx.profile.is_admin ? Promise.resolve(new Map()) : getDeadlines(ctx.supabase, [month]),
+  ]);
+  if (closed.includes(month) || deadlines.get(month)?.passed) return { month: currentMonthKey(), dateDone: todayISO() };
+  return { month, dateDone: doneOn };
+}
+
+/** A task has one live work entry: a second one, from any form, is refused by the database. */
+function submissionError(error: { code?: string; message?: string }): string {
+  return error.code === "23505" && error.message?.includes("submissions_one_live_per_task")
+    ? "This work is already logged."
+    : friendlyDbError(error);
+}
+
+/**
+ * A finished task with a quantity becomes a work entry. Only when the task's role has one pay
+ * rate: with none or several, the member chooses in the full form.
+ */
+export async function logTaskAction(input: { task_id: string; quantity: number }): Promise<ActionResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = taskQuantitySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  if (!ctx.profile.is_admin && !isProfileComplete(ctx.profile)) {
+    return { ok: false, error: "Please complete your profile before submitting work." };
+  }
+
+  const { data: task } = await ctx.supabase
+    .from("tasks")
+    .select("id, title, role_id, completed_at, status, paper_stage_id")
+    .eq("id", parsed.data.task_id)
+    .eq("assignee_id", ctx.profile.id)
+    .maybeSingle();
+  if (!task || task.status !== "done" || task.paper_stage_id || !task.role_id) {
+    return { ok: false, error: "This task can't be logged from here." };
+  }
+  if (!(await hasRole(ctx, task.role_id))) return { ok: false, error: "You can only log work for your own roles." };
+  const { data: rates } = await ctx.supabase.from("rate_items").select("id, unit").eq("role_id", task.role_id);
+  if ((rates ?? []).length !== 1) return { ok: false, error: "Choose the type of work in the full form." };
+  const rate = rates![0];
+
+  const { month, dateDone } = await workMonthFor(ctx, task.completed_at);
+  const quantity = parsed.data.quantity;
+  const { error } = await ctx.supabase.from("submissions").insert({
+    source: "task",
+    user_id: ctx.profile.id,
+    role_id: task.role_id,
+    rate_item_id: rate.id,
+    work_month: monthKeyToDate(month),
+    title: task.title.slice(0, 150),
+    description: `${quantity} ${rate.unit || "items"}`.slice(0, 2000),
+    quantity,
+    date_done: dateDone,
+    links: [],
+    task_id: task.id,
+  });
+  if (error) return { ok: false, error: submissionError(error) };
+
+  revalidateWork();
+  return { ok: true, message: "Sent for review" };
+}
+
+/** Hide one version of a Ready to log suggestion. It comes back when the work behind it changes. */
+export async function dismissSuggestionAction(input: { ref: string; version: string }): Promise<ActionResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = suggestionDismissSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid suggestion." };
+  const { error } = await ctx.supabase
+    .from("work_suggestion_dismissals")
+    .upsert({ user_id: ctx.profile.id, ...parsed.data, dismissed_at: new Date().toISOString() });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath("/work");
+  return { ok: true, message: "Hidden" };
 }
 
 /**

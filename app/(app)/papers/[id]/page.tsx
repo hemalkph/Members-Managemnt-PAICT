@@ -27,6 +27,8 @@ import { PaperMarkingSection, PaperMarkingSkeleton } from "@/components/papers/p
 import { PaperActions } from "@/components/papers/paper-actions";
 import { PaperFileList, PaperFileUploader, type FileItem } from "@/components/papers/paper-files";
 import { PaperNotes, type NoteItem } from "@/components/papers/paper-notes";
+import { IssueList } from "@/components/tasks/work-issues";
+import { toIssueView } from "@/lib/work/issues";
 import { ReviewContacts, waNumber, type PaperContact } from "@/components/papers/review-contacts";
 import { PaperRoute } from "@/components/papers/paper-route";
 import { EditStageDialog, StageLinkDialog } from "@/components/papers/stage-controls";
@@ -120,7 +122,7 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
   const paper = await getPaper(supabase, id, teamNames(team));
   if (!paper) notFound();
 
-  const [files, { data: contactRows }, { data: stageTasks }, { data: profiles }, { data: noteRows }, { data: links }] =
+  const [files, { data: contactRows }, { data: stageTasks }, { data: profiles }, { data: noteRows }, { data: links }, { data: issueRows }] =
     await Promise.all([
       getPaperFiles(supabase, id),
       supabase.rpc("paper_contacts", { p_paper: id }),
@@ -134,12 +136,23 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
       Promise.resolve({ data: canManage ? team.filter((m) => m.isActive) : [] }),
       supabase
         .from("paper_notes")
-        .select("id, stage, author_id, body, created_at")
+        .select("id, stage, author_id, body, created_at, parent_id")
         .eq("paper_id", id)
         .order("created_at")
         .limit(500),
       supabase.rpc("group_links"),
+      // Blockers on this paper's stages: the editors and whoever raised them (RLS).
+      supabase
+        .from("work_issues")
+        .select("id, kind, category, state, note, version, reopened, created_at")
+        .in(
+          "stage_id",
+          paper.stages.map((s) => s.id),
+        )
+        .order("created_at", { ascending: false })
+        .limit(50),
     ]);
+  const stageIssues = (issueRows ?? []).map(toIssueView);
   const { data: libraryChoices } = await supabase
     .from("paper_library_files")
     .select("medium, file_id, pre_approved, chosen_by")
@@ -190,6 +203,7 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
   nameOf.set(profile.id, profile.full_name || profile.email);
   const notes: (NoteItem & { stage: string | null })[] = (noteRows ?? []).map((n) => ({
     id: n.id,
+    parentId: n.parent_id,
     stage: n.stage,
     author: (n.author_id && nameOf.get(n.author_id)) || (n.author_id ? "Admin" : "Former member"),
     stageLabel: n.stage ? (STAGE_META[n.stage as keyof typeof STAGE_META]?.label ?? null) : null,
@@ -298,8 +312,8 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
               ].join(" and ") || null,
             myLink: s.link,
             review: isReview(s.stage),
-            myNotes: notes.filter((n) => n.stage === s.stage && n.mine).length,
-            corrections: notes.filter((n) => n.stage && (FIXES[s.stage] ?? []).includes(n.stage)),
+            myNotes: notes.filter((n) => n.stage === s.stage && n.mine && !n.parentId).length,
+            corrections: notes.filter((n) => n.stage && !n.parentId && (FIXES[s.stage] ?? []).includes(n.stage)),
             groupLinks: s.stage === "handover" ? groupLinks : null,
             taskId: s.status === "in_progress" ? (taskByStage.get(s.id)?.id ?? null) : null,
             logPages: PAID_PAGE_STAGES.includes(s.stage),
@@ -694,6 +708,17 @@ export default async function PaperPage({ params }: PageProps<"/papers/[id]">) {
                   <span className="text-muted-foreground text-xs">Add the group links on the Papers page</span>
                 )}
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {stageIssues.length > 0 && (
+          <Card className="gap-3">
+            <CardHeader>
+              <CardTitle className="text-base font-medium">Blockers</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <IssueList issues={stageIssues} canManage={canManage} />
             </CardContent>
           </Card>
         )}

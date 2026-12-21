@@ -12,6 +12,7 @@ import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { TaskView } from "@/lib/tasks/queries";
+import { RecurringPanel, type SeriesView } from "./recurrence-editor";
 import { TaskDialog, type TaskFormOptions } from "./task-dialog";
 import { TaskFilters, type SourceFilter, type UrgencyFilter } from "./task-filters";
 import { TaskGroups } from "./task-groups";
@@ -39,6 +40,7 @@ export function AdminTaskBoard({
   phones = {},
   readOnly = false,
   team = [],
+  series = [],
 }: {
   view: "open" | "done" | "cancelled";
   tasks: TaskView[];
@@ -52,6 +54,7 @@ export function AdminTaskBoard({
   phones?: Record<string, string>;
   readOnly?: boolean;
   team?: TeamLoad[];
+  series?: SeriesView[];
 }) {
   const { setParams } = useUrlFilters();
   const [dialog, setDialog] = useState<{ task: TaskView | null; key: number } | null>(null);
@@ -352,8 +355,13 @@ export function AdminTaskBoard({
               )}
             </div>
 
-            {team.length > 0 && (
-              <TeamPanel team={team} active={filters.member} onPick={(id) => setParams({ member: id, view: null })} />
+            {(team.length > 0 || series.length > 0) && (
+              <div className="space-y-6 lg:sticky lg:top-4">
+                {team.length > 0 && (
+                  <TeamPanel team={team} active={filters.member} onPick={(id) => setParams({ member: id, view: null })} />
+                )}
+                <RecurringPanel series={series} today={today} readOnly={readOnly} />
+              </div>
             )}
           </div>
 
