@@ -102,6 +102,8 @@ export type AlCampaign = {
   examYear: number;
   title: string;
   publicToken: string;
+  /** The no-login progress page link; null while it's off. */
+  progressToken: string | null;
   publicFormOpen: boolean;
   sourceFileName: string;
   importedAt: string | null;
@@ -276,6 +278,11 @@ export function isIctSubjectName(name: string): boolean {
 /** Build the public student self-submission link for a campaign. */
 export function publicAlResultsUrl(siteUrl: string, token: string): string {
   return `${siteUrl.replace(/\/$/, "")}/al-results/${token}`;
+}
+
+/** The no-login progress page for one batch. */
+export function alProgressUrl(siteUrl: string, token: string): string {
+  return `${siteUrl.replace(/\/$/, "")}/al-results/progress/${token}`;
 }
 
 /** Pre-filled WhatsApp message asking a student to share their A/L result via the PAICT link. */

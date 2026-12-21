@@ -3,6 +3,7 @@
 import {
   ChevronDownIcon,
   DownloadIcon,
+  ChartColumnIcon,
   FileUpIcon,
   Link2Icon,
   MessageSquareTextIcon,
@@ -29,6 +30,7 @@ export function BatchToolsMenu({
   onNewBatch,
   onUpload,
   onShareLink,
+  onProgressLink,
   onAutoSplit,
   onMessage,
   onAskForResults,
@@ -40,6 +42,7 @@ export function BatchToolsMenu({
   onNewBatch: () => void;
   onUpload: () => void;
   onShareLink: () => void;
+  onProgressLink: () => void;
   onAutoSplit: () => void;
   onMessage: () => void;
   onAskForResults: () => void;
@@ -84,6 +87,10 @@ export function BatchToolsMenu({
               <DropdownMenuItem onSelect={onShareLink}>
                 <Link2Icon />
                 Student form link
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onProgressLink}>
+                <ChartColumnIcon />
+                Progress page link
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

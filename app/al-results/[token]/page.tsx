@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LockIcon } from "lucide-react";
+import { PublicNotice as Notice } from "@/components/al-results/public-notice";
 import { PublicSubmissionForm } from "@/components/al-results/public-submission-form";
 import { getPublicAlCampaign } from "@/lib/al-results/queries";
 import { PAYSLIP_ORGANISATION } from "@/lib/core/config";
@@ -39,17 +39,5 @@ export default async function PublicAlResultSubmitPage({ params }: PageProps<"/a
       examYear={campaign.examYear}
       organisation={PAYSLIP_ORGANISATION}
     />
-  );
-}
-
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="bg-card w-full max-w-xl rounded-2xl border p-5 text-center shadow-sm sm:p-6">
-      <div className="bg-muted text-muted-foreground mx-auto flex size-12 items-center justify-center rounded-full">
-        <LockIcon className="size-5" />
-      </div>
-      <h1 className="mt-4 text-lg font-medium">{title}</h1>
-      <p className="text-muted-foreground mt-2 text-sm">{children}</p>
-    </section>
   );
 }

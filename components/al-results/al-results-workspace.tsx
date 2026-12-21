@@ -34,6 +34,7 @@ const DoenetsHelperDialog = dynamic(() => import("@/components/al-results/doenet
 const MessageDialog = dynamic(() => import("@/components/al-results/message-dialog").then((m) => m.MessageDialog), { ssr: false });
 const SendMessagesDialog = dynamic(() => import("@/components/al-results/send-messages-dialog").then((m) => m.SendMessagesDialog), { ssr: false });
 const ShareLinkDialog = dynamic(() => import("@/components/al-results/campaign-dialogs").then((m) => m.ShareLinkDialog), { ssr: false });
+const ProgressLinkDialog = dynamic(() => import("@/components/al-results/campaign-dialogs").then((m) => m.ProgressLinkDialog), { ssr: false });
 const StudentResultDrawer = dynamic(() => import("@/components/al-results/student-result-drawer").then((m) => m.StudentResultDrawer), { ssr: false });
 const SubmissionsQueue = dynamic(() => import("@/components/al-results/submissions-queue").then((m) => m.SubmissionsQueue), { ssr: false });
 const UploadStudentsDialog = dynamic(() => import("@/components/al-results/upload-students-dialog").then((m) => m.UploadStudentsDialog), { ssr: false });
@@ -41,6 +42,7 @@ import {
   assignAlStudentsAction,
   claimNextAlStudentAction,
   rotateAlCampaignTokenAction,
+  setAlProgressLinkAction,
   updateAlCampaignSettingsAction,
 } from "@/lib/actions/al-results";
 import { alFoundToday, alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
@@ -58,6 +60,7 @@ import { alMessageTemplate } from "@/lib/al-results/message";
 import {
   defaultAlPreset,
   matchesQualityPreset,
+  alProgressUrl,
   publicAlResultsUrl,
   QUALITY_PRESETS,
   type AlCampaign,
@@ -128,6 +131,7 @@ export function AlResultsWorkspace({
   const [uploadOpen, setUploadOpen] = useState(false);
   const [distributeOpen, setDistributeOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
@@ -141,6 +145,7 @@ export function AlResultsWorkspace({
     upload: uploadOpen,
     distribute: distributeOpen,
     share: shareOpen,
+    progress: progressOpen,
     create: createOpen,
     message: messageOpen,
     send: sendOpen,
@@ -172,6 +177,7 @@ export function AlResultsWorkspace({
   const memberNameById = useMemo(() => new Map(team.map((m) => [m.id, m.fullName])), [team]);
 
   const publicUrl = campaignState ? publicAlResultsUrl(siteUrl, campaignState.publicToken) : "";
+  const progressUrl = campaignState?.progressToken ? alProgressUrl(siteUrl, campaignState.progressToken) : null;
   const messageTemplate = alMessageTemplate(campaignState?.whatsappMessage);
 
   // Distinct dropdown options from loaded students.
@@ -387,6 +393,20 @@ export function AlResultsWorkspace({
     });
   }
 
+  function handleProgressLink(on: boolean) {
+    if (!campaignState) return;
+    startTransition(async () => {
+      const res = await setAlProgressLinkAction({ campaign_id: campaignState.id, on });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      const progressToken = res.data?.progressToken ?? null;
+      setCampaignState((prev) => (prev ? { ...prev, progressToken } : prev));
+      toast.success(res.message ?? "Updated the progress link");
+    });
+  }
+
 
   const subtitle = campaignState
     ? [
@@ -517,6 +537,7 @@ export function AlResultsWorkspace({
                 onNewBatch={() => setCreateOpen(true)}
                 onUpload={() => setUploadOpen(true)}
                 onShareLink={() => setShareOpen(true)}
+                onProgressLink={() => setProgressOpen(true)}
                 onAutoSplit={() => setDistributeOpen(true)}
                 onMessage={() => setMessageOpen(true)}
                 onAskForResults={() => setSendOpen(true)}
@@ -784,6 +805,16 @@ export function AlResultsWorkspace({
             busy={busy}
             onTogglePublicForm={handleTogglePublicForm}
             onRotateToken={handleRotateToken}
+          />
+        )}
+
+        {campaignState && canEdit && mounted("progress") && (
+          <ProgressLinkDialog
+            open={progressOpen}
+            onOpenChange={setProgressOpen}
+            progressUrl={progressUrl}
+            busy={busy}
+            onSetLink={handleProgressLink}
           />
         )}
 

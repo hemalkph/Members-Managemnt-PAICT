@@ -23,6 +23,7 @@ function mapCampaign(r: CampaignRow): AlCampaign {
     examYear: r.exam_year,
     title: r.title,
     publicToken: r.public_token,
+    progressToken: r.progress_token ?? null,
     publicFormOpen: r.public_form_open,
     sourceFileName: r.source_file_name,
     importedAt: r.imported_at,
@@ -96,6 +97,7 @@ export async function getAlHelperCampaigns(supabase: SupabaseClient<Database>): 
     examYear: r.exam_year,
     title: r.title,
     publicToken: "",
+    progressToken: null,
     publicFormOpen: false,
     sourceFileName: "",
     importedAt: null,
@@ -159,5 +161,90 @@ export async function getPublicAlCampaign(
     examYear: row.exam_year,
     title: row.title,
     publicFormOpen: row.public_form_open,
+  };
+}
+
+export type AlProgressSnapshot = {
+  campaign: { id: string; title: string; examYear: number };
+  team: AlTeamMember[];
+  students: AlStudent[];
+};
+
+type ProgressJson = {
+  campaign: { id: string; title: string; exam_year: number };
+  team: { id: string; full_name: string; is_helper: boolean }[];
+  students: Partial<StudentRow>[];
+};
+
+// The progress link sends only the fields the analytics draw; everything else reads as empty.
+const PROGRESS_BLANK_ROW: Omit<StudentRow, "id" | "campaign_id" | "full_name"> = {
+  student_key: "",
+  email: "",
+  alternate_emails: [],
+  nic: "",
+  nic_status: "missing",
+  alternate_nics: [],
+  mobile: "",
+  mobile_norm: null,
+  whatsapp: "",
+  whatsapp_norm: null,
+  messaged_at: null,
+  consent_at: null,
+  last_import_id: null,
+  date_of_birth: null,
+  gender: "",
+  district: "",
+  school: "",
+  institute: "",
+  address: "",
+  lms_student_index: "",
+  joined_date: "",
+  shy_bucket: "unknown",
+  birth_year: null,
+  enrollments: 0,
+  live_sessions: 0,
+  recordings_watched: 0,
+  study_hours: 0,
+  papers_written: 0,
+  merged_count: 1,
+  source_exam_year: "",
+  assigned_to: null,
+  assigned_at: null,
+  check_status: "pending",
+  followup_notes: "",
+  last_contacted_at: null,
+  result_source: null,
+  exam_index_number: "",
+  doe_name: "",
+  stream: "",
+  ict_grade: "",
+  subjects: [],
+  general_english_grade: "",
+  common_general_test: "",
+  z_score: null,
+  district_rank: null,
+  island_rank: null,
+  result_summary: "",
+  raw_result_paste: "",
+  result_verified: false,
+  checked_by: null,
+  checked_at: null,
+  created_at: "",
+  updated_at: "",
+};
+
+/** One batch for whoever holds its progress link; contact details arrive blank. Null when the link is off or old. */
+export async function getAlProgressSnapshot(
+  supabase: SupabaseClient<Database>,
+  token: string,
+): Promise<AlProgressSnapshot | null> {
+  if (!isCampaignToken(token)) return null;
+  const { data, error } = await supabase.rpc("al_progress_snapshot", { p_token: token.trim() });
+  if (error || !data) return null;
+  const snap = data as unknown as ProgressJson;
+  return {
+    campaign: { id: snap.campaign.id, title: snap.campaign.title, examYear: snap.campaign.exam_year },
+    team: snap.team.map((m) => ({ id: m.id, fullName: m.full_name, isAdmin: false, isHelper: m.is_helper })),
+    students: snap.students.map((r) => mapStudent({ ...PROGRESS_BLANK_ROW, ...r } as StudentRow)),
   };
 }

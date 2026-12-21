@@ -2645,6 +2645,7 @@ export type Database = {
           exam_year: number;
           title: string;
           public_token: string;
+          progress_token: string | null;
           public_form_open: boolean;
           source_file_name: string;
           whatsapp_message: string;
@@ -2661,6 +2662,7 @@ export type Database = {
           exam_year: number;
           title: string;
           public_token?: string;
+          progress_token?: string | null;
           public_form_open?: boolean;
           source_file_name?: string;
           whatsapp_message?: string;
@@ -2677,6 +2679,7 @@ export type Database = {
           exam_year?: number;
           title?: string;
           public_token?: string;
+          progress_token?: string | null;
           public_form_open?: boolean;
           source_file_name?: string;
           whatsapp_message?: string;
@@ -4227,6 +4230,14 @@ export type Database = {
       al_public_campaign_info: {
         Args: { p_token: string };
         Returns: { id: string; exam_year: number; title: string; public_form_open: boolean }[];
+      };
+      al_progress_link_set: {
+        Args: { p_campaign: string; p_on: boolean };
+        Returns: string | null;
+      };
+      al_progress_snapshot: {
+        Args: { p_token: string };
+        Returns: Json;
       };
       al_public_submit: {
         Args: { p_token: string; p_payload: Json };
