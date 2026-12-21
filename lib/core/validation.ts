@@ -7,6 +7,7 @@ import {
   TASK_ICON_NAMES,
 } from "@/lib/tasks/types";
 import { parseNic } from "@/lib/members/nic";
+import { sheetLayoutSchema } from "@/lib/post/sheets";
 
 // Shared by client forms (react-hook-form) and Server Actions.
 // The server ALWAYS re-validates with these schemas.
@@ -1111,6 +1112,133 @@ export const postListUploadSchema = z.object({
 });
 export type PostListUploadInput = z.input<typeof postListUploadSchema>;
 
+export const postCardSchema = z.object({
+  id: uuid.nullable().default(null),
+  batch_id: uuid,
+  class_id: uuid.nullable().default(null),
+  name: trimmed(1, 120, "Card name"),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^([A-Z0-9][A-Z0-9.]{0,19})?$/, "Use up to 20 letters, digits or dots for the code"),
+  ref_pattern: optionalText(60, "Reference pattern").default(""),
+});
+export type PostCardInput = z.input<typeof postCardSchema>;
+
+const localPhone = z.string().regex(/^0[0-9]{9}$/, "Use 10 digits starting with 0").nullable();
+
+/** One row read by lib/post/roster.ts, as staged for a card. */
+const postStageRowSchema = z.object({
+  source_row: z.number().int().min(0).max(1_000_000),
+  stable_key: optionalText(100, "Student ID").nullable(),
+  name: trimmed(1, 150, "Name"),
+  address: optionalText(500, "Address"),
+  city: optionalText(100, "Nearest city"),
+  mobile1: optionalText(40, "Mobile 1"),
+  mobile2: optionalText(40, "Mobile 2"),
+  description: optionalText(100, "Description"),
+  display_name: trimmed(1, 150, "Label name"),
+  phone1: localPhone,
+  phone2: localPhone,
+  card_code: optionalText(20, "Card code").nullable(),
+  content_month: monthKey.nullable(),
+  sets: z.number().int().min(1).max(10),
+  new_student: z.boolean(),
+  issues: z.array(z.string().max(30)).max(20),
+});
+
+export const postStageSchema = z.object({
+  draft_id: uuid,
+  card_id: uuid,
+  file_name: importFileName,
+  rows: z.array(postStageRowSchema).min(1, "The list has no rows").max(5000, "At most 5,000 rows"),
+});
+export type PostStageInput = z.input<typeof postStageSchema>;
+
+export const postApplySchema = z.object({ draft_id: uuid, upload_id: uuid, revision: z.number().int().min(0) });
+export type PostApplyInput = z.input<typeof postApplySchema>;
+
+/** A reviewer's edits to one draft row; only the keys sent are changed. */
+export const postDraftRowSchema = z.object({
+  id: uuid,
+  values: z
+    .object({
+      display_name: trimmed(1, 150, "Label name"),
+      address: optionalText(500, "Address"),
+      city: optionalText(100, "Nearest city"),
+      phone1: localPhone,
+      phone2: localPhone,
+      content_month: monthKey.nullable(),
+      sets: z.number().int().min(1).max(10),
+      new_student: z.boolean(),
+      hold_reason: optionalText(200, "Hold reason"),
+      address_ok: z.boolean(),
+    })
+    .partial(),
+});
+export type PostDraftRowInput = z.input<typeof postDraftRowSchema>;
+
+const postTuteQty = z.object({ tute_id: uuid, qty: z.number().int().min(1).max(10) });
+
+/** A card's standard set for a content month (base) or its new-student extras (month null). */
+export const postSetSchema = z
+  .object({
+    draft_id: uuid,
+    card_id: uuid,
+    kind: z.enum(["base", "extra"]),
+    month: monthKey.nullable(),
+    items: z.array(postTuteQty).max(50),
+  })
+  .refine((v) => (v.kind === "base") === (v.month !== null), "A standard set needs its month");
+export type PostSetInput = z.input<typeof postSetSchema>;
+
+/** One row's own contents. Empty resets it to the class set. */
+export const postChoicesSchema = z.object({
+  row_id: uuid,
+  items: z
+    .array(
+      z.discriminatedUnion("action", [
+        z.object({ action: z.literal("exclude"), tute_id: uuid, month: monthKey.optional() }),
+        z.object({ action: z.enum(["only", "add", "final"]), tute_id: uuid, month: monthKey.optional(), qty: z.number().int().min(1).max(10) }),
+      ]),
+    )
+    .max(50),
+});
+export type PostChoicesInput = z.input<typeof postChoicesSchema>;
+
+/** A parcel for someone with no uploaded row: their label details and the books they get. */
+export const postOneOffSchema = z.object({
+  draft_id: uuid,
+  card_id: uuid,
+  values: z.object({
+    display_name: trimmed(1, 150, "Label name"),
+    address: trimmed(1, 500, "Address"),
+    city: optionalText(100, "Nearest city"),
+    phone1: localPhone,
+    phone2: localPhone,
+  }),
+  items: z.array(postTuteQty).min(1, "Choose at least one tute").max(50),
+});
+export type PostOneOffInput = z.input<typeof postOneOffSchema>;
+
+/** Release a checked draft. request_id makes a retry open the same round. */
+export const postReleaseSchema = z.object({
+  draft_id: uuid,
+  revision: z.number().int().min(0),
+  fingerprint: z.string().regex(/^[0-9a-f]{32}$/),
+  request_id: uuid,
+});
+export type PostReleaseInput = z.input<typeof postReleaseSchema>;
+
+/** Rows of one draft picked for a bulk decision (extras, same learner, household). */
+export const postRowsPickSchema = z.object({
+  draft_id: uuid,
+  row_ids: z.array(uuid).min(1).max(5000),
+  yes: z.boolean(),
+});
+export type PostRowsPickInput = z.input<typeof postRowsPickSchema>;
+
 export const postListDeleteSchema = z.object({ class_id: uuid, month: monthKey });
 export type PostListDeleteInput = z.input<typeof postListDeleteSchema>;
 
@@ -1504,3 +1632,82 @@ export const paperCountSchema = z.object({
   partId: uuid,
   received: z.int("Type a whole number").min(0, "Type a number between 0 and 5,000").max(5000, "Type a number between 0 and 5,000").nullable(),
 });
+
+// --- Speed Post labels ---------------------------------------------------------------------------
+
+const labelPhone = z.union([z.literal(""), z.string().trim().regex(/^0\d{9}$/, "Phone numbers are 10 digits starting with 0.")]);
+
+export const postLabelCorrectSchema = z.object({
+  parcel_id: uuid,
+  rev: z.number().int().min(1),
+  values: z.object({
+    name: z.string().trim().min(1, "Enter a name.").max(300),
+    address: z.string().trim().min(1, "Enter an address.").max(500),
+    city: z.string().trim().max(100),
+    phone1: labelPhone,
+    phone2: labelPhone,
+    ref: z.string().trim().max(300),
+  }),
+  address_book: z.boolean().default(false),
+});
+export type PostLabelCorrectInput = z.input<typeof postLabelCorrectSchema>;
+
+export const postLabelJobSchema = z
+  .object({
+    round_id: uuid,
+    scope: z.enum(["all", "tray", "specials", "selected"]),
+    tray: z.number().int().min(1).nullable().default(null),
+    ids: z.array(uuid).max(5000).nullable().default(null),
+    mode: z.enum(["separate", "shared-specials", "mixed"]),
+    layout: sheetLayoutSchema,
+    first_slot: z.number().int().min(1).max(96),
+    dividers: z.boolean(),
+    reverse: z.boolean(),
+    sheets: z.number().int().min(1).max(2000),
+    reason: z.string().trim().max(200).nullable().default(null),
+    request_id: uuid,
+  })
+  .refine((v) => v.scope !== "tray" || v.tray !== null, "Choose a tray.")
+  .refine((v) => v.scope !== "selected" || (v.ids?.length ?? 0) > 0, "Choose at least one parcel.");
+export type PostLabelJobInput = z.input<typeof postLabelJobSchema>;
+
+export const postLabelLayoutSchema = z.object({ name: z.string().trim().min(1, "Name the layout.").max(60), layout: sheetLayoutSchema });
+export const postTightFitSchema = z.object({
+  batch_id: uuid,
+  key: z.string().regex(/^[0-9a-f]{64}$/),
+  code: z.string().regex(/^[A-Z]{1,3}-\d{3,6}$/),
+});
+
+// --- Speed Post packing station ------------------------------------------------------------------
+
+export const postTrayClaimSchema = z.object({
+  round_id: uuid,
+  tray: z.number().int().min(1),
+  takeover: z.boolean().default(false),
+});
+export type PostTrayClaimInput = z.input<typeof postTrayClaimSchema>;
+
+export const postTrayPackSchema = z.object({
+  round_id: uuid,
+  tray: z.number().int().min(1),
+  qty: z.number().int("Enter a whole number.").min(1, "Pack at least one parcel.").max(5000),
+  version: z.number().int().min(0),
+  request_id: uuid,
+});
+export type PostTrayPackInput = z.input<typeof postTrayPackSchema>;
+
+export const postTrayUndoSchema = z.object({
+  round_id: uuid,
+  tray: z.number().int().min(1),
+  version: z.number().int().min(0),
+  request_id: uuid,
+});
+export type PostTrayUndoInput = z.input<typeof postTrayUndoSchema>;
+
+export const postRoundAssignSchema = z.object({
+  round_id: uuid,
+  staff_id: uuid,
+  duty: z.enum(["pack", "label"]),
+  on: z.boolean().default(true),
+});
+export type PostRoundAssignInput = z.input<typeof postRoundAssignSchema>;

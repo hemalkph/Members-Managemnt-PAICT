@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ADMIN_NAV } from "@/lib/auth/navigation";
+import { ADMIN_NAV, adminNav } from "@/lib/auth/navigation";
 import { ACTIVITY_CATEGORIES, activityGroupLabel } from "@/lib/notifications/activity";
 import {
   accessMap,
@@ -80,11 +80,27 @@ test("the Marks desk can be given on its own, and only an Operator needs the two
 
 test("every page that can be given has a place in the sidebar, with the same name and address", () => {
   const nav = new Map(ADMIN_NAV.map((n) => [n.page, n]));
-  for (const p of PAGES) {
+  const topLevel = PAGES.filter((p) => !p.within);
+  for (const p of topLevel) {
     expect(nav.get(p.key), p.key).toMatchObject({ title: p.title, href: p.href });
     expect(nav.get(p.key)!.section, p.key).toBeTruthy();
   }
-  expect(ADMIN_NAV).toHaveLength(PAGES.length);
+  for (const p of PAGES.filter((x) => x.within)) {
+    const parent = nav.get(p.within!);
+    expect(parent, p.key).toBeDefined();
+    expect(p.href, p.key).toBe(parent!.href);
+  }
+  expect(ADMIN_NAV).toHaveLength(topLevel.length);
+});
+
+test("Speed Post packing and label duties are off by default (even for admins), require two-step, and open the single Speed Post menu entry", () => {
+  expect(pageAccess({ ...member, page_access: null }, "post_pack")).toBe("none");
+  expect(pageAccess({ ...admin, page_access: null }, "post_pack")).toBe("none");
+  expect(pageAccess({ ...admin, page_access: null }, "post_label")).toBe("none");
+  expect(pageNeedsTwoStep(member, "post_pack")).toBe(true);
+  expect(pageNeedsTwoStep(member, "post_label")).toBe(true);
+  const packer = accessMap({ ...member, page_access: { post_pack: "edit" } });
+  expect(adminNav(packer).map((n) => n.href)).toEqual(["/admin/post"]);
 });
 
 describe("pages that open without the two-step code", () => {

@@ -1,20 +1,26 @@
+import { Suspense } from "react";
 import { BirthdayBanner } from "@/components/admin/birthday-banner";
 import { requireAnyPage } from "@/lib/auth";
 import { getBirthdays } from "@/lib/members/birthday-queries";
 import { todayISO } from "@/lib/core/month";
 import { createClient } from "@/lib/supabase/server";
 
+async function AdminBirthdayBanner() {
+  const supabase = await createClient();
+  const todays = (await getBirthdays(supabase, todayISO(), 0)).filter((p) => p.daysUntil === 0);
+  return <BirthdayBanner people={todays} />;
+}
+
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const profile = await requireAnyPage();
-  const supabase = await createClient();
-  // Birthdays need every profile, so only admins see the banner.
-  const todays = profile.is_admin
-    ? (await getBirthdays(supabase, todayISO(), 0)).filter((p) => p.daysUntil === 0)
-    : [];
 
   return (
     <>
-      <BirthdayBanner people={todays} />
+      {profile.is_admin && (
+        <Suspense fallback={null}>
+          <AdminBirthdayBanner />
+        </Suspense>
+      )}
       {children}
     </>
   );
