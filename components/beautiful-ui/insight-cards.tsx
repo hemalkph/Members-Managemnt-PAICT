@@ -7,7 +7,8 @@ export function InsightCards({
   items,
 }: {
   label: string;
-  items: { text: string; base: string; onSelect: () => void }[];
+  /** Without onSelect a fact is plain text (read-only pages). */
+  items: { text: string; base: string; onSelect?: () => void }[];
 }) {
   return (
     <ul
@@ -16,14 +17,21 @@ export function InsightCards({
     >
       {items.map((i) => (
         <li key={i.text} className="flex-1">
-          <button
-            type="button"
-            onClick={i.onSelect}
-            className="hover:bg-muted/40 focus-visible:ring-ring/50 grid h-full w-full content-start gap-1 rounded-xl px-4 py-3 text-left text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
-          >
-            <span>{i.text}</span>
-            <span className="text-muted-foreground text-xs">{i.base}</span>
-          </button>
+          {i.onSelect ? (
+            <button
+              type="button"
+              onClick={i.onSelect}
+              className="hover:bg-muted/40 focus-visible:ring-ring/50 grid h-full w-full content-start gap-1 rounded-xl px-4 py-3 text-left text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
+            >
+              <span>{i.text}</span>
+              <span className="text-muted-foreground text-xs">{i.base}</span>
+            </button>
+          ) : (
+            <div className="grid h-full content-start gap-1 px-4 py-3 text-sm">
+              <span>{i.text}</span>
+              <span className="text-muted-foreground text-xs">{i.base}</span>
+            </div>
+          )}
         </li>
       ))}
     </ul>

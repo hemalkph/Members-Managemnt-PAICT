@@ -39,9 +39,10 @@ export function AnalyticsLivePanel({
 }: {
   analytics: AlAnalyticsSummary;
   students: AlStudent[];
-  onSelectStudent: (student: AlStudent) => void;
-  /** Opens the Students tab with these filters. */
-  onShowStudents: (filters: Partial<AlStudentFilters>) => void;
+  /** Left out on the no-login progress page, where nothing opens. */
+  onSelectStudent?: (student: AlStudent) => void;
+  /** Opens the Students tab with these filters. Left out on the progress page. */
+  onShowStudents?: (filters: Partial<AlStudentFilters>) => void;
 }) {
   const findings = useMemo(() => alFindings(analytics), [analytics]);
 
@@ -70,20 +71,26 @@ export function AnalyticsLivePanel({
       {findings.length > 0 && (
         <InsightCards
           label="What the numbers say"
-          items={findings.map((f) => ({ text: f.text, base: f.base, onSelect: () => onShowStudents(f.filter) }))}
+          items={findings.map((f) => ({
+            text: f.text,
+            base: f.base,
+            onSelect: onShowStudents && (() => onShowStudents(f.filter)),
+          }))}
         />
       )}
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <IctDonut analytics={analytics} onShowStudents={onShowStudents} />
         <StreamGrades students={students} onShowStudents={onShowStudents} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="gap-4 lg:col-span-7">
           <CardHeader>
             <CardTitle className="text-base font-medium">Districts</CardTitle>
-            <CardDescription>Top 10 by results collected, with ICT A grades in blue. Open one to see its students</CardDescription>
+            <CardDescription>
+              Top 10 by results collected, with ICT A grades in blue{onShowStudents ? ". Open one to see its students" : ""}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <RankedBars
@@ -101,7 +108,7 @@ export function AnalyticsLivePanel({
                   figure: `${d.ictA.toLocaleString()} of ${d.collected.toLocaleString()}`,
                   sub: `${d.ictARate}% ICT A`,
                 }))}
-              onSelect={(district) => onShowStudents({ district })}
+              onSelect={onShowStudents && ((district) => onShowStudents({ district }))}
             />
           </CardContent>
         </Card>
@@ -180,7 +187,7 @@ function IctDonut({
   onShowStudents,
 }: {
   analytics: AlAnalyticsSummary;
-  onShowStudents: (filters: Partial<AlStudentFilters>) => void;
+  onShowStudents?: (filters: Partial<AlStudentFilters>) => void;
 }) {
   const reduceMotion = useReducedMotion();
   const grades = analytics.ictGrades;
@@ -234,16 +241,28 @@ function IctDonut({
         <ul className="space-y-1">
           {grades.map((g) => (
             <li key={g.grade}>
-              <button
-                type="button"
-                onClick={() => onShowStudents({ ict: g.grade })}
-                className="hover:bg-muted focus-visible:ring-ring/50 flex h-8 w-full items-center gap-3 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2"
-              >
-                <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: GRADE_COLOR[g.grade] }} />
-                <span className="flex-1">ICT {g.grade}</span>
-                <span className="font-mono tabular-nums">{g.count.toLocaleString()}</span>
-                <span className="text-muted-foreground w-12 text-right font-mono text-xs tabular-nums">{g.pct}%</span>
-              </button>
+              {(() => {
+                const body = (
+                  <>
+                    <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: GRADE_COLOR[g.grade] }} />
+                    <span className="flex-1">ICT {g.grade}</span>
+                    <span className="font-mono tabular-nums">{g.count.toLocaleString()}</span>
+                    <span className="text-muted-foreground w-12 text-right font-mono text-xs tabular-nums">{g.pct}%</span>
+                  </>
+                );
+                const row = "flex h-8 w-full items-center gap-3 rounded-md px-2 text-left text-sm";
+                return onShowStudents ? (
+                  <button
+                    type="button"
+                    onClick={() => onShowStudents({ ict: g.grade })}
+                    className={`hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-2 ${row}`}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className={row}>{body}</div>
+                );
+              })()}
             </li>
           ))}
         </ul>
@@ -258,7 +277,7 @@ function StreamGrades({
   onShowStudents,
 }: {
   students: AlStudent[];
-  onShowStudents: (filters: Partial<AlStudentFilters>) => void;
+  onShowStudents?: (filters: Partial<AlStudentFilters>) => void;
 }) {
   const rows = useMemo(() => alStreamGrades(students).slice(0, 8), [students]);
 
@@ -296,20 +315,40 @@ function StreamGrades({
                       const strong = share >= 0.45;
                       return (
                         <td key={g} className="p-0">
-                          <button
-                            type="button"
-                            title={`${r.stream}, ICT ${g}: ${r.counts[g]} of ${r.total} (${Math.round(share * 100)}%)`}
-                            aria-label={`${r.stream}, ICT ${g}: ${r.counts[g]} of ${r.total}`}
-                            disabled={r.counts[g] === 0}
-                            onClick={() => onShowStudents({ search: r.stream === "Not given" ? "" : r.stream, ict: g })}
-                            className="focus-visible:ring-ring/50 h-9 w-full rounded-md font-mono text-xs tabular-nums outline-none focus-visible:ring-2 disabled:cursor-default"
-                            style={{
+                          {(() => {
+                            const title = `${r.stream}, ICT ${g}: ${r.counts[g]} of ${r.total} (${Math.round(share * 100)}%)`;
+                            const style = {
                               backgroundColor: `color-mix(in oklch, var(--primary) ${Math.round(8 + share * 80)}%, transparent)`,
                               color: strong ? "var(--primary-foreground)" : undefined,
-                            }}
-                          >
-                            {r.counts[g] > 0 ? r.counts[g].toLocaleString() : ""}
-                          </button>
+                            };
+                            const text = r.counts[g] > 0 ? r.counts[g].toLocaleString() : "";
+                            if (!onShowStudents) {
+                              return (
+                                <div
+                                  title={title}
+                                  className="flex h-9 w-full items-center justify-center rounded-md font-mono text-xs tabular-nums"
+                                  style={style}
+                                >
+                                  {text}
+                                </div>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                title={title}
+                                aria-label={`${r.stream}, ICT ${g}: ${r.counts[g]} of ${r.total}`}
+                                disabled={r.counts[g] === 0}
+                                onClick={() =>
+                                  onShowStudents({ search: r.stream === "Not given" ? "" : r.stream, ict: g })
+                                }
+                                className="focus-visible:ring-ring/50 h-9 w-full rounded-md font-mono text-xs tabular-nums outline-none focus-visible:ring-2 disabled:cursor-default"
+                                style={style}
+                              >
+                                {text}
+                              </button>
+                            );
+                          })()}
                         </td>
                       );
                     })}

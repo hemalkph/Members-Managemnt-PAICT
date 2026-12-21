@@ -132,6 +132,95 @@ export function ShareLinkDialog({
   );
 }
 
+/** The no-login progress page for the owner and teachers: turn it on, copy it, replace it or turn it off. */
+export function ProgressLinkDialog({
+  open,
+  onOpenChange,
+  progressUrl,
+  busy,
+  onSetLink,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Null while the link is off. */
+  progressUrl: string | null;
+  busy: boolean;
+  onSetLink: (on: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Progress page link</DialogTitle>
+          <DialogDescription>
+            Owner and teachers can watch progress without logging in: the analytics and the team board, updated every
+            minute. It shows student names and results, so share it only with them.
+          </DialogDescription>
+        </DialogHeader>
+
+        {progressUrl ? (
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="al-progress-link" className="text-sm">
+                Link, no sign-in needed
+              </Label>
+              <div className="flex gap-2">
+                <Input id="al-progress-link" readOnly value={progressUrl} className="font-mono text-xs" />
+                <Button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(progressUrl);
+                    toast.success("Link copied");
+                  }}
+                >
+                  <CopyIcon />
+                  Copy
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" asChild>
+                <a href={progressUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLinkIcon />
+                  Open the page
+                </a>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => onSetLink(true)}
+                title="Make a new link and turn the old one off"
+              >
+                <RefreshCwIcon />
+                Replace the link
+              </Button>
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => onSetLink(false)}>
+                Turn off
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
+            <p className="text-muted-foreground text-sm">The link is off. Turn it on to get one</p>
+            <Button type="button" size="sm" disabled={busy} onClick={() => onSetLink(true)}>
+              {busy && <Loader2Icon className="animate-spin" />}
+              Turn on
+            </Button>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button type="button" onClick={() => onOpenChange(false)}>
+            Done
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** A new exam year: its own students, queue, analytics and form link. */
 export function CreateBatchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();

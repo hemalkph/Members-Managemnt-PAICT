@@ -129,6 +129,26 @@ export async function rotateAlCampaignTokenAction(
   };
 }
 
+/** Turn the no-login progress page link on (a new link each time, the old one stops) or off. */
+export async function setAlProgressLinkAction(input: {
+  campaign_id: string;
+  on: boolean;
+}): Promise<ActionResult<{ progressToken: string | null }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(input?.campaign_id);
+  if (!parsed.success || typeof input.on !== "boolean") return { ok: false, error: "Invalid campaign id." };
+
+  const { data, error } = await ctx.supabase.rpc("al_progress_link_set", { p_campaign: parsed.data, p_on: input.on });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return {
+    ok: true,
+    message: input.on ? "Progress link ready, the old one no longer works" : "Progress link turned off",
+    data: { progressToken: data ?? null },
+  };
+}
+
 export async function importAlStudentsBatchAction(
   input: AlImportBatchInput,
 ): Promise<ActionResult<{ saved: number }>> {

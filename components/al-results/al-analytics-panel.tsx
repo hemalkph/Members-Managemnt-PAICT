@@ -61,19 +61,35 @@ export function CheckingBreakdown({
         <ul className="-mx-2 space-y-0.5">
           {rows.map((r) => (
             <li key={r.status}>
-              <button
-                type="button"
-                disabled={!onShowStudents}
-                onClick={() => onShowStudents?.({ status: r.status })}
-                className="hover:bg-muted focus-visible:ring-ring/50 flex h-9 w-full items-center gap-3 rounded-md px-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 disabled:pointer-events-none"
-              >
-                <span className={cn("size-2 shrink-0 rounded-full", STATUS_FILL[CHECK_STATUS_META[r.status].tone])} />
-                <span className="flex-1 truncate">{CHECK_STATUS_META[r.status].label}</span>
-                <span className="font-mono tabular-nums">{r.count.toLocaleString()}</span>
-                <span className="text-muted-foreground w-12 text-right font-mono text-xs tabular-nums">
-                  {pctOf(r.count, analytics.totalStudents)}%
-                </span>
-              </button>
+              {(() => {
+                const row = "flex h-9 w-full items-center gap-3 rounded-md px-2 text-left text-sm";
+                const body = (
+                  <>
+                    <span
+                      className={cn("size-2 shrink-0 rounded-full", STATUS_FILL[CHECK_STATUS_META[r.status].tone])}
+                    />
+                    <span className="flex-1 truncate">{CHECK_STATUS_META[r.status].label}</span>
+                    <span className="font-mono tabular-nums">{r.count.toLocaleString()}</span>
+                    <span className="text-muted-foreground w-12 text-right font-mono text-xs tabular-nums">
+                      {pctOf(r.count, analytics.totalStudents)}%
+                    </span>
+                  </>
+                );
+                return onShowStudents ? (
+                  <button
+                    type="button"
+                    onClick={() => onShowStudents({ status: r.status })}
+                    className={cn(
+                      "hover:bg-muted focus-visible:ring-ring/50 transition-colors outline-none focus-visible:ring-2",
+                      row,
+                    )}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className={row}>{body}</div>
+                );
+              })()}
             </li>
           ))}
         </ul>
@@ -88,7 +104,8 @@ export function TopResults({
   onSelectStudent,
 }: {
   analytics: AlAnalyticsSummary;
-  onSelectStudent: (student: AlStudent) => void;
+  /** Left out on the no-login progress page, where rows don't open. */
+  onSelectStudent?: (student: AlStudent) => void;
 }) {
   const [leaderSearch, setLeaderSearch] = useState("");
   const [leaderIctFilter, setLeaderIctFilter] = useState("__all__");
@@ -112,7 +129,9 @@ export function TopResults({
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle className="text-base font-medium">Top results</CardTitle>
-          <CardDescription>Sorted by island rank, then Z-score, then district rank. Open a row to see the student</CardDescription>
+          <CardDescription>
+            Sorted by island rank, then Z-score, then district rank{onSelectStudent ? ". Open a row to see the student" : ""}
+          </CardDescription>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-52">
@@ -160,8 +179,8 @@ export function TopResults({
                 {filteredTop.map((s, idx) => (
                   <TableRow
                     key={s.id}
-                    className="cursor-pointer"
-                    onClick={() => onSelectStudent(s)}
+                    className={onSelectStudent ? "cursor-pointer" : undefined}
+                    onClick={onSelectStudent && (() => onSelectStudent(s))}
                   >
                     <TableCell className="text-muted-foreground font-mono text-xs tabular-nums">{idx + 1}</TableCell>
                     <TableCell>
