@@ -106,3 +106,24 @@ Every **Monday at 9:00** there is also one short summary: tutes low or out, prin
 - **Take out of this round** (before handover) — e.g. the student will collect in person. Their copies become free again.
 
 Addresses and Speed Post lists not used for 18 months are removed automatically.
+
+---
+
+## Speed Post pilot (card-based Prepare post & Packing station)
+
+Batches with `post_pilot` switched on use the upgraded two-page workflow (**Pack by contents. Label by parcel.**):
+
+1. **Prepare post (`/admin/post`) — Coordinators (`post: edit`)**:
+   - Manage dynamic **Class cards** (e.g. *Grand Revision*, *Grand Revision Full Payment*, *08 Month Revision*, *2028 Theory*, plus *+ Add card* anytime).
+   - Upload each card’s LMS CSV/XLSX directly onto its card. Review the side-by-side diff before replacing; replacing one card never alters sibling cards or unrelated specials.
+   - In **Review**, fix errors, resolve cross-card overlaps (*Same learner?*) and shared addresses (*Share one parcel?*), and use **Confirm N clean addresses** for rows without issues.
+   - Choose each card’s monthly tutes, confirm new-student extras (`-N`), and configure individual **Specials** (*Adjust*, *Send only* for backlog months, or *Sets per parcel* for siblings sharing one envelope).
+   - Preview trays, store-room pick list, stock availability, and labels in **Labels** (4 × 4 landscape default, plus 3 × 3, 3 × 4, 4 × 5, 5 × 4, custom grids, side-panel editing, Tray-Slot codes, and a 50 mm calibration test sheet).
+   - Slide **Release to packing** to freeze the round and reserve physical copies by `sum(qty)`.
+2. **Packing station (`/admin/post/[round]`) — Staff & Coordinators**:
+   - Assign staff on the round via **Staff** using explicit member permissions: **Speed Post packing** (`post_pack`, sees trays, books, rack locations and bulk counts only — no contacts) and **Speed Post labels and tracking** (`post_label`, prints/applies labels and records tracking for assigned rounds).
+   - **Pack**: Collect copies using the printable **Store-room pick list**, claim a tray, and save bulk counts with `+10`, `+25`, `All remaining` and **Save N packed** (idempotent on retry; undo works before labels are applied). Special packs stay separate on the **Specials bench**. Toggle **Floor mode** for low-motion bench use.
+   - **Label & Track**: Once a tray is packed, print its matching labels (`Separate trays, specials share a sheet` recommended), confirm **Sheets printed** and **Mark N applied**, then scan or enter tracking numbers using sequential advance or **Tray-Slot jump** (`A-042` / `42`).
+   - **Hand over**: Coordinators confirm the handover checklist and slide **Handed over at the post office** — reserved stock leaves once.
+
+See [SPEED_POST_PILOT.md](SPEED_POST_PILOT.md) for the printer calibration and supervised single-card pilot checklist.

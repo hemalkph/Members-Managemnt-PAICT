@@ -41,7 +41,7 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { AccessLevel, PageKey } from "@/lib/auth/page-access";
+import { PAGES, type AccessLevel, type PageKey } from "@/lib/auth/page-access";
 
 export type NavItem = {
   title: string;
@@ -357,7 +357,7 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
     title: "Speed Post",
     href: "/admin/post",
     icon: TruckIcon,
-    keywords: "post speed post parcels address labels tracking courier dispatch send tutes online students",
+    keywords: "post speed post prepare post parcels address labels trays release tracking courier dispatch send tutes online students",
     section: "Manage",
     folder: "Students",
   },
@@ -403,10 +403,10 @@ export const ADMIN_NAV: (NavItem & { page: PageKey; section: string })[] = [
 export function adminNav(access: Record<PageKey, AccessLevel>): NavItem[] {
   // Staff roster is a tab of Classes: list it only for people who can't open Classes.
   // Guides are on everyone's My work menu, so the admin menu leaves them out.
-  return ADMIN_NAV.filter(
-    (i) =>
-      access[i.page] !== "none" &&
-      i.page !== "guides" &&
-      !((i.page === "roster" || i.page === "equipment") && access.class_ops !== "none"),
-  );
+  // A job inside a page (Speed Post packing) opens that page's one menu entry.
+  return ADMIN_NAV.filter((i) => {
+    if (i.page === "guides") return false;
+    if ((i.page === "roster" || i.page === "equipment") && access.class_ops !== "none") return false;
+    return access[i.page] !== "none" || PAGES.some((p) => p.within === i.page && access[p.key] !== "none");
+  });
 }

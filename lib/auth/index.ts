@@ -191,11 +191,39 @@ export async function effectivePageAccess(profile: Profile, key: PageKey): Promi
 }
 
 /**
+ * For Speed Post routes: anyone with Speed Post page access (view or edit) OR an explicit
+ * packing/labelling job (post_pack / post_label). Always requires profile completion + two-step login.
+ */
+export async function requirePostAccess(): Promise<{
+  profile: Profile;
+  post: AccessLevel;
+  canPack: boolean;
+  canLabel: boolean;
+}> {
+  const profile = await requireUser();
+  const post = pageAccess(profile, "post");
+  const canPack = post === "edit" || pageAccess(profile, "post_pack") === "edit";
+  const canLabel = post === "edit" || pageAccess(profile, "post_label") === "edit";
+  if (post === "none" && !canPack && !canLabel) {
+    redirect(pageAccess(profile, "overview") !== "none" ? "/admin" : "/dashboard");
+  }
+  if (!profile.is_admin && !isProfileComplete(profile)) redirect("/profile?complete=1");
+  await requireTwoStepForAdminWork();
+  return { profile, post, canPack, canLabel };
+}
+
+/**
  * For Server Actions and Route Handlers: never trust the client, re-check here.
  * Returns null instead of redirecting so the action can return an error.
  */
 export async function getActionContext(
-  options: { admin?: boolean; mainAdmin?: boolean; page?: PageKey; edit?: boolean } = {},
+  options: {
+    admin?: boolean;
+    mainAdmin?: boolean;
+    page?: PageKey;
+    edit?: boolean;
+    anyPage?: { page: PageKey; edit?: boolean }[];
+  } = {},
 ) {
   const supabase = await createClient();
   // Writes and file downloads also ask Supabase Auth, so a session ended elsewhere
@@ -214,8 +242,18 @@ export async function getActionContext(
     const level = pageAccess(profile, options.page);
     if (level === "none" || (options.edit && level !== "edit")) return null;
   }
+  if (options.anyPage) {
+    const allowed = options.anyPage.some(({ page, edit }) => {
+      const level = pageAccess(profile, page);
+      return level !== "none" && (!edit || level === "edit");
+    });
+    if (!allowed) return null;
+  }
   // Admin powers and page access need the two-step code (the database checks the same).
-  const needsTwoStep = options.admin || (options.page !== undefined && pageNeedsTwoStep(profile, options.page));
+  const needsTwoStep =
+    options.admin ||
+    (options.page !== undefined && pageNeedsTwoStep(profile, options.page)) ||
+    Boolean(options.anyPage?.some(({ page }) => pageNeedsTwoStep(profile, page)));
   if (needsTwoStep && !(await getAuthSession())?.twoStepVerified) return null;
   return { profile, supabase };
 }

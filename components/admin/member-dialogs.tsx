@@ -28,7 +28,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createMemberAction, updateMemberAction } from "@/lib/actions/admin";
 import { currentMonthKey, monthLabel, shiftMonth } from "@/lib/core/month";
 import { ADMIN_NAV } from "@/lib/auth/navigation";
-import { accessMap, editablePages, type AccessLevel, type PageAccessMap, type PageKey } from "@/lib/auth/page-access";
+import { accessMap, editablePages, PAGE_BY_KEY, type AccessLevel, type PageAccessMap, type PageKey } from "@/lib/auth/page-access";
 import {
   memberCreateSchema,
   memberUpdateSchema,
@@ -184,7 +184,14 @@ function startingAccess(account: { is_admin: boolean; is_main_admin: boolean; pa
 
 /** Where each page sits in the sidebar ("Work", "Students", …), so the form lists them the same way. */
 const PLACE = new Map(ADMIN_NAV.map((n, i) => [n.page, { group: n.folder ?? n.section, order: i }]));
-const placeOf = (key: PageKey) => PLACE.get(key) ?? { group: "Other", order: ADMIN_NAV.length };
+const placeOf = (key: PageKey): { group: string; order: number } => {
+  const own = PLACE.get(key);
+  if (own) return own;
+  // A job inside a page (Speed Post packing) is listed just after that page.
+  const within = PAGE_BY_KEY[key].within;
+  const host = within ? PLACE.get(within) : undefined;
+  return host ? { group: host.group, order: host.order + 0.5 } : { group: "Other", order: ADMIN_NAV.length };
+};
 
 /**
  * Page access for one account: tick Access to open a page, and Read only to
