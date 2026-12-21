@@ -92,7 +92,12 @@ const STATUS_ORDER: AlCheckStatus[] = [
   "pending",
 ];
 
-const colomboDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Colombo" });
+// Sri Lanka keeps +05:30 all year, so plain arithmetic gives its date; toLocaleDateString was ~10 µs a call.
+const COLOMBO_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+export const colomboDate = (d: Date) => {
+  const t = d.getTime();
+  return Number.isNaN(t) ? "" : new Date(t + COLOMBO_OFFSET_MS).toISOString().slice(0, 10);
+};
 
 /** Results recorded per day over the last 30 days, with a running total that includes older results. */
 function collectionTrend(collected: AlStudent[], now: Date): { days: CollectionDayStat[]; last7: number } {
@@ -412,4 +417,14 @@ export function alStudentsToCsv(students: AlStudent[], memberNames: Map<string, 
   }
 
   return `\uFEFF${lines.join("\r\n")}`;
+}
+
+/** Results this member recorded today (Sri Lanka date). */
+export function alFoundToday(students: AlStudent[], memberId: string, now = new Date()): number {
+  const today = colomboDate(now);
+  let n = 0;
+  for (const s of students) {
+    if (s.checkedBy === memberId && s.checkedAt && colomboDate(new Date(s.checkedAt)) === today) n += 1;
+  }
+  return n;
 }

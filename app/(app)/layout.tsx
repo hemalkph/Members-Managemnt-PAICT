@@ -17,6 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { requireUser } from "@/lib/auth";
 import { accessMap } from "@/lib/auth/page-access";
+import { isAlHelper } from "@/lib/al-results/helper-check";
 import { ageOn, isBirthdayToday } from "@/lib/members/birthday";
 import { todayISO } from "@/lib/core/month";
 import { getBellNotifications } from "@/lib/notifications";
@@ -28,7 +29,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const cookieStore = await cookies();
   const defaultOpen = cookieStore.get("sidebar_state")?.value !== "false";
   const today = todayISO();
-  const pages = accessMap(profile);
+  const access = accessMap(profile);
+  // A/L Results helpers have no page access but see the page in the menu (it checks them itself).
+  const pages = access.al_results === "none" && (await isAlHelper(profile)) ? { ...access, al_results: "view" as const } : access;
   const birthdayToday = isBirthdayToday(profile.date_of_birth, today);
 
   const user = {

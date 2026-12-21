@@ -202,6 +202,8 @@ export type AlTeamMember = {
   id: string;
   fullName: string;
   isAdmin: boolean;
+  /** Added to this batch from the page; only claims students and adds results. */
+  isHelper: boolean;
 };
 
 /** Class enrolment exports have no LMS activity, so the activity filters would hide everyone. */

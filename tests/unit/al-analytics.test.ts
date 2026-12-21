@@ -5,8 +5,8 @@ import { makeStudent } from "./al-fixtures";
 
 describe("A/L results analytics & CSV export", () => {
   const team: AlTeamMember[] = [
-    { id: "m1", fullName: "Nimal", isAdmin: false },
-    { id: "m2", fullName: "Kamal", isAdmin: true },
+    { id: "m1", fullName: "Nimal", isAdmin: false, isHelper: false },
+    { id: "m2", fullName: "Kamal", isAdmin: true, isHelper: false },
   ];
 
   test("computes ICT stats, 3A achievers, leaderboard order, and team progress", () => {

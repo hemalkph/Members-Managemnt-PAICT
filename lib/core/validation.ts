@@ -1435,6 +1435,9 @@ export const alClaimNextSchema = z.object({
 });
 export type AlClaimNextInput = z.input<typeof alClaimNextSchema>;
 
+export const alHelperSchema = z.object({ campaign_id: uuid, user_id: uuid });
+export type AlHelperInput = z.input<typeof alHelperSchema>;
+
 export const alPublicSubmissionSchema = z.object({
   token: uuid,
   student_name: trimmed(2, 180, "Full name"),
