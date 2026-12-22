@@ -1548,6 +1548,12 @@ export const alAssignStudentsSchema = z.object({
 });
 export type AlAssignStudentsInput = z.input<typeof alAssignStudentsSchema>;
 
+export const alCheckAgainSchema = z.object({
+  campaign_id: uuid,
+  student_ids: z.array(uuid).min(1, "Select at least one student").max(2000),
+});
+export type AlCheckAgainInput = z.input<typeof alCheckAgainSchema>;
+
 export const alAutoDistributeSchema = z.object({
   campaign_id: uuid,
   member_ids: z.array(uuid).min(1, "Choose at least one team member").max(100),

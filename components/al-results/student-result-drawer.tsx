@@ -19,6 +19,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CheckAgainButton } from "@/components/al-results/check-again-button";
 import { GradeTile } from "@/components/al-results/grade-tile";
 import { ResultSlip } from "@/components/al-results/result-slip";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { DoenetsHelper } from "@/components/al-results/use-doenets-helper";
 import { markAlMessagedAction, saveAlStudentResultAction } from "@/lib/actions/al-results";
+import { alCanCheckAgain } from "@/lib/al-results/check-again";
 import { helperNic, helperResultProblem } from "@/lib/al-results/doenets-helper";
 import { renderAlMessage } from "@/lib/al-results/message";
 import { statusAfterGrade, type AlDrawerParts } from "@/lib/al-results/panel-rules";
@@ -93,6 +95,8 @@ export function StudentResultDrawer({
   onNext,
   onClaimNext,
   onSaved,
+  onCheckAgain,
+  checkingAgain = false,
   helper,
 }: {
   student: AlStudent | null;
@@ -112,6 +116,9 @@ export function StudentResultDrawer({
   onNext: () => void;
   onClaimNext: () => void;
   onSaved: (updated: Partial<AlStudent> & { id: string }, advance?: boolean) => void;
+  /** A/L editors only: clear this saved result and send the student back to be checked again. */
+  onCheckAgain?: () => Promise<boolean>;
+  checkingAgain?: boolean;
   /** The doenets.lk helper userscript, when this browser has it. */
   helper: DoenetsHelper;
 }) {
@@ -935,6 +942,18 @@ export function StudentResultDrawer({
               </Label>
             </div>
             <div className="flex items-center gap-2">
+              {onCheckAgain && alCanCheckAgain(student) && (
+                <CheckAgainButton
+                  count={1}
+                  busy={checkingAgain || saving}
+                  onConfirm={async () => {
+                    const ok = await onCheckAgain();
+                    // Read the cleared student into the form again.
+                    if (ok) setSyncedStudentId(null);
+                    return ok;
+                  }}
+                />
+              )}
               <Button type="button" variant="outline" disabled={saving} onClick={() => handleSave(false)}>
                 Save
               </Button>

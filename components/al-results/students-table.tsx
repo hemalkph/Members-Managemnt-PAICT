@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, UsersIcon } from "lucide-react";
+import { CheckAgainButton } from "@/components/al-results/check-again-button";
 import { GradeTile, StatusDot } from "@/components/al-results/grade-tile";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -168,6 +169,9 @@ export function SelectionBar({
   onAssigneeChange,
   onApply,
   onClear,
+  checkAgainCount = 0,
+  checkingAgain = false,
+  onCheckAgain,
 }: {
   count: number;
   team: AlTeamMember[];
@@ -176,6 +180,10 @@ export function SelectionBar({
   onAssigneeChange: (value: string) => void;
   onApply: () => void;
   onClear: () => void;
+  /** How many of the selected students have a result to redo. */
+  checkAgainCount?: number;
+  checkingAgain?: boolean;
+  onCheckAgain?: () => Promise<boolean>;
 }) {
   return (
     <div className="bg-muted flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm">
@@ -200,6 +208,9 @@ export function SelectionBar({
           <UsersIcon />
           Assign
         </Button>
+        {onCheckAgain && checkAgainCount > 0 && (
+          <CheckAgainButton count={checkAgainCount} busy={checkingAgain} onConfirm={onCheckAgain} />
+        )}
         <Button type="button" size="sm" variant="ghost" className="h-9" onClick={onClear}>
           Clear
         </Button>
