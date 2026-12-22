@@ -55,8 +55,8 @@ export type TuteForecastCheck = {
 };
 
 export async function getTuteBatches(supabase: Client) {
-  const { data } = await supabase.from("batches").select("id, name, is_active, sort_order").order("sort_order").order("name");
-  return (data ?? []).map((b) => ({ id: b.id, name: b.name, isActive: b.is_active }));
+  const { data } = await supabase.from("batches").select("id, name, is_active, sort_order, post_pilot").order("sort_order").order("name");
+  return (data ?? []).map((b) => ({ id: b.id, name: b.name, isActive: b.is_active, postPilot: b.post_pilot }));
 }
 
 /** Signed cover links by tute id, chained onto its query so signing runs alongside the other queries. */

@@ -167,6 +167,7 @@ export function PreparePost({
             <ReviewRows
               overview={overview}
               first={firstRows}
+              firstFilter={initialFilter}
               filter={filter}
               month={month}
               tutes={tutes}
@@ -177,7 +178,7 @@ export function PreparePost({
             />
           )}
           {tab === "specials" && (
-            <ReviewRows overview={overview} first={null} filter="specials" month={month} tutes={tutes} canEdit={canEdit} specials />
+            <ReviewRows overview={overview} first={null} firstFilter={initialFilter} filter="specials" month={month} tutes={tutes} canEdit={canEdit} specials />
           )}
           {tab === "labels" && <DraftLabels draftId={draft.id} batchId={batchId} revision={draft.revision} canEdit={canEdit && !released} />}
         </div>

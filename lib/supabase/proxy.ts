@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/supabase/database.types";
-import { idleCookieOptions, isIdleExpired, LAST_ACTIVE_COOKIE, parseLastActive } from "@/lib/auth/idle-timeout";
+import { IDLE_PING_INTERVAL_MS, idleCookieOptions, isIdleExpired, LAST_ACTIVE_COOKIE, parseLastActive } from "@/lib/auth/idle-timeout";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/core/env";
 
 // /api/hooks: called by the database with its own secret (no login cookie).
@@ -90,7 +90,20 @@ export async function updateSession(request: NextRequest) {
     return redirectTo("/");
   }
 
-  if (signedIn && !idleExpired && !isSignOut && !isConfirm && (lastActive === null || !(isPrefetch(request) || isPoll(request)))) {
+  // Next re-renders the whole page after any action that sets a cookie, and Prepare post already refreshes itself
+  // after a save. There, an action rewrites the cookie only once it is a ping interval old.
+  // shortcut: this page only, because other screens may rely on that extra render. Check each one before widening.
+  const isQuietAction =
+    isServerAction && pathname === "/admin/post" && lastActive !== null && now - lastActive < IDLE_PING_INTERVAL_MS;
+
+  if (
+    signedIn &&
+    !idleExpired &&
+    !isSignOut &&
+    !isConfirm &&
+    !isQuietAction &&
+    (lastActive === null || !(isPrefetch(request) || isPoll(request)))
+  ) {
     const options = idleCookieOptions();
     request.cookies.set(LAST_ACTIVE_COOKIE, String(now));
     response.cookies.set(LAST_ACTIVE_COOKIE, String(now), options);

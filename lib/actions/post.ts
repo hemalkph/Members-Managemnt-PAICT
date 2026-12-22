@@ -91,6 +91,10 @@ const labeler = () =>
     ],
   });
 
+/**
+ * Only for actions whose screen does not call router.refresh() itself (tray packing, and actions that
+ * move to a new page). Doing both renders the whole page twice.
+ */
 function revalidate() {
   revalidatePath("/admin/post", "layout");
   revalidatePath("/admin/tutes");
@@ -98,7 +102,6 @@ function revalidate() {
 
 const done = (error: { code?: string; message?: string } | null, message: string): ActionResult => {
   if (error) return { ok: false, error: friendlyDbError(error) };
-  revalidate();
   return { ok: true, message };
 };
 
@@ -265,7 +268,6 @@ export async function savePostCardAction(input: PostCardInput): Promise<ActionRe
     p_ref_pattern: d.ref_pattern || null,
   });
   if (error) return { ok: false, error: friendlyDbError(error) };
-  revalidate();
   return { ok: true, message: "Card saved", data: { id } };
 }
 
@@ -295,7 +297,6 @@ export async function openPostDraftAction(input: {
     p_kind: parsed.data.kind,
   });
   if (error) return { ok: false, error: friendlyDbError(error) };
-  revalidate();
   return { ok: true, message: parsed.data.kind === "main" ? "Preparing this month's post" : "Preparing a top-up", data: { id } };
 }
 
@@ -329,7 +330,6 @@ export async function applyPostListAction(input: PostApplyInput): Promise<Action
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   try {
     const result = await applyUpload(ctx.supabase, parsed.data.draft_id, parsed.data.upload_id, parsed.data.revision);
-    revalidate();
     const n = result.added + result.changed + result.removed;
     return { ok: true, message: result.repeat || n === 0 ? "List already up to date" : "List replaced", data: result };
   } catch (err) {
@@ -537,7 +537,6 @@ export async function confirmCleanPostAction(input: { draft_id: string }): Promi
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const { data: n, error } = await ctx.supabase.rpc("post_draft_confirm_clean", { p_draft: parsed.data.draft_id });
   if (error) return { ok: false, error: friendlyDbError(error) };
-  revalidate();
   return { ok: true, message: `${n ?? 0} address${n === 1 ? "" : "es"} confirmed` };
 }
 
@@ -586,7 +585,6 @@ export async function correctPostLabelAction(input: PostLabelCorrectInput): Prom
     p_address_book: d.address_book,
   });
   if (error) return { ok: false, error: draftError(error) };
-  revalidate();
   return {
     ok: true,
     message: rev === d.rev ? "Nothing changed on the label" : "Label corrected. Print and apply the new one.",
@@ -626,7 +624,6 @@ export async function confirmPostLabelsPrintedAction(input: { job_id: string }):
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const { error } = await ctx.supabase.rpc("post_label_job_printed", { p_job: parsed.data.job_id });
   if (error) return { ok: false, error: draftError(error) };
-  revalidate();
   return { ok: true, message: "Sheets marked printed" };
 }
 
@@ -640,7 +637,6 @@ export async function confirmPostLabelsAppliedAction(input: { job_id: string; id
     p_ids: parsed.data.ids,
   });
   if (error) return { ok: false, error: draftError(error) };
-  revalidate();
   return { ok: true, message: `${n ?? 0} label${n === 1 ? "" : "s"} marked applied` };
 }
 
@@ -654,7 +650,6 @@ export async function savePostLabelLayoutAction(input: unknown): Promise<ActionR
     p_layout: parsed.data.layout,
   });
   if (error) return { ok: false, error: friendlyDbError(error) };
-  revalidate();
   return { ok: true, message: `Layout ${parsed.data.name} saved`, data: { id } };
 }
 
@@ -665,7 +660,6 @@ export async function deletePostLabelLayoutAction(input: { id: string }): Promis
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const { error } = await ctx.supabase.rpc("post_label_layout_delete", { p_id: parsed.data.id });
   if (error) return { ok: false, error: friendlyDbError(error) };
-  revalidate();
   return { ok: true, message: "Layout deleted" };
 }
 
