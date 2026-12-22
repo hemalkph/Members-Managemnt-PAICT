@@ -186,6 +186,9 @@ export function SpecialEditor({
             <section className="space-y-2">
               <Label>Also add</Label>
               <TuteQtyList items={added} tutes={tutes} onChange={setAdded} disabled={pending} empty="Nothing extra." />
+              {row.new_student && (mode === "only" || added.length > 0) && (card?.extras.length ?? 0) > 0 && (
+                <p className="text-muted-foreground text-sm">These replace the card&apos;s new-student extras for this student.</p>
+              )}
             </section>
           )}
 
