@@ -16,13 +16,13 @@ const base = {
 describe("selection bar", () => {
   it("offers Check again when some selected students have a result", () => {
     const html = renderToStaticMarkup(
-      createElement(SelectionBar, { ...base, checkAgainCount: 2, onCheckAgain: async () => true }),
+      createElement(SelectionBar, { ...base, checkAgainNames: ["A", "B"], onCheckAgain: async () => true }),
     );
     expect(html).toContain("Check again");
   });
 
   it("hides it when none do, or for people who can't use it", () => {
-    expect(renderToStaticMarkup(createElement(SelectionBar, { ...base, checkAgainCount: 0, onCheckAgain: async () => true }))).not.toContain("Check again");
-    expect(renderToStaticMarkup(createElement(SelectionBar, { ...base, checkAgainCount: 2 }))).not.toContain("Check again");
+    expect(renderToStaticMarkup(createElement(SelectionBar, { ...base, checkAgainNames: [], onCheckAgain: async () => true }))).not.toContain("Check again");
+    expect(renderToStaticMarkup(createElement(SelectionBar, { ...base, checkAgainNames: ["A", "B"] }))).not.toContain("Check again");
   });
 });

@@ -167,6 +167,8 @@ export type AlStudent = {
   resultVerified: boolean;
   checkedBy: string | null;
   checkedAt: string | null;
+  /** When "Check again" last cleared the result; null once it is brought back. */
+  resultResetAt: string | null;
   updatedAt: string;
 };
 

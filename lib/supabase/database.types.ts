@@ -2749,6 +2749,7 @@ export type Database = {
           result_verified: boolean;
           checked_by: string | null;
           checked_at: string | null;
+          result_reset_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -2807,6 +2808,7 @@ export type Database = {
           result_verified?: boolean;
           checked_by?: string | null;
           checked_at?: string | null;
+          result_reset_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -2865,6 +2867,7 @@ export type Database = {
           result_verified?: boolean;
           checked_by?: string | null;
           checked_at?: string | null;
+          result_reset_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -4226,6 +4229,10 @@ export type Database = {
       al_students_check_again: {
         Args: { p_campaign_id: string; p_student_ids: string[] };
         Returns: number;
+      };
+      al_students_undo_check_again: {
+        Args: { p_campaign_id: string; p_student_ids: string[] };
+        Returns: Json;
       };
       al_student_claim_next: {
         Args: { p_campaign_id: string; p_preset?: string };

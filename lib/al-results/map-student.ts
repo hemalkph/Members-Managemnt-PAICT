@@ -72,6 +72,7 @@ export function mapStudent(r: StudentRow): AlStudent {
     resultVerified: r.result_verified,
     checkedBy: r.checked_by,
     checkedAt: r.checked_at,
+    resultResetAt: r.result_reset_at ?? null,
     updatedAt: r.updated_at,
   };
 }

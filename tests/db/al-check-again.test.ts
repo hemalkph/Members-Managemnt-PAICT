@@ -1,12 +1,13 @@
 // A/L Results "Check again": editors send saved results back to be collected again.
 // The result is cleared, the student goes back to whoever it is assigned to (first in their
 // queue) or to the open pool, and who the student is, their index and consent stay.
+// A copy of each cleared result is kept, so undo can bring it back unless newer work was saved.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type pg from "pg";
 import { actAs, asOwner, createPerson, outcome, session, type Actor } from "./helpers";
 
-const MIGRATION = "supabase/migrations/20270208000118_al_check_again.sql";
+const MIGRATION = "supabase/migrations/20270209000119_al_check_again_undo.sql";
 const HELPERS_MIGRATION = "supabase/migrations/20270206000116_al_helpers.sql";
 type Person = Actor & { id: string };
 
@@ -44,6 +45,15 @@ const found = async (campaign: string, key: number, assignedTo: string | null) =
 const checkAgain = async (who: Actor, campaign: string, ids: string[]) => {
   await as(who);
   return (await q("select public.al_students_check_again($1, $2::uuid[]) as n", [campaign, ids]))[0].n as number;
+};
+
+const undo = async (who: Actor, campaign: string, ids: string[]) => {
+  await as(who);
+  return (await q("select public.al_students_undo_check_again($1, $2::uuid[]) as r", [campaign, ids]))[0].r;
+};
+const student = async (id: string) => {
+  await asOwner(db);
+  return (await q("select * from public.al_students where id = $1", [id]))[0];
 };
 
 beforeAll(async () => {
@@ -154,5 +164,86 @@ describe("A/L Results check again", () => {
     );
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0].summary).toMatch(/check/i);
+  });
+
+  test("undo brings back exactly what was there", async () => {
+    await asOwner(db);
+    const id = await found(batch, 990107, helper.id);
+    const before = await student(id);
+    await checkAgain(editor, batch, [id]);
+    expect((await student(id)).result_reset_at).not.toBeNull();
+
+    expect(await undo(editor, batch, [id])).toEqual({ restored: 1, skipped: 0 });
+    const after = await student(id);
+    expect({ ...after, updated_at: null }).toEqual({ ...before, updated_at: null });
+    // Nothing left to undo the second time.
+    expect(await undo(editor, batch, [id])).toEqual({ restored: 0, skipped: 1 });
+  });
+
+  test("undo leaves newer work alone", async () => {
+    await asOwner(db);
+    const redone = await found(batch, 990108, null);
+    const missing = await found(batch, 990109, null);
+    const waiting = await found(batch, 990110, null);
+    await checkAgain(editor, batch, [redone, missing, waiting]);
+    await asOwner(db);
+    await q("update public.al_students set check_status = 'found', result_source = 'manual', ict_grade = 'C' where id = $1", [redone]);
+    await q("update public.al_students set check_status = 'not_found' where id = $1", [missing]);
+
+    expect(await undo(editor, batch, [redone, missing, waiting])).toEqual({ restored: 1, skipped: 2 });
+    expect(await student(redone)).toMatchObject({ check_status: "found", ict_grade: "C" });
+    expect(await student(missing)).toMatchObject({ check_status: "not_found", ict_grade: "" });
+    expect(await student(waiting)).toMatchObject({ check_status: "found", ict_grade: "A" });
+  });
+
+  test("undo only ever brings back the latest reset", async () => {
+    await asOwner(db);
+    const id = await found(batch, 990111, null);
+    await checkAgain(editor, batch, [id]);
+    await asOwner(db);
+    await q("update public.al_students set check_status = 'found', result_source = 'manual', ict_grade = 'B' where id = $1", [id]);
+    await checkAgain(editor, batch, [id]);
+    expect(await undo(editor, batch, [id])).toEqual({ restored: 1, skipped: 0 });
+    expect(await student(id)).toMatchObject({ ict_grade: "B", result_source: "manual" });
+
+    // Emptied by hand afterwards: the first, older reset must not come back.
+    await q("update public.al_students set check_status = 'pending', result_source = null, ict_grade = '' where id = $1", [id]);
+    expect(await undo(editor, batch, [id])).toEqual({ restored: 0, skipped: 1 });
+    expect((await student(id)).ict_grade).toBe("");
+  });
+
+  test("undo works when the person who checked it is gone", async () => {
+    await asOwner(db);
+    const id = await found(batch, 990112, null);
+    await checkAgain(editor, batch, [id]);
+    await asOwner(db);
+    await q("update public.al_result_resets set previous = previous || jsonb_build_object('checked_by', gen_random_uuid()) where student_id = $1", [id]);
+    expect(await undo(editor, batch, [id])).toEqual({ restored: 1, skipped: 0 });
+    expect(await student(id)).toMatchObject({ ict_grade: "A", checked_by: null });
+  });
+
+  test("undo stays in its batch, is for editors only, and is logged", async () => {
+    await asOwner(db);
+    const id = await found(batch, 990113, helper.id);
+    await checkAgain(editor, batch, [id]);
+    expect(await undo(editor, other, [id])).toEqual({ restored: 0, skipped: 0 });
+    for (const who of [helper, viewer]) {
+      await as(who);
+      expect(await outcome(db, "select public.al_students_undo_check_again($1, $2::uuid[])", [batch, [id]])).toBe("42501");
+    }
+    await as({ kind: "anon" });
+    expect(await outcome(db, "select public.al_students_undo_check_again($1, $2::uuid[])", [batch, [id]])).toBe("42501");
+    await undo(editor, batch, [id]);
+    await asOwner(db);
+    const log = await q("select summary from public.activity_log where entity_id = $1 and action = 'al_results.check_again_undo'", [batch]);
+    expect(log.length).toBeGreaterThan(0);
+  });
+
+  test("the kept copies can't be read or changed directly", async () => {
+    for (const who of [editor, viewer, helper, { kind: "anon" } as Actor]) {
+      await as(who);
+      expect(await outcome(db, "select * from public.al_result_resets")).toBe("42501");
+      expect(await outcome(db, "delete from public.al_result_resets")).toBe("42501");
+    }
   });
 });

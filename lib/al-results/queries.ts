@@ -229,6 +229,7 @@ const PROGRESS_BLANK_ROW: Omit<StudentRow, "id" | "campaign_id" | "full_name"> =
   result_verified: false,
   checked_by: null,
   checked_at: null,
+  result_reset_at: null,
   created_at: "",
   updated_at: "",
 };

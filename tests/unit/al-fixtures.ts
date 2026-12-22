@@ -56,6 +56,7 @@ export function makeStudent(overrides: Partial<AlStudent>): AlStudent {
     resultVerified: false,
     checkedBy: null,
     checkedAt: null,
+    resultResetAt: null,
     updatedAt: "2026-12-05T00:00:00Z",
     ...overrides,
   };

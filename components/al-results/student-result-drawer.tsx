@@ -17,6 +17,7 @@ import {
   RotateCcwIcon,
   SearchCheckIcon,
   Trash2Icon,
+  Undo2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { CheckAgainButton } from "@/components/al-results/check-again-button";
@@ -33,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { DoenetsHelper } from "@/components/al-results/use-doenets-helper";
 import { markAlMessagedAction, saveAlStudentResultAction } from "@/lib/actions/al-results";
-import { alCanCheckAgain } from "@/lib/al-results/check-again";
+import { alCanBringBack, alCanCheckAgain } from "@/lib/al-results/check-again";
 import { helperNic, helperResultProblem } from "@/lib/al-results/doenets-helper";
 import { renderAlMessage } from "@/lib/al-results/message";
 import { statusAfterGrade, type AlDrawerParts } from "@/lib/al-results/panel-rules";
@@ -96,6 +97,7 @@ export function StudentResultDrawer({
   onClaimNext,
   onSaved,
   onCheckAgain,
+  onBringBack,
   checkingAgain = false,
   helper,
 }: {
@@ -118,6 +120,8 @@ export function StudentResultDrawer({
   onSaved: (updated: Partial<AlStudent> & { id: string }, advance?: boolean) => void;
   /** A/L editors only: clear this saved result and send the student back to be checked again. */
   onCheckAgain?: () => Promise<boolean>;
+  /** A/L editors only: undo that, while nothing newer has been saved. */
+  onBringBack?: () => void;
   checkingAgain?: boolean;
   /** The doenets.lk helper userscript, when this browser has it. */
   helper: DoenetsHelper;
@@ -144,9 +148,12 @@ export function StudentResultDrawer({
   const [lastParse, setLastParse] = useState<ParsedDoenetsResult | null>(null);
   const [saving, startSaving] = useTransition();
 
-  const [syncedStudentId, setSyncedStudentId] = useState<string | null>(null);
-  if (student && student.id !== syncedStudentId) {
-    setSyncedStudentId(student.id);
+  // Also read again when the result is sent back or brought back, by anyone, so an open form
+  // never saves the cleared result over it.
+  const syncKey = student ? `${student.id}:${alCanBringBack(student)}` : null;
+  const [syncedKey, setSyncedKey] = useState<string | null>(null);
+  if (student && syncKey !== syncedKey) {
+    setSyncedKey(syncKey);
     setNic(student.nic);
     setCheckStatus(student.checkStatus);
     setAssignedTo(student.assignedTo ?? "__none__");
@@ -166,8 +173,8 @@ export function StudentResultDrawer({
     setPasteFrom(student.resultSource === "whatsapp_reply" ? "whatsapp_reply" : "doenets_paste");
     setConsent(Boolean(student.consentAt));
     setLastParse(null);
-  } else if (!student && syncedStudentId !== null) {
-    setSyncedStudentId(null);
+  } else if (!student && syncedKey !== null) {
+    setSyncedKey(null);
   }
 
   const helperJob = student && helperNic(nic) ? { jobId: student.id, nic: helperNic(nic)!, year: examYear } : null;
@@ -941,18 +948,25 @@ export function StudentResultDrawer({
                 {student.consentAt ? `, since ${new Date(student.consentAt).toLocaleDateString()}` : ""}
               </Label>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {onCheckAgain && alCanCheckAgain(student) && (
                 <CheckAgainButton
-                  count={1}
+                  names={[student.fullName]}
                   busy={checkingAgain || saving}
-                  onConfirm={async () => {
-                    const ok = await onCheckAgain();
-                    // Read the cleared student into the form again.
-                    if (ok) setSyncedStudentId(null);
-                    return ok;
-                  }}
+                  onConfirm={onCheckAgain}
                 />
+              )}
+              {onBringBack && alCanBringBack(student) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Bring back the old result"
+                  disabled={checkingAgain || saving}
+                  onClick={onBringBack}
+                >
+                  <Undo2Icon />
+                  Bring back
+                </Button>
               )}
               <Button type="button" variant="outline" disabled={saving} onClick={() => handleSave(false)}>
                 Save
