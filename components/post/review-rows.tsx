@@ -309,11 +309,9 @@ export function ReviewRows({
                   </div>
                   {open && (
                     <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
-                      {specials || r.choices.length > 0 || !card?.class_id ? (
-                        <Button size="sm" variant="outline" onClick={() => setContents(r)}>
-                          <PackageIcon /> Contents
-                        </Button>
-                      ) : null}
+                      <Button size="sm" variant="outline" onClick={() => setContents(r)}>
+                        <PackageIcon /> Contents
+                      </Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(r)}>
                         <PencilIcon /> Edit
                       </Button>
