@@ -2646,6 +2646,7 @@ export type Database = {
           title: string;
           public_token: string;
           progress_token: string | null;
+          progress_contacts: boolean;
           public_form_open: boolean;
           source_file_name: string;
           whatsapp_message: string;
@@ -2663,6 +2664,7 @@ export type Database = {
           title: string;
           public_token?: string;
           progress_token?: string | null;
+          progress_contacts?: boolean;
           public_form_open?: boolean;
           source_file_name?: string;
           whatsapp_message?: string;
@@ -2680,6 +2682,7 @@ export type Database = {
           title?: string;
           public_token?: string;
           progress_token?: string | null;
+          progress_contacts?: boolean;
           public_form_open?: boolean;
           source_file_name?: string;
           whatsapp_message?: string;
@@ -4249,6 +4252,14 @@ export type Database = {
       al_progress_link_set: {
         Args: { p_campaign: string; p_on: boolean };
         Returns: string | null;
+      };
+      al_progress_contacts_set: {
+        Args: { p_campaign: string; p_on: boolean };
+        Returns: undefined;
+      };
+      al_progress_contact: {
+        Args: { p_token: string; p_student: string };
+        Returns: Json;
       };
       al_progress_snapshot: {
         Args: { p_token: string };

@@ -104,6 +104,8 @@ export type AlCampaign = {
   publicToken: string;
   /** The no-login progress page link; null while it's off. */
   progressToken: string | null;
+  /** Whoever holds the progress link can open a student and see their phone and WhatsApp numbers. */
+  progressContacts: boolean;
   publicFormOpen: boolean;
   sourceFileName: string;
   importedAt: string | null;

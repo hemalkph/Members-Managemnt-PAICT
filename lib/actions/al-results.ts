@@ -36,6 +36,7 @@ import {
   type AlRejectSubmissionInput,
   type AlStudentResultSaveInput,
 } from "@/lib/core/validation";
+import type { AlContact } from "@/lib/al-results/contact";
 import { classifyStudentNic } from "@/lib/al-results/parse-students";
 import { formatResultSummary, isIctSubjectName } from "@/lib/al-results/types";
 import { normalizeWaPhone } from "@/lib/fees/phone";
@@ -151,6 +152,30 @@ export async function setAlProgressLinkAction(input: {
     message: input.on ? "Progress link ready, the old one no longer works" : "Progress link turned off",
     data: { progressToken: data ?? null },
   };
+}
+
+/** Show or hide phone and WhatsApp numbers for whoever holds the progress link. */
+export async function setAlProgressContactsAction(input: { campaign_id: string; on: boolean }): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(input?.campaign_id);
+  if (!parsed.success || typeof input.on !== "boolean") return { ok: false, error: "Invalid campaign id." };
+
+  const { error } = await ctx.supabase.rpc("al_progress_contacts_set", { p_campaign: parsed.data, p_on: input.on });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return { ok: true, message: input.on ? "The progress link now shows contact numbers" : "Contact numbers are hidden on the progress link" };
+}
+
+/** Public, no login: one student's numbers for the progress page. No data when the link or its contact switch is off. */
+export async function getAlProgressContactAction(token: string, studentId: string): Promise<ActionResult<AlContact | null>> {
+  const link = uuid.safeParse(token);
+  const student = uuid.safeParse(studentId);
+  if (!link.success || !student.success) return { ok: false, error: "This link has changed." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("al_progress_contact", { p_token: link.data, p_student: student.data });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, data: data as AlContact | null };
 }
 
 export async function importAlStudentsBatchAction(

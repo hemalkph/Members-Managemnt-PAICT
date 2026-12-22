@@ -27,6 +27,7 @@ export default async function AlResultsProgressPage({ params }: PageProps<"/al-r
 
   return (
     <ProgressView
+      token={token}
       title={snapshot.campaign.title}
       students={snapshot.students}
       team={snapshot.team}

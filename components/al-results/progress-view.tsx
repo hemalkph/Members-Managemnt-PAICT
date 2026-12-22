@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnalyticsLivePanel } from "@/components/al-results/analytics-live-panel";
 import { TeamLivePanel } from "@/components/al-results/team-live-panel";
@@ -8,23 +9,29 @@ import { SlidingTabs } from "@/components/fx/sliding-tabs";
 import { computeAlAnalytics } from "@/lib/al-results/analytics";
 import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
 
+const InsightsTab = dynamic(() => import("@/components/al-results/insights/insights-tab").then((m) => m.InsightsTab), { ssr: false });
+const ProgressStudent = dynamic(() => import("@/components/al-results/progress-student").then((m) => m.ProgressStudent), { ssr: false });
+
 const REFRESH_MS = 60_000;
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", hour: "2-digit", minute: "2-digit" });
 
-/** The no-login progress page: the batch's Analytics and Team, read-only, fresh every minute. */
+/** The no-login progress page: the batch's Analytics, Insights and Team, read-only, fresh every minute. */
 export function ProgressView({
+  token,
   title,
   students,
   team,
   updatedAt,
 }: {
+  token: string;
   title: string;
   students: AlStudent[];
   team: AlTeamMember[];
   updatedAt: string;
 }) {
-  const [tab, setTab] = useState<"analytics" | "team">("analytics");
+  const [tab, setTab] = useState<"analytics" | "insights" | "team">("analytics");
+  const [openId, setOpenId] = useState<string | null>(null);
   const analytics = useMemo(() => computeAlAnalytics(students, team), [students, team]);
 
   return (
@@ -42,14 +49,20 @@ export function ProgressView({
           value={tab}
           tabs={[
             { key: "analytics", label: "Analytics", onSelect: () => setTab("analytics") },
+            { key: "insights", label: "Insights", onSelect: () => setTab("insights") },
             { key: "team", label: "Team", onSelect: () => setTab("team") },
           ]}
         />
       </header>
 
-      {tab === "analytics" ? (
-        <AnalyticsLivePanel analytics={analytics} students={students} />
-      ) : (
+      {tab === "analytics" && <AnalyticsLivePanel analytics={analytics} students={students} />}
+      {tab === "insights" && (
+        <>
+          <InsightsTab students={students} onSelectStudent={(s) => setOpenId(s.id)} />
+          <ProgressStudent token={token} student={students.find((s) => s.id === openId) ?? null} onClose={() => setOpenId(null)} />
+        </>
+      )}
+      {tab === "team" && (
         <TeamLivePanel students={students} team={team} online={[]} connected={false} canManage={false} readOnly />
       )}
     </div>

@@ -38,11 +38,11 @@ describe("alVisibleParts", () => {
   });
   test("a viewer looks but cannot save", () => {
     expect(alVisibleParts("viewer").drawer.save).toBe(false);
-    expect(alVisibleParts("viewer").tabs).toHaveLength(4);
+    expect(alVisibleParts("viewer").tabs).toEqual(["students", "submissions", "analytics", "insights", "team"]);
   });
   test("a manager sees everything", () => {
     const parts = alVisibleParts("manager");
-    expect(parts.tabs).toHaveLength(4);
+    expect(parts.tabs).toEqual(["students", "submissions", "analytics", "insights", "team"]);
     expect(parts.batchTools).toBe(true);
     expect(parts.drawer).toEqual({ nic: true, assign: true, verified: true, whatsapp: true, save: true });
   });
