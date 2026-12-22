@@ -28,6 +28,9 @@ export async function saveRoleRatesAction(
 
   const { error: roleError } = await ctx.supabase.from("roles").update({ is_salaried }).eq("id", role_id);
   if (roleError) return { ok: false, error: friendlyDbError(roleError) };
+  // Part of the save stands from here, even if a later step fails.
+  revalidatePath("/admin/rates");
+  revalidatePath("/admin/analytics");
 
   const { data: existing, error: readError } = await ctx.supabase
     .from("rate_items")
@@ -91,8 +94,6 @@ export async function saveRoleRatesAction(
   ]);
   const byMember = Map.groupBy(savedSalaries ?? [], (r) => r.user_id);
 
-  revalidatePath("/admin/rates");
-  revalidatePath("/admin/analytics");
   return {
     ok: true,
     message: "Saved",

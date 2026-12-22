@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { AlertTriangleIcon, DownloadIcon, FileUpIcon, Loader2Icon, UploadIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +41,6 @@ const KIND_LABEL = { new: "New", existing: "Skipped", error: "Error" } as const;
 
 /** Download the template, choose the filled-in CSV, check the preview, import. */
 export function ImportWizard(props: Props) {
-  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ name: string; table: string[][] } | null>(null);
   const [show, setShow] = useState<"all" | "new" | "existing" | "error">("all");
@@ -88,7 +86,6 @@ export function ImportWizard(props: Props) {
       }
       toast.success(result.message);
       setFile(null);
-      router.refresh();
     });
 
   return (

@@ -317,8 +317,9 @@ export async function updatePrintJobAction(input: TutePrintJobUpdateInput): Prom
     p_cost: parsed.data.cost,
     p_note: parsed.data.note,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  // Also after a refusal, which often means the screen is old.
   revalidate();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Print job updated" };
 }
 
@@ -333,8 +334,8 @@ export async function receivePrintJobAction(input: TuteReceiveInput): Promise<Ac
     p_qty: parsed.data.qty,
     p_cost: parsed.data.cost ?? null,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidate();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: `Received ${parsed.data.qty} copies (${total} so far)` };
 }
 
@@ -348,7 +349,7 @@ export async function setPrintJobStatusAction(input: TuteJobStatusInput): Promis
     p_id: parsed.data.id,
     p_status: parsed.data.status,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidate();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: parsed.data.status === "printing" ? "Marked as printing" : "Print job cancelled" };
 }

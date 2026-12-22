@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useForm, useWatch, type Control, type FieldValues, type Path } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -331,7 +330,6 @@ export function AddMemberDialog({
   canSetAdmin?: boolean;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const empty: MemberCreateInput = {
@@ -360,7 +358,6 @@ export function AddMemberDialog({
       toast.success(result.message);
       form.reset(empty);
       setOpen(false);
-      router.refresh();
     });
 
   return (
@@ -455,7 +452,6 @@ export function EditMemberDialog({
   /** Page access (only main admins get this, so only they can change it). */
   access?: { isMainAdmin: boolean; stored: unknown };
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const { email, ...rest } = member;
   const defaults: MemberUpdateInput = access
@@ -479,7 +475,6 @@ export function EditMemberDialog({
       }
       toast.success(result.message);
       onOpenChange(false);
-      router.refresh();
     });
 
   return (

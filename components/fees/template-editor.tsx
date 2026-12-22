@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import {
   BoldIcon,
@@ -59,7 +58,6 @@ export function TemplateEditor({
   canEdit: boolean;
   onTemplatesChanged?: () => void;
 }) {
-  const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const initial = templates[0] ?? null;
 
@@ -151,7 +149,6 @@ export function TemplateEditor({
       toast.success(res.message);
       if (res.data?.id) setSelectedId(res.data.id);
       onTemplatesChanged?.();
-      router.refresh();
     });
   };
 
@@ -168,7 +165,6 @@ export function TemplateEditor({
       if (next) selectTemplate(next);
       else startNew();
       onTemplatesChanged?.();
-      router.refresh();
     });
   };
 

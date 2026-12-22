@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -15,7 +14,6 @@ import { parseNic } from "@/lib/members/nic";
 import { profileSchema, type ProfileInput } from "@/lib/core/validation";
 
 export function ProfileForm({ defaultValues }: { defaultValues: ProfileInput }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const form = useForm<ProfileInput>({ resolver: zodResolver(profileSchema), defaultValues });
   const nicValue = useWatch({ control: form.control, name: "nic" });
@@ -30,7 +28,6 @@ export function ProfileForm({ defaultValues }: { defaultValues: ProfileInput }) 
       }
       toast.success(result.message);
       form.reset(values);
-      router.refresh();
     });
 
   return (

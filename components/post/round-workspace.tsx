@@ -99,10 +99,11 @@ export function RoundWorkspace({
   const run = (fn: () => Promise<ActionResult>, quiet = false) =>
     startTransition(async () => {
       const res = await fn();
+      // Also after a refusal, which often means the screen is old.
+      router.refresh();
       if (!res.ok) return void toast.error(res.error);
       if (!quiet) toast.success(res.message);
       setConfirm(null);
-      router.refresh();
     });
 
   const packByNumber = (e: React.FormEvent) => {

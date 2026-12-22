@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -28,7 +27,6 @@ import type { StudentDetail } from "@/lib/students/queries";
 type Guardian = StudentDetail["guardians"][number];
 
 function GuardianDialog({ studentId, guardian, children }: { studentId: string; guardian?: Guardian; children: ReactNode }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const start: ConcessionGuardianInput = guardian
@@ -52,7 +50,6 @@ function GuardianDialog({ studentId, guardian, children }: { studentId: string; 
       }
       toast.success(result.message);
       setOpen(false);
-      router.refresh();
     });
 
   return (
@@ -148,7 +145,6 @@ function GuardianDialog({ studentId, guardian, children }: { studentId: string; 
 }
 
 export function Guardians({ studentId, guardians, canEdit }: { studentId: string; guardians: Guardian[]; canEdit: boolean }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   const remove = (g: Guardian) =>
@@ -159,7 +155,6 @@ export function Guardians({ studentId, guardians, canEdit }: { studentId: string
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   return (

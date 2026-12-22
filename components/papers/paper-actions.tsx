@@ -38,7 +38,6 @@ export function PaperActions({ paperId, title, status }: { paperId: string; titl
       }
       toast.success(result.message);
       if (next === "deleted") router.push("/admin/papers");
-      else router.refresh();
     });
 
   return (

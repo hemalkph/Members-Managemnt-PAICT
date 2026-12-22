@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ArrowRightIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -58,7 +57,6 @@ function LeaveItem({
   names: Map<string, string>;
   canDecide: boolean;
 }) {
-  const router = useRouter();
   const [busy, start] = useTransition();
   const [note, setNote] = useState("");
   const who = names.get(l.userId) ?? "A member";
@@ -76,7 +74,6 @@ function LeaveItem({
       if (!res) return void toast.error("Could not reach the server. Try again");
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      router.refresh();
     });
 
   return (

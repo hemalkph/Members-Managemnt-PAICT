@@ -113,7 +113,6 @@ export function PayoutsTable({ rows, today }: { rows: PayoutRow[]; today: string
         return;
       }
       toast.success(`${row.name} marked as not paid`);
-      router.refresh();
     });
 
   const totals = rows.reduce(

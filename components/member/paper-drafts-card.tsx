@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FileClockIcon, Loader2Icon, PencilLineIcon, SendIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -24,7 +23,6 @@ export type DraftItem = {
 };
 
 function DraftRow({ draft, showMoney }: { draft: DraftItem; showMoney: boolean }) {
-  const router = useRouter();
   const [pages, setPages] = useState("");
   const [pending, startTransition] = useTransition();
   const count = Number(pages);
@@ -43,7 +41,6 @@ function DraftRow({ draft, showMoney }: { draft: DraftItem; showMoney: boolean }
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
   };
 

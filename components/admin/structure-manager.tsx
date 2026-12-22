@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -53,7 +52,6 @@ type Editing =
 type Deleting = { kind: "section" | "role"; id: string; name: string; note?: string } | null;
 
 export function StructureManager({ sections, readOnly = false }: { sections: StructureSection[]; readOnly?: boolean }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Deleting>(null);
   const [pending, startTransition] = useTransition();
@@ -64,7 +62,6 @@ export function StructureManager({ sections, readOnly = false }: { sections: Str
       return false;
     }
     toast.success(result.message);
-    router.refresh();
     return true;
   };
 

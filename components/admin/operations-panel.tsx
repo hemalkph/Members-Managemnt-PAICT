@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/21st/relative-time";
 import { SyncStatus } from "@/components/21st/sync-status";
@@ -19,11 +20,13 @@ const STALE = 3 * 60_000;
  * up the others. Losing access drops the card.
  */
 export function OperationCard({ initial }: { initial: OperationGroup }) {
+  const router = useRouter();
   const [group, setGroup] = useState<OperationGroup | null>(initial);
   const [lastOk, setLastOk] = useState(initial.count === null ? null : initial.checkedAt);
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
   const last = useRef(Date.parse(initial.checkedAt));
+  const shown = useRef(initial);
 
   const refresh = useCallback(async () => {
     if (busy.current || document.visibilityState !== "visible") return;
@@ -33,6 +36,12 @@ export function OperationCard({ initial }: { initial: OperationGroup }) {
       const result = await refreshOperationAction(initial.key);
       if (!result.ok) return setFailed(true);
       setGroup(result.data ?? null);
+      // The rest of Overview shows the same work, so it follows, but only when a figure really changed.
+      if (result.data) {
+        const { count, detail } = shown.current;
+        shown.current = result.data;
+        if (result.data.count !== count || result.data.detail !== detail) router.refresh();
+      }
       setFailed(false);
       if (result.data && result.data.count !== null) setLastOk(result.data.checkedAt);
     } catch {
@@ -40,7 +49,7 @@ export function OperationCard({ initial }: { initial: OperationGroup }) {
     } finally {
       busy.current = false;
     }
-  }, [initial.key]);
+  }, [initial.key, router]);
 
   useEffect(() => {
     const timer = setInterval(refresh, EVERY);

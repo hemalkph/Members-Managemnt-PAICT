@@ -100,7 +100,7 @@ export function FeeWorkspace({
   const filters = useFeeFilters(rows);
   const openStudent = rows.find((r) => `${r.kind}-${r.studentKey}` === openKey) ?? null;
 
-  const navigate = (params: FeeNav, options?: { refresh?: boolean }) => {
+  const navigate = (params: FeeNav) => {
     const q = new URLSearchParams();
     const b = params.batch ?? selectedBatchId;
     const c = params.classId !== undefined ? params.classId : selectedClassId;
@@ -111,7 +111,6 @@ export function FeeWorkspace({
     if (cur) q.set("curr", cur);
     if (p) q.set("prev", p);
     router.push(`/admin/fee-reminders?${q.toString()}`);
-    if (options?.refresh) router.refresh();
   };
 
   // After an upload keep months in order: a month older than the class's latest opens as the previous month.
@@ -119,9 +118,9 @@ export function FeeWorkspace({
     const targetClass = classes.find((c) => c.id === classId);
     const latestExisting = targetClass?.months[0]?.month ?? null;
     if (latestExisting && month < latestExisting) {
-      navigate({ batch: batchId, classId, curr: latestExisting, prev: month }, { refresh: true });
+      navigate({ batch: batchId, classId, curr: latestExisting, prev: month });
     } else {
-      navigate({ batch: batchId, classId, curr: month, prev: null }, { refresh: true });
+      navigate({ batch: batchId, classId, curr: month, prev: null });
     }
   };
 

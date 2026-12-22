@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { CheckIcon, CopyIcon, Loader2Icon, QrCodeIcon, ShieldCheckIcon, SmartphoneIcon } from "lucide-react";
@@ -13,7 +12,6 @@ type Enrolment = { factorId: string; qrCode: string; secret: string };
 
 /** Turn on two-step login: scan the QR code, then enter the first code. */
 export function TwoStepSetup() {
-  const router = useRouter();
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +39,6 @@ export function TwoStepSetup() {
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
   };
 

@@ -100,6 +100,8 @@ export async function importFeeMonthAction(
         amount: r.amount !== null ? String(r.amount) : null,
       })),
     });
+    // Classes before a failed one stay saved.
+    revalidate();
     if (impErr) return { ok: false, error: friendlyDbError(impErr) };
     importedClasses.push({ id: targetClassId, count });
   }
@@ -110,7 +112,6 @@ export async function importFeeMonthAction(
     revalidatePath("/admin/fee-reminders/renewals");
   }
 
-  revalidate();
   const totalStudents = importedClasses.reduce((sum, x) => sum + x.count, 0);
   return {
     ok: true,

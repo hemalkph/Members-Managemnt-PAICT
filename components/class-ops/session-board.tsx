@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { CalendarClockIcon, ChevronDownIcon, PencilIcon, PlusIcon, Settings2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -57,7 +56,6 @@ const STATE_TEXT: Partial<Record<SessionState, string>> = {
 
 /** Ticks wait a moment and go together, so a run of taps is one save. */
 function useCheckBatch() {
-  const router = useRouter();
   const [pending, setPending] = useState<Record<string, Record<string, CheckChange>>>({});
   const [status, setStatus] = useState<"synced" | "saving" | "look">("synced");
   const queued = useRef<Record<string, Record<string, CheckChange>>>({});
@@ -92,8 +90,7 @@ function useCheckBatch() {
       return;
     }
     setStatus("synced");
-    router.refresh();
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     retry.current = () => void flush();
@@ -419,7 +416,6 @@ function CheckSettings({
 }
 
 function SessionActions({ session: s, onEdit }: { session: SessionView; onEdit: () => void }) {
-  const router = useRouter();
   const [busy, start] = useTransition();
   const [note, setNote] = useState("");
   const move = (next: SessionState, text = "") =>
@@ -429,7 +425,6 @@ function SessionActions({ session: s, onEdit }: { session: SessionView; onEdit: 
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
       setNote("");
-      router.refresh();
     });
   const ready = s.readiness === "ready";
 
@@ -547,7 +542,6 @@ function SessionDialog({
   today: string;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [busy, start] = useTransition();
   const [classId, setClassId] = useState<string | null>(session?.classId ?? null);
   const [mode, setMode] = useState<SessionMode>(session?.mode ?? "physical");
@@ -586,7 +580,6 @@ function SessionDialog({
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
       onClose();
-      router.refresh();
     });
 
   return (

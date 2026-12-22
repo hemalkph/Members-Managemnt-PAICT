@@ -33,14 +33,12 @@ export function AutoDistributeDialog({
   campaignId,
   students,
   team,
-  onDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   campaignId: string;
   students: AlStudent[];
   team: AlTeamMember[];
-  onDone: () => void;
 }) {
   const [selectedIds, setSelectedIds] = useState<string[]>(() => team.map((m) => m.id));
   const [preset, setPreset] = useState<AlQualityPreset>(() => defaultAlPreset(students));
@@ -83,7 +81,6 @@ export function AutoDistributeDialog({
       }
       toast.success(res.message ?? "Distributed students evenly");
       onOpenChange(false);
-      onDone();
     });
   }
 

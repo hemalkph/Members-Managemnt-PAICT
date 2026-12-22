@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { CheckCheckIcon, FileStackIcon, Loader2Icon, PaperclipIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -32,7 +31,6 @@ export function ReviewTable({
   limitHours: number;
   nowMs: number;
 }) {
-  const router = useRouter();
   const wide = useWideReview();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openId, setOpenIdState] = useState<string | null>(null);
@@ -87,7 +85,6 @@ export function ReviewTable({
       }
       toast.success(result.message);
       setSelected(new Set());
-      router.refresh();
     });
 
   return (

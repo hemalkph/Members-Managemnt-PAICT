@@ -75,7 +75,6 @@ export function StudentDialog({
       toast.success(result.message);
       setOpen(false);
       if (!student && result.data) router.push(`/admin/students/${result.data.id}`);
-      else router.refresh();
     });
 
   return (

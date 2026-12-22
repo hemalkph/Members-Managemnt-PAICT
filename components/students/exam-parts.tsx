@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2Icon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -25,7 +24,6 @@ type Draft = { id?: string; name: string; max: string };
 
 /** The parts of one exam (Paper I / 40, Paper II / 60). */
 export function ExamParts({ examId, parts, canEdit }: { examId: string; parts: ExamPart[]; canEdit: boolean }) {
-  const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pending, startTransition] = useTransition();
   const total = parts.reduce((s, p) => s + p.maxMarks, 0);
@@ -39,7 +37,6 @@ export function ExamParts({ examId, parts, canEdit }: { examId: string; parts: E
       }
       toast.success(result.message);
       after?.();
-      router.refresh();
     });
 
   const save = (e: React.FormEvent) => {

@@ -83,9 +83,10 @@ export async function setSeriesPausedAction(input: { id: string; paused: boolean
     .from("task_series")
     .update({ paused: input.paused, updated_at: new Date().toISOString() })
     .eq("id", input.id);
+  // Also after a refusal, which often means the screen is old.
+  revalidate();
   if (error) return { ok: false, error: friendlyDbError(error) };
   if (!input.paused) await generate(ctx);
-  revalidate();
   return { ok: true, message: input.paused ? "Paused" : "Running again" };
 }
 
@@ -96,8 +97,8 @@ export async function deleteSeriesAction(input: { id: string }): Promise<ActionR
   const parsed = idSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Not found." };
   const { error } = await ctx.supabase.from("task_series").delete().eq("id", parsed.data.id);
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidate();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Stopped repeating. Tasks already made are kept" };
 }
 
@@ -106,7 +107,7 @@ export async function runRecurringNowAction(): Promise<ActionResult<{ made: numb
   const ctx = await getActionContext({ page: "tasks", edit: true });
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
   const made = await generate(ctx);
-  if (made === null) return { ok: false, error: "Couldn't make the tasks. Try again." };
   revalidate();
+  if (made === null) return { ok: false, error: "Couldn't make the tasks. Try again." };
   return { ok: true, message: made ? `${made} task${made === 1 ? "" : "s"} made` : "Nothing new to make", data: { made } };
 }

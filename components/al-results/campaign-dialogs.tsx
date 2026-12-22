@@ -280,7 +280,6 @@ export function CreateBatchDialog({ open, onOpenChange }: { open: boolean; onOpe
       toast.success(res.message ?? "Batch created");
       onOpenChange(false);
       router.push(`/admin/al-results?campaign=${res.data?.id ?? ""}`);
-      router.refresh();
     });
   }
 

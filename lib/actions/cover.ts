@@ -59,8 +59,8 @@ export async function respondCoverAction(input: {
     p_shift: parsed.data.shiftId,
     p_accept: parsed.data.accept,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidateLeave();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: parsed.data.accept ? "Thanks. A planner will confirm it" : "Declined" };
 }
 
@@ -69,8 +69,8 @@ export async function withdrawLeaveAction(id: string): Promise<ActionResult> {
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
   if (!uuid.safeParse(id).success) return { ok: false, error: "That request no longer exists" };
   const { error } = await ctx.supabase.rpc("withdraw_leave", { p_id: id });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidateLeave();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Request withdrawn" };
 }
 
@@ -93,8 +93,9 @@ export async function decideLeaveAction(input: {
     p_approve: v.approve,
     p_note: v.note,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  // Also after a refusal, which often means the screen is old.
   revalidateLeave();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   if (!v.approve) return { ok: true, message: "Declined", data: { covered: 0, gaps: 0 } };
   const gapText =
     data.gaps === 0

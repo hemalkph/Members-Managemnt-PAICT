@@ -117,6 +117,8 @@ export function useDesk(initial: DeskData, me: Me, hall: string | null) {
       if (document.visibilityState === "visible" && !busy.current && Date.now() - last.current.at >= NEWS_MS - 500) void refresh();
     };
     last.current.at = Date.now();
+    // Coming back within 30 seconds reuses the page as it was, so its list can already be old.
+    if (Date.now() - Date.parse(last.current.now) > 2_000) void refresh();
     const timer = setInterval(due, NEWS_MS);
     const back = () => {
       sender.wake();

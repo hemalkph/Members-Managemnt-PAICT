@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { DownloadIcon, FileIcon, Loader2Icon, PaperclipIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -81,7 +80,6 @@ export function TaskFilesButton({
   variant?: "button" | "pill" | "icon";
   className?: string;
 }) {
-  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -119,7 +117,6 @@ export function TaskFilesButton({
       return;
     }
     toast.success(result.message);
-    startTransition(() => router.refresh());
   };
 
   const remove = (id: string) =>
@@ -130,7 +127,6 @@ export function TaskFilesButton({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   return (

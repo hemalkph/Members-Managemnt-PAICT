@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -21,7 +20,6 @@ export function BankForm({
   hasExisting: boolean;
   last4: string | null;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const form = useForm<BankInput>({ resolver: zodResolver(bankSchema), defaultValues });
 
@@ -38,7 +36,6 @@ export function BankForm({
       }
       toast.success(result.message);
       form.reset({ ...values, account_number: "" });
-      router.refresh();
     });
   };
 

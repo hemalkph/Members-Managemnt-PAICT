@@ -60,8 +60,9 @@ export async function saveSessionAction(input: SessionInput): Promise<ActionResu
     p_link: v.mode === "online" ? v.link || null : null,
     p_coordinator: v.coordinator_id,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  // Also after a refusal, which often means the screen is old.
   revalidateOps();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: v.id ? "Session saved" : "Session added", data: { id: data } };
 }
 
@@ -97,8 +98,8 @@ export async function setSessionStateAction(input: {
     p_next: v.next,
     p_note: v.note,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidateOps();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: STATE_MESSAGE[v.next] };
 }
 
@@ -125,8 +126,8 @@ export async function updateChecksAction(sessionId: string, changes: CheckChange
     p_session: parsed.data.sessionId,
     p_changes: parsed.data.changes,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidateOps();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Saved" };
 }
 
@@ -163,8 +164,8 @@ export async function saveShiftAction(input: ShiftInput): Promise<ActionResult<{
     p_role: v.role_id,
     p_venue: v.venue,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidateOps();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: v.id ? "Duty saved" : "Duty added", data: { id: data } };
 }
 
@@ -184,8 +185,8 @@ export async function setShiftStateAction(input: {
     p_version: parsed.data.version,
     p_next: parsed.data.next,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidateOps();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return {
     ok: true,
     message:
@@ -231,9 +232,9 @@ export async function recordDutyAction(input: {
     p_note: v.note,
     p_done: v.done,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath(`/dashboard/duty/${v.shiftId}`);
   revalidatePath("/admin/class-ops");
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return {
     ok: true,
     message:

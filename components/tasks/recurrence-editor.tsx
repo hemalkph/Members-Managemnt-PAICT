@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { Loader2Icon, PauseIcon, PlayIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -163,14 +162,12 @@ export type SeriesView = {
 
 /** Tasks board rail: every repeating task, with pause, stop and a catch-up button. */
 export function RecurringPanel({ series, today, readOnly }: { series: SeriesView[]; today: string; readOnly: boolean }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>) =>
     startTransition(async () => {
       const result = await fn();
       if (!result.ok) toast.error(result.error);
       else toast.success(result.message);
-      router.refresh();
     });
 
   if (series.length === 0) return null;

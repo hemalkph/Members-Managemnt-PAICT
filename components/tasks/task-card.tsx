@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   CalendarClockIcon,
@@ -79,7 +78,6 @@ export function TaskCard({
   /** Admins: the member's WhatsApp number (wa.me format), for the WhatsApp button on open tasks. */
   whatsapp?: string | null;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   const setStatus = (status: "open" | "done" | "cancelled") =>
@@ -90,7 +88,6 @@ export function TaskCard({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   const remove = () =>
@@ -101,7 +98,6 @@ export function TaskCard({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   const [sendBack, setSendBack] = useState(false);
@@ -117,7 +113,6 @@ export function TaskCard({
       toast.success(result.message);
       setSendBack(false);
       setNote("");
-      router.refresh();
     });
 
   const badge = STATUS_BADGE[task.status];

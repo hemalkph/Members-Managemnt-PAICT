@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useState, useTransition } from "react";
 import {
   AlertTriangleIcon,
@@ -127,6 +128,7 @@ export function StudentResultDrawer({
   helper: DoenetsHelper;
 }) {
   const canEdit = parts.save;
+  const router = useRouter();
   const [nic, setNic] = useState("");
   const [checkStatus, setCheckStatus] = useState<AlCheckStatus>("pending");
   const [assignedTo, setAssignedTo] = useState<string>("__none__");
@@ -377,7 +379,10 @@ export function StudentResultDrawer({
     if (!student || !canEdit || congrats) return;
     const id = student.id;
     void markAlMessagedAction(id).then((res) => {
-      if (res.ok && res.data) onSaved({ id, messagedAt: res.data.messagedAt, lastContactedAt: res.data.messagedAt });
+      if (!res.ok || !res.data) return;
+      onSaved({ id, messagedAt: res.data.messagedAt, lastContactedAt: res.data.messagedAt });
+      // The action does not revalidate, and coming back to an old list would offer this student again.
+      router.refresh();
     });
   }
 

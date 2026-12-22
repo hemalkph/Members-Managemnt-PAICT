@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { BadgeCheckIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -34,7 +33,6 @@ export function MarkPaidDialog({
   onOpenChange: (open: boolean) => void;
   onDone: (saved: SavedPayment[]) => void;
 }) {
-  const router = useRouter();
   const [paidOn, setPaidOn] = useState(today);
   const [reference, setReference] = useState("");
   const [pending, startTransition] = useTransition();
@@ -70,7 +68,6 @@ export function MarkPaidDialog({
       }
       setReference("");
       onDone(result.data?.saved ?? []);
-      router.refresh();
     });
   };
 

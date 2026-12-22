@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { PencilIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -126,7 +125,6 @@ function ShiftRow({
   canEdit: boolean;
   onEdit: () => void;
 }) {
-  const router = useRouter();
   const [busy, start] = useTransition();
   const move = (next: "published" | "draft" | "cancelled") =>
     start(async () => {
@@ -134,7 +132,6 @@ function ShiftRow({
       if (!res) return void toast.error("Could not reach the server. Try again");
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      router.refresh();
     });
   const progress = s.finishedAt
     ? s.handover
@@ -203,7 +200,6 @@ function ShiftDialog({
   today: string;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [busy, start] = useTransition();
   const [kind, setKind] = useState<ShiftKind>(shift?.kind ?? "class");
   const [sessionId, setSessionId] = useState<string | null>(shift?.sessionId ?? null);
@@ -246,7 +242,6 @@ function ShiftDialog({
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
       onClose();
-      router.refresh();
     });
 
   return (

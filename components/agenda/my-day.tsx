@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckIcon } from "lucide-react";
@@ -36,7 +35,6 @@ export function MyDay({
   /** Duties someone on leave asked me to cover. */
   coverAsks?: CoverAsk[];
 }) {
-  const router = useRouter();
   const [, startTransition] = useTransition();
   // Rows marked done leave at once; the server's answer keeps them gone or brings them back.
   const [finished, finish] = useOptimistic(new Set<string>(), (set, id: string) => new Set(set).add(id));
@@ -55,7 +53,6 @@ export function MyDay({
           return;
         }
         stamp("Done", item.title.length > 28 ? undefined : item.title);
-        router.refresh();
       } catch {
         toast.error("Could not reach the server. Try again.", { description: item.title });
       }

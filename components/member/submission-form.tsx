@@ -209,7 +209,6 @@ export function SubmissionForm({
       }
       toast.success(result.message);
       router.push(`/work?month=${values.work_month}`);
-      router.refresh();
     });
   };
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { PlaneIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -48,7 +47,6 @@ export function LeaveRequest({
   today: string;
 }) {
   const [open, setOpen] = useState(false);
-  const router = useRouter();
   const [busy, start] = useTransition();
   const names = new Map(colleagues.map((c) => [c.id, c.name]));
   const recent = requests.filter((r) => r.state === "pending" || r.to >= today).slice(0, 5);
@@ -97,7 +95,6 @@ export function LeaveRequest({
                       if (!res) return void toast.error("Could not reach the server. Try again");
                       if (!res.ok) return void toast.error(res.error);
                       toast.success(res.message);
-                      router.refresh();
                     })
                   }
                 >
@@ -124,7 +121,6 @@ function LeaveDialog({
   today: string;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [busy, start] = useTransition();
   const [step, setStep] = useState(0);
   const [from, setFrom] = useState(today);
@@ -149,7 +145,6 @@ function LeaveDialog({
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
       onClose();
-      router.refresh();
     });
 
   return (

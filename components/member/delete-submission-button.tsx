@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { Loader2Icon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import { deleteSubmissionAction } from "@/lib/actions/submissions";
 
 export function DeleteSubmissionButton({ id, title }: { id: string; title: string }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   const onConfirm = () =>
@@ -30,7 +28,6 @@ export function DeleteSubmissionButton({ id, title }: { id: string; title: strin
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   return (

@@ -95,7 +95,12 @@ export function LabelEditor({
   const submit = () =>
     startTransition(async () => {
       const res = await save(v, label.label_rev);
-      if (!res.ok) return void toast.error(res.error);
+      if (!res.ok) {
+        toast.error(res.error);
+        // Someone else may have corrected this label: read it again.
+        if (stage === "round") onSaved();
+        return;
+      }
       const nextRev = stage === "round" && res.data && "rev" in res.data ? res.data.rev : label.label_rev;
       toast.success(res.message || "Label saved", {
         action: {

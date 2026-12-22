@@ -209,6 +209,7 @@ export function PackingStation({
   const refreshSummary = useCallback(async () => {
     const res = await refreshPackingSummaryAction({ round_id: summary.round.id });
     if (res.ok && res.data) setSummary(res.data);
+    return res.ok;
   }, [summary.round.id]);
 
   const refreshLabels = useCallback(async () => {
@@ -246,9 +247,12 @@ export function PackingStation({
 
   // Reconcile counts quietly on focus or reconnect without disturbing typed input.
   useEffect(() => {
-    const onResume = () => {
-      void refreshSummary();
-      if (access.label && (stage === "label" || stage === "track")) void refreshLabels();
+    const onResume = async () => {
+      // The page only after an answer: refreshing it on a dead connection would reload and lose typed counts.
+      if (!(await refreshSummary())) return;
+      // Handover, staff and address risks come with the page, and only coordinators see them.
+      if (access.edit) router.refresh();
+      else void refreshLabels();
     };
     window.addEventListener("focus", onResume);
     window.addEventListener("online", onResume);
@@ -256,7 +260,7 @@ export function PackingStation({
       window.removeEventListener("focus", onResume);
       window.removeEventListener("online", onResume);
     };
-  }, [access.label, refreshLabels, refreshSummary, stage]);
+  }, [access.edit, refreshLabels, refreshSummary, router]);
 
   const updateTrayLocal = (trayNo: number, next: TrayState, opts?: { undoDelta?: number; resetUndo?: boolean; mine?: boolean }) => {
     setSummary((prev) => ({
@@ -330,10 +334,11 @@ export function PackingStation({
   const run = (fn: () => Promise<ActionResult>, quiet = false) =>
     startTransition(async () => {
       const res = await fn();
+      // Also after a refusal, which often means the screen is old.
+      router.refresh();
       if (!res.ok) return void toast.error(res.error);
       if (!quiet) toast.success(res.message);
       setConfirm(null);
-      router.refresh();
     });
 
   const saveTracking = (parcelId: string, current: string | null, rawValue: string) => {
@@ -341,6 +346,7 @@ export function PackingStation({
     if ((current ?? "") === cleaned) return;
     startTransition(async () => {
       const res = await setTrackingAction({ id: parcelId, tracking: cleaned });
+      router.refresh();
       if (!res.ok) return void toast.error(res.error);
       toast.success(cleaned ? `Saved ${maskTracking(cleaned)}` : "Tracking removed");
       setLabelsData((prev) =>
@@ -361,7 +367,6 @@ export function PackingStation({
           requestAnimationFrame(() => trackRefs.current.get(next.id)?.focus());
         }
       }
-      router.refresh();
     });
   };
 

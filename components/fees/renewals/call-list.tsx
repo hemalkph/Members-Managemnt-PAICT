@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -57,7 +56,6 @@ export function CallList({
   classes: { id: string; name: string }[];
   canEdit: boolean;
 }) {
-  const router = useRouter();
   const reduce = useReducedMotion();
   const [done, setDone] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -95,7 +93,6 @@ export function CallList({
       toast.success(res.message);
       setDialog(null);
       setDone((prev) => new Set(prev).add(student.studentKey));
-      router.refresh();
     });
   };
 

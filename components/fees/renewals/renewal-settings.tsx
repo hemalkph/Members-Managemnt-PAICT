@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2Icon, TargetIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -12,7 +11,6 @@ import { saveRenewalSettingsAction } from "@/lib/actions/renewals";
 
 /** The renewal target: a share of last month's students by a day of the month. */
 export function RenewalSettings({ dueDay, targetPct }: { dueDay: number; targetPct: number }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [day, setDay] = useState(String(dueDay));
   const [pct, setPct] = useState(String(targetPct));
@@ -24,7 +22,6 @@ export function RenewalSettings({ dueDay, targetPct }: { dueDay: number; targetP
       if (!res?.ok) return void toast.error(res ? res.error : "Could not save. Check the connection and try again");
       toast.success(res.message);
       setOpen(false);
-      router.refresh();
     });
 
   return (

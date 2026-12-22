@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckIcon, Loader2Icon, PaperclipIcon, Undo2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -40,7 +39,6 @@ export function ReviewCards({
   nowMs: number;
   onOpen: (id: string) => void;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [sendBack, setSendBack] = useState<ReviewRow | null>(null);
@@ -51,7 +49,6 @@ export function ReviewCards({
       const result = await reviewSubmissionsAction({ items, decision: "pending", comment: "" });
       if (result.ok) toast.success("Undone, it is waiting again");
       else toast.error(result.error);
-      router.refresh();
     });
 
   const decide = (row: ReviewRow, decision: Decision, text: string) => {
@@ -74,7 +71,6 @@ export function ReviewCards({
       });
       setSendBack(null);
       setComment("");
-      router.refresh();
     });
   };
 

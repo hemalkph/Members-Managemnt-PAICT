@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
 import { Loader2Icon, RotateCcwIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -66,7 +65,6 @@ export function ReviewDecision({
   /** False in the inbox pane, which has nothing to close. */
   closable?: boolean;
 }) {
-  const router = useRouter();
   const resent = row.status === "pending" && Boolean(row.resubmittedAt);
   const decided = row.status === "approved" || row.status === "rejected";
   // Sent-again work starts with a blank comment; the old reason is shown above.
@@ -90,7 +88,6 @@ export function ReviewDecision({
     void reviewSubmissionsAction({ items, decision: "pending", comment: "" }).then((result) => {
       if (result.ok) toast.success("Undone, it is waiting again");
       else toast.error(result.error);
-      router.refresh();
     });
 
   const decide = (decision: SubmissionStatus) => {
@@ -122,7 +119,6 @@ export function ReviewDecision({
         toast.error(result.error);
         return;
       }
-      router.refresh();
       if (decision === "approved") {
         stamp("Approved");
         const items = result.data?.items ?? [];

@@ -90,11 +90,9 @@ export async function updateSession(request: NextRequest) {
     return redirectTo("/");
   }
 
-  // Next re-renders the whole page after any action that sets a cookie, and Prepare post already refreshes itself
-  // after a save. There, an action rewrites the cookie only once it is a ping interval old.
-  // shortcut: this page only, because other screens may rely on that extra render. Check each one before widening.
-  const isQuietAction =
-    isServerAction && pathname === "/admin/post" && lastActive !== null && now - lastActive < IDLE_PING_INTERVAL_MS;
+  // Next re-renders the whole page after any action that sets a cookie, so an action rewrites this one only once it
+  // is a ping interval old. An action that changes data must revalidate, or its screen must refresh, never both.
+  const isQuietAction = isServerAction && lastActive !== null && now - lastActive < IDLE_PING_INTERVAL_MS;
 
   if (
     signedIn &&

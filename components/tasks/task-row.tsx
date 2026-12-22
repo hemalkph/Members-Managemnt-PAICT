@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   CheckCircle2Icon,
@@ -95,7 +94,6 @@ export function TaskRow({
   /** Shown in the toast after this task is marked done, e.g. "Next: Type set RFP 07". */
   nextHint?: string | null;
 }) {
-  const router = useRouter();
   const [expanded, setExpanded] = useState(defaultOpen);
   const [pending, startTransition] = useTransition();
   const [sendBack, setSendBack] = useState(false);
@@ -111,14 +109,9 @@ export function TaskRow({
         return;
       }
       if (status === "done") {
-        // Let the stamp land on the row, then it glides into Done.
         setStamped(true);
         toast.success(result.message, nextHint ? { description: nextHint } : undefined);
-        setTimeout(() => router.refresh(), 850);
-        return;
-      }
-      toast.success(result.message);
-      router.refresh();
+      } else toast.success(result.message);
     });
 
   const remove = () =>
@@ -130,7 +123,6 @@ export function TaskRow({
       }
       setConfirmDelete(false);
       toast.success(result.message);
-      router.refresh();
     });
 
   const submitSendBack = () =>
@@ -143,7 +135,6 @@ export function TaskRow({
       toast.success(result.message);
       setSendBack(false);
       setNote("");
-      router.refresh();
     });
 
   const paper = Boolean(task.paperId);

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { StatefulButton } from "@/components/aceternity/stateful-button";
 import { ApprovalCard } from "@/components/beautiful-ui/approval-card";
@@ -35,7 +34,6 @@ export function MergeDialog({
   onClose: () => void;
   onMerged: (keptId: string) => void;
 }) {
-  const router = useRouter();
   const [keepId, setKeepId] = useState(match.id);
   const [error, setError] = useState<string | null>(null);
   const [into, from] = keepId === match.id ? [match, student] : [student, match];
@@ -51,7 +49,6 @@ export function MergeDialog({
       return false;
     }
     toast.success(res.message);
-    router.refresh();
     onMerged(into.id);
     return true;
   };

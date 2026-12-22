@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   CalendarDaysIcon,
@@ -90,7 +89,6 @@ export function ClassesManager({
   parts?: Record<string, string>;
   readOnly?: boolean;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -103,7 +101,6 @@ export function ClassesManager({
       }
       toast.success(result.message);
       after?.();
-      router.refresh();
     });
 
   const save = (e: React.FormEvent) => {

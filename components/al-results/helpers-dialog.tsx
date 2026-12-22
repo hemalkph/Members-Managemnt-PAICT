@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2Icon, UserPlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/fx/people";
@@ -28,7 +27,6 @@ export function HelpersDialog({
   batchTitle: string;
   helpers: AlTeamMember[];
 }) {
-  const router = useRouter();
   const [candidates, setCandidates] = useState<{ id: string; fullName: string }[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -57,7 +55,6 @@ export function HelpersDialog({
       }
       toast.success(res.message ?? "Helper added");
       setCandidates((prev) => prev?.filter((c) => c.id !== id) ?? prev);
-      router.refresh();
     });
   }
 
@@ -71,7 +68,6 @@ export function HelpersDialog({
         return;
       }
       toast.success(res.message ?? "Helper removed");
-      router.refresh();
     });
   }
 
