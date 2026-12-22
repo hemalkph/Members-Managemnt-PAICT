@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PublicNotice } from "@/components/al-results/public-notice";
 import { ProgressView } from "@/components/al-results/progress-view";
-import { getAlProgressSnapshot } from "@/lib/al-results/queries";
+import { getAlProgressCalling, getAlProgressSnapshot } from "@/lib/al-results/queries";
 import { PAYSLIP_ORGANISATION } from "@/lib/core/config";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default async function AlResultsProgressPage({ params }: PageProps<"/al-results/progress/[token]">) {
   const { token } = await params;
   const supabase = await createClient();
-  const snapshot = await getAlProgressSnapshot(supabase, token);
+  const [snapshot, calling] = await Promise.all([getAlProgressSnapshot(supabase, token), getAlProgressCalling(supabase, token)]);
 
   if (!snapshot) {
     return (
@@ -32,6 +32,7 @@ export default async function AlResultsProgressPage({ params }: PageProps<"/al-r
       students={snapshot.students}
       team={snapshot.team}
       updatedAt={new Date().toISOString()}
+      calling={calling}
     />
   );
 }

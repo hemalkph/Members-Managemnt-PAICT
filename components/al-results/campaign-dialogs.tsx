@@ -138,18 +138,22 @@ export function ProgressLinkDialog({
   onOpenChange,
   progressUrl,
   showContacts,
+  calling,
   busy,
   onSetLink,
   onSetContacts,
+  onSetCalling,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Null while the link is off. */
   progressUrl: string | null;
   showContacts: boolean;
+  calling: boolean;
   busy: boolean;
   onSetLink: (on: boolean) => void;
   onSetContacts: (on: boolean) => void;
+  onSetCalling: (on: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -194,6 +198,26 @@ export function ProgressLinkDialog({
                 </p>
               </div>
               <Switch id="al-progress-contacts" checked={showContacts} disabled={busy} onCheckedChange={onSetContacts} />
+            </div>
+            <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
+              <div className="space-y-0.5">
+                <Label htmlFor="al-progress-calling" className="text-sm font-medium">
+                  Allow calling from this link
+                </Label>
+                <p className="text-muted-foreground text-xs">
+                  {!showContacts
+                    ? "Turn on contact numbers first"
+                    : calling
+                      ? "Anyone with this link can record calls. There is no login, so caller names are what people pick or type"
+                      : "Adds a Calls tab for ringing the top students. Anyone with this link will be able to record calls"}
+                </p>
+              </div>
+              <Switch
+                id="al-progress-calling"
+                checked={showContacts && calling}
+                disabled={busy || !showContacts}
+                onCheckedChange={onSetCalling}
+              />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" asChild>

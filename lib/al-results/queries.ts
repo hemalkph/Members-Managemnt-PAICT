@@ -25,6 +25,7 @@ function mapCampaign(r: CampaignRow): AlCampaign {
     publicToken: r.public_token,
     progressToken: r.progress_token ?? null,
     progressContacts: r.progress_contacts ?? false,
+    progressCalling: r.progress_calling ?? false,
     publicFormOpen: r.public_form_open,
     sourceFileName: r.source_file_name,
     importedAt: r.imported_at,
@@ -100,6 +101,7 @@ export async function getAlHelperCampaigns(supabase: SupabaseClient<Database>): 
     publicToken: "",
     progressToken: null,
     progressContacts: false,
+    progressCalling: false,
     publicFormOpen: false,
     sourceFileName: "",
     importedAt: null,
@@ -250,4 +252,12 @@ export async function getAlProgressSnapshot(
     team: snap.team.map((m) => ({ id: m.id, fullName: m.full_name, isAdmin: false, isHelper: m.is_helper })),
     students: snap.students.map((r) => mapStudent({ ...PROGRESS_BLANK_ROW, ...r } as StudentRow)),
   };
+}
+
+/** Whether calling is switched on for this link. */
+export async function getAlProgressCalling(supabase: SupabaseClient<Database>, token: string): Promise<boolean> {
+  if (!isCampaignToken(token)) return false;
+  // Null while it is off. No browser has the all-zero id, so nobody's call ids are read here.
+  const { data } = await supabase.rpc("al_calls_board", { p_token: token.trim(), p_device: "00000000-0000-0000-0000-000000000000" });
+  return data !== null;
 }

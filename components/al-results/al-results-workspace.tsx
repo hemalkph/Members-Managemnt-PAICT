@@ -46,6 +46,7 @@ import {
   undoCheckAlStudentsAgainAction,
   claimNextAlStudentAction,
   rotateAlCampaignTokenAction,
+  setAlProgressCallingAction,
   setAlProgressContactsAction,
   setAlProgressLinkAction,
   updateAlCampaignSettingsAction,
@@ -442,6 +443,19 @@ export function AlResultsWorkspace({
         return;
       }
       setCampaignState((prev) => (prev ? { ...prev, progressContacts: on } : prev));
+      toast.success(res.message ?? "Updated the progress link");
+    });
+  }
+
+  function handleProgressCalling(on: boolean) {
+    if (!campaignState) return;
+    startTransition(async () => {
+      const res = await setAlProgressCallingAction({ campaign_id: campaignState.id, on });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setCampaignState((prev) => (prev ? { ...prev, progressCalling: on } : prev));
       toast.success(res.message ?? "Updated the progress link");
     });
   }
@@ -866,6 +880,8 @@ export function AlResultsWorkspace({
             onSetLink={handleProgressLink}
             showContacts={campaignState.progressContacts}
             onSetContacts={handleProgressContacts}
+            calling={campaignState.progressCalling}
+            onSetCalling={handleProgressCalling}
           />
         )}
 

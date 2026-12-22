@@ -106,6 +106,8 @@ export type AlCampaign = {
   progressToken: string | null;
   /** Whoever holds the progress link can open a student and see their phone and WhatsApp numbers. */
   progressContacts: boolean;
+  /** Whoever holds the progress link can call students from it. Works only while the numbers are shown. */
+  progressCalling: boolean;
   publicFormOpen: boolean;
   sourceFileName: string;
   importedAt: string | null;
