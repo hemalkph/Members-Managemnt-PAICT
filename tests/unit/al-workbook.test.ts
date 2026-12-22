@@ -112,6 +112,12 @@ describe("the A/L workbook", () => {
     expect(sheet(all, "Team").rows).toHaveLength(a.teamProgress.length);
     // Sri Lanka time, not the computer's.
     expect(sheet(all, "Summary").intro.join(" ")).toContain("2026-12-22 15:00");
+    expect(sheet(all, "Summary").tiles?.map((t) => t.value)).toEqual([
+      a.totalStudents,
+      a.collectedCount,
+      a.ictACount,
+      a.ictBCount,
+    ]);
   });
 
   it("keeps every district, past 25", () => {
