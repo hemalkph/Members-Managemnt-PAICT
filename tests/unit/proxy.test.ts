@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LAST_ACTIVE_COOKIE, SERVER_IDLE_TIMEOUT_MS } from "@/lib/auth/idle-timeout";
+import { IDLE_PING_INTERVAL_MS, LAST_ACTIVE_COOKIE, SERVER_IDLE_TIMEOUT_MS } from "@/lib/auth/idle-timeout";
 
 const mockClaims = vi.fn();
 
@@ -96,6 +96,24 @@ describe("updateSession", () => {
     expect(poll.cookies.get(LAST_ACTIVE_COOKIE)).toBeUndefined();
     const save = await updateSession(makeRequest("/api/al-results/calls/x", { method: "POST", cookies }));
     expect(save.cookies.get(LAST_ACTIVE_COOKIE)).toBeDefined();
+  });
+
+  it("keeps the activity cookie as it is for a Prepare post action, so the page is not rendered twice", async () => {
+    mockClaims.mockResolvedValue({ data: { claims: { sub: "user-1" } } });
+    const action = (path: string, age: number | null) =>
+      updateSession(
+        makeRequest(path, {
+          method: "POST",
+          headers: { "next-action": "abc123" },
+          cookies: age === null ? {} : { [LAST_ACTIVE_COOKIE]: String(Date.now() - age) },
+        }),
+      );
+    expect((await action("/admin/post", 10_000)).cookies.get(LAST_ACTIVE_COOKIE)).toBeUndefined();
+    // An old or missing cookie is still written, so working on this page never logs anyone out.
+    expect((await action("/admin/post", IDLE_PING_INTERVAL_MS)).cookies.get(LAST_ACTIVE_COOKIE)).toBeDefined();
+    expect((await action("/admin/post", null)).cookies.get(LAST_ACTIVE_COOKIE)).toBeDefined();
+    // Packing rounds rely on the extra render, so they are left alone.
+    expect((await action("/admin/post/some-round", 10_000)).cookies.get(LAST_ACTIVE_COOKIE)).toBeDefined();
   });
 
   it("does not refresh the activity cookie on Next.js 16 prefetch variants", async () => {

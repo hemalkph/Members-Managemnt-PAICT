@@ -58,6 +58,7 @@ const ISSUE_TEXT: Record<string, string> = {
 export function ReviewRows({
   overview,
   first,
+  firstFilter,
   filter: initialFilter,
   month,
   tutes,
@@ -66,7 +67,9 @@ export function ReviewRows({
   onFilterChange,
 }: {
   overview: PostOverview;
+  /** The first page as the server sent it, and the filter it was read with. */
   first: PostRowPage | null;
+  firstFilter: PostRowFilter;
   filter: PostRowFilter;
   month: string;
   tutes: PostTute[];
@@ -80,7 +83,7 @@ export function ReviewRows({
   const cards = new Map(overview.cards.map((c) => [c.id, c]));
   const [filter, setFilter] = useState<PostRowFilter>(specials ? "specials" : initialFilter);
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState<PostRowPage | null>(first && !specials && initialFilter === filter ? first : null);
+  const [page, setPage] = useState<PostRowPage | null>(!specials && firstFilter === filter ? first : null);
   const [loading, startLoading] = useTransition();
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState<PostDraftRow | null>(null);
@@ -90,6 +93,7 @@ export function ReviewRows({
   const query = useRef({ filter, search });
   // The server already sent the first page; the effect below skips its first run when it did.
   const fresh = useRef(page !== null);
+  const seen = useRef(first);
 
   const load = (after: string | null = null) =>
     startLoading(async () => {
@@ -105,6 +109,14 @@ export function ReviewRows({
   useEffect(() => {
     if (fresh.current) {
       fresh.current = false;
+      return;
+    }
+    // After a save the refreshed page brings the new first rows with it, so there is nothing to fetch.
+    const sent = first !== seen.current && !specials && !search && firstFilter === filter ? first : null;
+    seen.current = first;
+    if (sent) {
+      query.current = { filter, search };
+      setPage(sent);
       return;
     }
     const t = setTimeout(() => {
