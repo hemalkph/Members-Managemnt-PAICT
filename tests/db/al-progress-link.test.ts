@@ -120,9 +120,67 @@ describe("A/L Results progress link", () => {
     expect(await outcome(db, "select public.al_progress_link_set($1, true)", [batch])).toBe("42501");
   });
 
+  describe("contact numbers", () => {
+    const CONTACTS = "supabase/migrations/20270211000121_al_progress_contacts.sql";
+    const students = async () => {
+      await asOwner(db);
+      return (await q("select id from public.al_students where campaign_id = $1 order by student_key", [batch])).map((r) => r.id as string);
+    };
+    const contact = async (token: string | null, student: string) => {
+      await as(anon);
+      return (await q("select public.al_progress_contact($1::uuid, $2::uuid) as c", [token, student]))[0]?.c ?? null;
+    };
+    const setContacts = async (who: Actor, on: boolean) => {
+      await as(who);
+      return outcome(db, "select public.al_progress_contacts_set($1, $2)", [batch, on]);
+    };
+
+    test("the migration runs twice", async () => {
+      await asOwner(db);
+      await db.query(readFileSync(CONTACTS, "utf8"));
+      await db.query(readFileSync(CONTACTS, "utf8"));
+    });
+
+    test("they stay hidden until an editor turns them on, and only for the current link", async () => {
+      const [student] = await students();
+      const token = await setLink(editor, true);
+      expect(await contact(token, student)).toBeNull();
+      expect(await setContacts(editor, true)).toBe("ok");
+      expect(await contact(token, student)).toEqual({ mobile: "94771234567", whatsapp: "94771234567" });
+      expect(await contact(randomUUID(), student)).toBeNull();
+      expect(await contact(null, student)).toBeNull();
+      const next = await setLink(editor, true);
+      expect(await contact(token, student)).toBeNull();
+      expect(await setContacts(editor, false)).toBe("ok");
+      expect(await contact(next, student)).toBeNull();
+    });
+
+    test("a student of another batch is never shown, and the full list never carries numbers", async () => {
+      await asOwner(db);
+      const other = (await q("insert into public.al_campaigns (exam_year, title) values (2039, 'Other 2039') returning id"))[0].id;
+      const outsider = (
+        await q(
+          "insert into public.al_students (campaign_id, student_key, full_name, mobile) values ($1, 'nic:990003', 'Other Example', '0777654321') returning id",
+          [other],
+        )
+      )[0].id;
+      const token = await setLink(editor, true);
+      await setContacts(editor, true);
+      expect(await contact(token, outsider)).toBeNull();
+      expect(JSON.stringify(await snapshot(token))).not.toContain("771234567");
+      await setContacts(editor, false);
+    });
+
+    test("helpers and visitors can't turn them on", async () => {
+      expect(await setContacts(helper, true)).toBe("42501");
+      expect(await setContacts(anon, true)).toBe("42501");
+    });
+  });
+
   test("each change is logged", async () => {
     await asOwner(db);
     const rows = await q("select action from public.activity_log where entity_id = $1", [batch]);
     expect(rows.map((r) => r.action)).toContain("al_campaign.progress_link");
+    expect(rows.map((r) => r.action)).toContain("al_campaign.progress_contacts");
   });
 });

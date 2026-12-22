@@ -46,6 +46,7 @@ import {
   undoCheckAlStudentsAgainAction,
   claimNextAlStudentAction,
   rotateAlCampaignTokenAction,
+  setAlProgressContactsAction,
   setAlProgressLinkAction,
   updateAlCampaignSettingsAction,
 } from "@/lib/actions/al-results";
@@ -432,6 +433,19 @@ export function AlResultsWorkspace({
     });
   }
 
+  function handleProgressContacts(on: boolean) {
+    if (!campaignState) return;
+    startTransition(async () => {
+      const res = await setAlProgressContactsAction({ campaign_id: campaignState.id, on });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setCampaignState((prev) => (prev ? { ...prev, progressContacts: on } : prev));
+      toast.success(res.message ?? "Updated the progress link");
+    });
+  }
+
 
   const subtitle = campaignState
     ? [
@@ -738,6 +752,7 @@ export function AlResultsWorkspace({
                 }}
               />
             )}
+
             {activeTab === "insights" && <InsightsTab students={deferredStudents} onSelectStudent={(s) => setOpenStudentId(s.id)} />}
 
             {activeTab === "team" && (
@@ -849,6 +864,8 @@ export function AlResultsWorkspace({
             progressUrl={progressUrl}
             busy={busy}
             onSetLink={handleProgressLink}
+            showContacts={campaignState.progressContacts}
+            onSetContacts={handleProgressContacts}
           />
         )}
 

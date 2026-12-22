@@ -137,15 +137,19 @@ export function ProgressLinkDialog({
   open,
   onOpenChange,
   progressUrl,
+  showContacts,
   busy,
   onSetLink,
+  onSetContacts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Null while the link is off. */
   progressUrl: string | null;
+  showContacts: boolean;
   busy: boolean;
   onSetLink: (on: boolean) => void;
+  onSetContacts: (on: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -153,8 +157,8 @@ export function ProgressLinkDialog({
         <DialogHeader>
           <DialogTitle>Progress page link</DialogTitle>
           <DialogDescription>
-            Owner and teachers can watch progress without logging in: the analytics and the team board, updated every
-            minute. It shows student names and results, so share it only with them.
+            Owner and teachers can watch progress without logging in: the analytics, insights and team board,
+            updated every minute. It shows student names and results, so share it only with them.
           </DialogDescription>
         </DialogHeader>
 
@@ -177,6 +181,19 @@ export function ProgressLinkDialog({
                   Copy
                 </Button>
               </div>
+            </div>
+            <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
+              <div className="space-y-0.5">
+                <Label htmlFor="al-progress-contacts" className="text-sm font-medium">
+                  Show contact numbers
+                </Label>
+                <p className="text-muted-foreground text-xs">
+                  {showContacts
+                    ? "Anyone with this link can see a student's phone and WhatsApp numbers"
+                    : "Phone and WhatsApp numbers are hidden. Turning this on also shows them to everyone who already has the link"}
+                </p>
+              </div>
+              <Switch id="al-progress-contacts" checked={showContacts} disabled={busy} onCheckedChange={onSetContacts} />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" asChild>
