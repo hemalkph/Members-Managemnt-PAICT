@@ -40,11 +40,13 @@ const SubmissionsQueue = dynamic(() => import("@/components/al-results/submissio
 const UploadStudentsDialog = dynamic(() => import("@/components/al-results/upload-students-dialog").then((m) => m.UploadStudentsDialog), { ssr: false });
 import {
   assignAlStudentsAction,
+  checkAlStudentsAgainAction,
   claimNextAlStudentAction,
   rotateAlCampaignTokenAction,
   setAlProgressLinkAction,
   updateAlCampaignSettingsAction,
 } from "@/lib/actions/al-results";
+import { alCanCheckAgain, alCheckedAgain } from "@/lib/al-results/check-again";
 import { alFoundToday, alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
 import { mergeAlChanges } from "@/lib/al-results/live-merge";
 import type { AlRole } from "@/lib/al-results/role";
@@ -126,6 +128,7 @@ export function AlResultsWorkspace({
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkAssignee, setBulkAssignee] = useState<string>("__none__");
+  const [checkingAgain, setCheckingAgain] = useState(false);
   const [openStudentId, setOpenStudentId] = useState<string | null>(null);
 
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -223,6 +226,12 @@ export function AlResultsWorkspace({
   const pendingSubmissionsCount = useMemo(
     () => initialSubmissions.filter((s) => s.status === "pending").length,
     [initialSubmissions],
+  );
+
+  // The selected students that have a result to send back.
+  const checkAgainIds = useMemo(
+    () => (selectedIds.size === 0 ? [] : students.filter((s) => selectedIds.has(s.id) && alCanCheckAgain(s)).map((s) => s.id)),
+    [students, selectedIds],
   );
 
   // Filtered & sorted rows for the table (and for stepping through students in the drawer).
@@ -345,6 +354,23 @@ export function AlResultsWorkspace({
       setSelectedIds(new Set());
       toast.success(res.message ?? "Updated assignments");
     });
+  }
+
+  // Sends saved results back to be collected again; true when it worked, so the confirm closes.
+  async function handleCheckAgain(ids: string[]): Promise<boolean> {
+    if (!campaignState || ids.length === 0) return false;
+    setCheckingAgain(true);
+    const res = await checkAlStudentsAgainAction({ campaign_id: campaignState.id, student_ids: ids });
+    setCheckingAgain(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return false;
+    }
+    const sent = new Set(ids);
+    setStudents((prev) => prev.map((s) => (sent.has(s.id) && alCanCheckAgain(s) ? alCheckedAgain(s) : s)));
+    setSelectedIds((prev) => new Set([...prev].filter((id) => !sent.has(id))));
+    toast.success(res.message ?? "Sent back to be checked again");
+    return true;
   }
 
   function handleExportCsv() {
@@ -646,6 +672,9 @@ export function AlResultsWorkspace({
                       onAssigneeChange={setBulkAssignee}
                       onApply={handleBulkAssign}
                       onClear={() => setSelectedIds(new Set())}
+                      checkAgainCount={checkAgainIds.length}
+                      checkingAgain={checkingAgain}
+                      onCheckAgain={() => handleCheckAgain(checkAgainIds)}
                     />
                   )}
 
@@ -759,6 +788,8 @@ export function AlResultsWorkspace({
               openIndex >= 0 && openIndex + 1 < filteredStudents.length && setOpenStudentId(filteredStudents[openIndex + 1].id)
             }
             onClaimNext={handleClaimNext}
+            onCheckAgain={canEdit && openStudent ? () => handleCheckAgain([openStudent.id]) : undefined}
+            checkingAgain={checkingAgain}
             helper={helper}
             onSaved={(updated, advance) => {
               setStudents((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)));

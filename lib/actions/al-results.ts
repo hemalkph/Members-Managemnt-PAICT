@@ -7,6 +7,7 @@ import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
 import {
   alApproveSubmissionSchema,
   alAssignStudentsSchema,
+  alCheckAgainSchema,
   alAutoDistributeSchema,
   alCampaignCreateSchema,
   alCampaignSettingsSchema,
@@ -21,6 +22,7 @@ import {
   uuid,
   type AlApproveSubmissionInput,
   type AlAssignStudentsInput,
+  type AlCheckAgainInput,
   type AlAutoDistributeInput,
   type AlCampaignCreateInput,
   type AlCampaignSettingsInput,
@@ -358,6 +360,30 @@ export async function assignAlStudentsAction(
     message: parsed.data.assignee
       ? `Assigned ${count} student${count === 1 ? "" : "s"}`
       : `Unassigned ${count} student${count === 1 ? "" : "s"}`,
+    data: { count },
+  };
+}
+
+export async function checkAlStudentsAgainAction(input: AlCheckAgainInput): Promise<ActionResult<{ count: number }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alCheckAgainSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { data, error } = await ctx.supabase.rpc("al_students_check_again", {
+    p_campaign_id: parsed.data.campaign_id,
+    p_student_ids: parsed.data.student_ids,
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  const count = Number(data ?? 0);
+  revalidate();
+  return {
+    ok: true,
+    message:
+      count > 0
+        ? `Sent ${count} result${count === 1 ? "" : "s"} back to be checked again`
+        : "None of these students had a result to redo",
     data: { count },
   };
 }
