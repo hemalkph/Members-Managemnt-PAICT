@@ -17,6 +17,7 @@ import {
   callTotals,
   nextToCall,
   type CallFilters,
+  type CallFix,
   type CallItem,
   type CallListKey,
 } from "@/lib/al-results/calls";
@@ -25,16 +26,28 @@ import { cn } from "@/lib/utils";
 import { CallPanel, type Opened } from "./call-panel";
 import { itemText } from "./call-time";
 import { CallerName } from "./caller-name";
-import { useCalls } from "./use-calls";
+import { useCalls, type CallsMember } from "./use-calls";
 
 const FIRST = 8;
 const MORE = 50;
 const EVERYONE: CallFilters = { stream: "", district: "", search: "" };
 const names = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
-/** Ring the top students one by one. Shown on the progress page while its calling switch is on. */
-export function CallsTab({ token, students, team }: { token: string; students: AlStudent[]; team: AlTeamMember[] }) {
-  const calls = useCalls(token);
+/** Ring the top students one by one: on the progress page while its calling switch is on, and inside A/L Results. */
+export function CallsTab({
+  batch,
+  students,
+  team,
+  member,
+}: {
+  /** The progress link's token, or the batch id when `member` is given. */
+  batch: string;
+  students: AlStudent[];
+  team: AlTeamMember[];
+  member?: CallsMember;
+}) {
+  const calls = useCalls(batch, member);
+  const readOnly = member?.canEdit === false;
   const [list, setList] = useState<CallListKey>("top100");
   const [filters, setFilters] = useState(EVERYONE);
   const [renaming, setRenaming] = useState(false);
@@ -97,6 +110,20 @@ export function CallsTab({ token, students, team }: { token: string; students: A
     }
   }
 
+  /** An editor changes a saved call, or takes it away. False when it could not be saved. */
+  async function fix(student: string, change: CallFix): Promise<boolean> {
+    const answer = await calls.fix(student, change);
+    if (!answer.ok) {
+      toast.error(answer.error);
+      return false;
+    }
+    const { history } = answer;
+    if (history) setOpened((shown) => (shown?.student.id === student && shown.card ? { ...shown, card: { ...shown.card, history } } : shown));
+    // Taking away shows its own line with Undo in the panel: a toast can't be clicked while the panel is open.
+    if (!change.removed) toast.success("Call updated");
+    return true;
+  }
+
   const callerNames = names(team.map((m) => m.fullName));
   if (!calls.caller || renaming) {
     return (
@@ -117,23 +144,27 @@ export function CallsTab({ token, students, team }: { token: string; students: A
     <div className="space-y-4">
       <Card>
         <CardContent className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm">
-              Calling as {calls.caller}
-              <Button type="button" variant="link" className="h-11 px-2" onClick={() => setRenaming(true)}>
-                Change
+          {!readOnly && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm">
+                Calling as {calls.caller}
+                {!member && (
+                  <Button type="button" variant="link" className="h-11 px-2" onClick={() => setRenaming(true)}>
+                    Change
+                  </Button>
+                )}
+              </p>
+              <Button type="button" className="h-12 w-full px-6 text-base sm:w-auto" disabled={finding} onClick={() => void next(skipped)}>
+                {finding ? <Loader2Icon className="animate-spin" /> : <PhoneIcon />}
+                Call the next student
               </Button>
-            </p>
-            <Button type="button" className="h-12 w-full px-6 text-base sm:w-auto" disabled={finding} onClick={() => void next(skipped)}>
-              {finding ? <Loader2Icon className="animate-spin" /> : <PhoneIcon />}
-              Call the next student
-            </Button>
-          </div>
+            </div>
+          )}
           {!searching && <Totals queue={queue} />}
           {calls.problem && (
             <p role="status" className="bg-warning/15 rounded-lg px-3 py-2.5 text-sm">
               {calls.problem}
-              {calls.unsent > 0 && `. ${calls.unsent} ${calls.unsent === 1 ? "call is" : "calls are"} kept on this device and sent when it is back`}
+              {calls.unsent > 0 && `. ${calls.unsent} ${calls.unsent === 1 ? "call is" : "calls are"} kept on this device and sent later`}
             </p>
           )}
         </CardContent>
@@ -195,7 +226,9 @@ export function CallsTab({ token, students, team }: { token: string; students: A
         attempts={rows.filter((r) => r.studentId === current && r.kind === "call").length}
         now={now}
         unsent={calls.unsent > 0 && Boolean(calls.problem)}
+        readOnly={readOnly}
         onSave={calls.save}
+        onFix={member?.canEdit ? (change) => fix(current!, change) : undefined}
         onDetails={async (details) => {
           const answer = await calls.saveDetails(current!, details);
           if (!answer.ok) toast.error(answer.error);
@@ -210,7 +243,7 @@ export function CallsTab({ token, students, team }: { token: string; students: A
         }}
         onClose={() => {
           setPanelOpen(false);
-          if (current) void calls.release(current);
+          if (current && !readOnly) void calls.release(current);
         }}
       />
     </div>

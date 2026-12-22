@@ -1893,7 +1893,12 @@ export const postRoundAssignSchema = z.object({
 });
 export type PostRoundAssignInput = z.input<typeof postRoundAssignSchema>;
 
-/** The calling list on the no-login progress page (app/al-results/progress/[token]/calls). */
+/** The calling list, on the no-login progress page and inside A/L Results (lib/al-results/calls-server.ts). */
+const alCallResult = {
+  outcome: z.enum(["answered", "no_answer", "busy", "call_back", "wrong_number", "do_not_call"]).nullable(),
+  callBackAt: z.iso.datetime({ offset: true }).nullable(),
+  note: z.string().max(500, "Keep the note under 500 characters"),
+};
 const alCallerName = z.string().trim().min(2, "Add your name first").max(60, "Keep your name under 60 characters");
 export const alCallsRequestSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("board"), device: uuid }),
@@ -1915,10 +1920,10 @@ export const alCallsRequestSchema = z.discriminatedUnion("op", [
     student: uuid,
     kind: z.enum(["call", "whatsapp"]),
     ageSeconds: z.number().int().min(0).max(100_000_000),
-    outcome: z.enum(["answered", "no_answer", "busy", "call_back", "wrong_number", "do_not_call"]).nullable(),
-    callBackAt: z.iso.datetime({ offset: true }).nullable(),
-    note: z.string().max(500, "Keep the note under 500 characters"),
+    ...alCallResult,
     undone: z.boolean(),
   }),
+  // Signed-in editors only.
+  z.object({ op: z.literal("fix"), device: uuid, student: uuid, call: uuid, ...alCallResult, removed: z.boolean() }),
 ]);
 export type AlCallsRequest = z.infer<typeof alCallsRequestSchema>;

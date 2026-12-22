@@ -16,7 +16,7 @@ export function canStepStudents(key: { defaultPrevented: boolean; tag: string; i
   return tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT";
 }
 
-export type AlTabKey = "students" | "submissions" | "analytics" | "insights" | "team";
+export type AlTabKey = "students" | "submissions" | "analytics" | "insights" | "team" | "calls";
 
 /** What each kind of person sees on A/L Results. Helpers get their students and the result form only. */
 export function alVisibleParts(role: AlRole): {
@@ -42,7 +42,7 @@ export function alVisibleParts(role: AlRole): {
   }
   const manager = role === "manager";
   return {
-    tabs: ["students", "submissions", "analytics", "insights", "team"],
+    tabs: ["students", "submissions", "analytics", "insights", "team", "calls"],
     batchTools: true,
     cohorts: true,
     kpis: "all",

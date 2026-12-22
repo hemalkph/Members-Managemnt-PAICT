@@ -5,7 +5,7 @@ import { ExportDialog } from "@/components/al-results/export-dialog";
 import type { AlCampaign } from "@/lib/al-results/types";
 import { makeStudent } from "./al-fixtures";
 
-vi.mock("@/lib/actions/al-results", () => ({ logAlExportAction: vi.fn() }));
+vi.mock("@/lib/actions/al-results", () => ({ getAlCallLogAction: vi.fn(), logAlExportAction: vi.fn() }));
 // A dialog draws nothing on the server, so only its content is looked at.
 vi.mock("@/components/class-desk/step-sheet", () => ({ StepSheet: ({ children }: { children: ReactNode }) => children }));
 

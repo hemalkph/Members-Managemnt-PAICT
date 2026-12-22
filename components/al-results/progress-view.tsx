@@ -71,7 +71,7 @@ export function ProgressView({
       {tab === "team" && (
         <TeamLivePanel students={students} team={team} online={[]} connected={false} canManage={false} readOnly />
       )}
-      {tab === "calls" && <CallsTab token={token} students={students} team={team} />}
+      {tab === "calls" && <CallsTab batch={token} students={students} team={team} />}
     </div>
   );
 }

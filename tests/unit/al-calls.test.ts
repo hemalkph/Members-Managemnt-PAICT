@@ -3,6 +3,7 @@ import {
   callList,
   callNumbers,
   callQueue,
+  callSummaries,
   callTotals,
   callsToday,
   nextToCall,
@@ -181,5 +182,33 @@ describe("figures and numbers", () => {
     expect(callNumbers({ mobile: "0771234567", whatsapp: "0711234567" }).map((n) => n.href)).toEqual(["tel:+94771234567", "tel:+94711234567"]);
     expect(callNumbers({ mobile: "", whatsapp: "0711234567" })).toHaveLength(1);
     expect(callNumbers({ mobile: "", whatsapp: "" })).toEqual([]);
+  });
+});
+
+describe("calls in an export", () => {
+  const of = (rows: CallRow[], cards: Parameters<typeof callSummaries>[0]["cards"] = []) => callSummaries({ rows, cards }).get("a");
+
+  it("tells the last call, in Sri Lanka time, whatever order the calls come in", () => {
+    const rows = [
+      call("a", { outcome: "answered", caller: "Kasun Example", startedAt: "2026-12-22T20:15:00Z" }),
+      call("a", { outcome: "no_answer", startedAt: "2026-12-22T04:00:00Z" }),
+      call("a", { kind: "whatsapp", outcome: null, startedAt: "2026-12-23T04:00:00Z" }),
+    ];
+    expect(of(rows)).toEqual({
+      status: "Answered", attempts: 2, lastCalled: "2026-12-23 01:45", lastCaller: "Kasun Example", publishOk: null, photoReceived: false,
+    });
+  });
+
+  it("keeps do not call, and names a missing outcome or a lone WhatsApp message", () => {
+    expect(of([call("a", { outcome: "do_not_call", startedAt: ago(2 * HOUR) }), call("a", { outcome: "answered" })])?.status).toBe("Do not call again");
+    expect(of([call("a", { outcome: null })])?.status).toBe("No outcome yet");
+    expect(of([call("a", { kind: "whatsapp", outcome: null })])).toMatchObject({ status: "WhatsApp opened", attempts: 0, lastCalled: "", lastCaller: "" });
+  });
+
+  it("keeps what they agreed to, with or without a call", () => {
+    const card = { studentId: "a", publishOk: true, photoReceived: true };
+    expect(of([call("a")], [card])).toMatchObject({ status: "No answer", publishOk: true, photoReceived: true });
+    expect(of([], [card])).toMatchObject({ status: "Not called", publishOk: true, photoReceived: true });
+    expect(of([])).toBeUndefined();
   });
 });

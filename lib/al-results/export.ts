@@ -1,18 +1,24 @@
 // The columns, students and order someone picks for an A/L export, for the Excel and the CSV file.
 
+import { byIsland, byName, byZ } from "@/lib/al-results/order";
+import { NO_CALLS, type CallSummary } from "@/lib/al-results/calls";
 import { CHECK_STATUS_META, formatResultSummary, isResultRecorded, NIC_STATUS_META, SHY_META, type AlStudent } from "@/lib/al-results/types";
 import { toFile, type ExportColumn } from "@/lib/marks/export";
 
 export type AlExportKind = "xlsx" | "csv";
 export type AlColumnFormat = "z" | "int" | "dec" | "grade";
 type Names = ReadonlyMap<string, string>;
+/** By student. Undefined until the calls are read, so their columns stay empty instead of saying "Not called". */
+export type AlCalls = ReadonlyMap<string, CallSummary> | undefined;
 type Known = ExportColumn & {
   label: string;
   width: number;
   format?: AlColumnFormat;
   /** Phone numbers, email and NIC: for A/L editors only. */
   contact?: true;
-  value: (s: AlStudent, names: Names) => string | number | null;
+  /** From the calling list, which is read only when an export is opened. */
+  calls?: true;
+  value: (s: AlStudent, names: Names, calls?: AlCalls) => string | number | null;
 };
 
 const grade = (g: string | undefined) => (g ?? "").trim().toUpperCase();
@@ -24,6 +30,10 @@ const column = (key: string, label: string, width: number, value: Known["value"]
   value,
   ...more,
 });
+
+const callColumn = (key: string, label: string, width: number, value: (c: CallSummary) => string | number, more: Partial<Known> = {}) =>
+  column(key, label, width, (s, _, calls) => (calls ? value(calls.get(s.id) ?? NO_CALLS) : ""), { ...more, calls: true });
+const yesNo = (on: boolean) => (on ? "Yes" : "No");
 
 const COLUMNS: Known[] = [
   column("name", "Name", 32, (s) => s.fullName),
@@ -48,7 +58,7 @@ const COLUMNS: Known[] = [
   column("index", "Index number", 15, (s) => s.examIndexNumber),
   column("general", "Common General Test", 21, (s) => s.commonGeneralTest),
   column("shy", "Shy", 14, (s) => SHY_META[s.shyBucket]?.label ?? s.shyBucket),
-  column("verified", "Verified", 11, (s) => (s.resultVerified ? "Yes" : "No")),
+  column("verified", "Verified", 11, (s) => yesNo(s.resultVerified)),
   column("source", "Result source", 18, (s) => s.resultSource ?? ""),
   column("nicStatus", "NIC status", 14, (s) => NIC_STATUS_META[s.nicStatus]?.label ?? s.nicStatus),
   column("enrollments", "Enrollments", 13, (s) => s.enrollments, { format: "int" }),
@@ -57,6 +67,12 @@ const COLUMNS: Known[] = [
   column("hours", "Study hours", 13, (s) => s.studyHours, { format: "dec" }),
   column("merged", "Merged accounts", 17, (s) => s.mergedCount, { format: "int" }),
   column("notes", "Notes", 36, (s) => s.followupNotes),
+  callColumn("callStatus", "Call status", 22, (c) => c.status),
+  callColumn("callAttempts", "Call attempts", 15, (c) => c.attempts, { format: "int" }),
+  callColumn("lastCalled", "Last called", 18, (c) => c.lastCalled),
+  callColumn("lastCaller", "Last caller", 22, (c) => c.lastCaller),
+  callColumn("publishOk", "Name and photo allowed", 25, (c) => (c.publishOk === null ? "Not asked" : yesNo(c.publishOk))),
+  callColumn("photoReceived", "Photo received", 16, (c) => yesNo(c.photoReceived)),
   column("mobile", "Mobile", 15, (s) => s.mobile, { contact: true }),
   column("whatsapp", "WhatsApp", 15, (s) => s.whatsapp, { contact: true }),
   column("email", "Email", 30, (s) => s.email, { contact: true }),
@@ -83,6 +99,7 @@ export function alUsualColumns(kind: AlExportKind): ExportColumn[] {
 }
 
 export const alHasContacts = (columns: ExportColumn[]) => columns.some((c) => BY_KEY.get(c.key)?.contact);
+export const alHasCalls = (columns: ExportColumn[]) => columns.some((c) => BY_KEY.get(c.key)?.calls);
 export const withoutContacts = (columns: ExportColumn[]) => columns.filter((c) => !BY_KEY.get(c.key)?.contact);
 
 /** The columns kept from last time, or the usual ones. Anything unknown, repeated or not allowed is dropped. */
@@ -113,14 +130,6 @@ export type AlExportFilters = {
 };
 export const AL_EVERYONE: AlExportFilters = { status: "any", grades: [], streams: [], district: null, from: null, to: null };
 export type AlExportSort = "z" | "island" | "name" | "district";
-
-const byName = (a: AlStudent, b: AlStudent) => a.fullName.localeCompare(b.fullName) || a.id.localeCompare(b.id);
-const byIsland = (a: AlStudent, b: AlStudent) => (a.islandRank ?? Infinity) - (b.islandRank ?? Infinity);
-
-/** Highest Z-score first and none last, then the better island rank, then name, so every export has one order. */
-export function byZ(a: AlStudent, b: AlStudent): number {
-  return (b.zScore ?? -Infinity) - (a.zScore ?? -Infinity) || byIsland(a, b) || byName(a, b);
-}
 
 const ORDER: Record<AlExportSort, (a: AlStudent, b: AlStudent) => number> = {
   z: byZ,
@@ -161,16 +170,16 @@ export function alFiltersInWords(f: AlExportFilters): string {
 }
 
 /** The cells as text, for the CSV and for the look at the file before it is made. */
-export function alCells(students: AlStudent[], columns: ExportColumn[], names: Names): string[][] {
+export function alCells(students: AlStudent[], columns: ExportColumn[], names: Names, calls?: AlCalls): string[][] {
   const known = columns.flatMap((c) => BY_KEY.get(c.key) ?? []);
   return students.map((s) =>
     known.map((c) => {
-      const v = c.value(s, names);
+      const v = c.value(s, names, calls);
       return c.format === "z" && typeof v === "number" ? v.toFixed(4) : String(v ?? "");
     }),
   );
 }
 
-export function toAlCsv(students: AlStudent[], columns: ExportColumn[], names: Names): string {
-  return toFile("excel", { headings: columns.map((c) => c.heading.trim()), cells: alCells(students, columns, names) });
+export function toAlCsv(students: AlStudent[], columns: ExportColumn[], names: Names, calls?: AlCalls): string {
+  return toFile("excel", { headings: columns.map((c) => c.heading.trim()), cells: alCells(students, columns, names, calls) });
 }

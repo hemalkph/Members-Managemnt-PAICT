@@ -2,9 +2,10 @@
 // The database keeps a plain log of calls; everything shown is worked out from it here.
 
 import { contactLinks, type AlContact, type AlContactLink } from "@/lib/al-results/contact";
-import { byZ } from "@/lib/al-results/export";
+import { byZ } from "@/lib/al-results/order";
 import { isResultRecorded, type AlStudent } from "@/lib/al-results/types";
 import { dateInColombo } from "@/lib/core/month";
+import { fromColomboISO } from "@/lib/papers/times";
 
 export const CALL_OUTCOMES = ["answered", "no_answer", "busy", "call_back", "wrong_number", "do_not_call"] as const;
 export type CallOutcome = (typeof CALL_OUTCOMES)[number];
@@ -38,7 +39,14 @@ export type CallBoard = {
   holds: { studentId: string; by: string }[];
 };
 
-export type CallHistoryRow = CallRow & { note: string };
+export type CallHistoryRow = CallRow & {
+  note: string;
+  /** Every call has it inside A/L Results, so an editor can fix one. */
+  callId?: string;
+};
+
+/** What an editor changes about a saved call. */
+export type CallFix = Pick<CallHistoryRow, "outcome" | "callBackAt" | "note"> & { callId: string; removed: boolean };
 
 /** One opened student. */
 export type CallCard = {
@@ -106,8 +114,8 @@ export type CallItem = {
 };
 
 // Not Map.groupBy: phones a few years old don't have it.
-function groupRows(rows: CallRow[], key: (r: CallRow) => string): Map<string, CallRow[]> {
-  const groups = new Map<string, CallRow[]>();
+function groupRows<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
   for (const r of rows) {
     const group = groups.get(key(r));
     if (group) group.push(r);
@@ -206,4 +214,44 @@ export function withDrafts(rows: CallRow[], drafts: CallDraft[], caller: string)
 export function callNumbers({ mobile, whatsapp }: AlContact): AlContactLink[] {
   const links = [mobile, whatsapp].flatMap((n) => contactLinks({ mobile: n, whatsapp: "" }).call ?? []);
   return links.filter((l, i) => links.findIndex((x) => x.href === l.href) === i);
+}
+
+/** Everything the exports need to know about a batch's calls. */
+export type CallLog = {
+  rows: Omit<CallRow, "id" | "callBackAt">[];
+  cards: { studentId: string; publishOk: boolean | null; photoReceived: boolean }[];
+};
+
+/** One student's calls in a few words, for the export columns. */
+export type CallSummary = {
+  status: string;
+  attempts: number;
+  /** YYYY-MM-DD HH:MM in Sri Lanka, or empty. */
+  lastCalled: string;
+  lastCaller: string;
+  publishOk: boolean | null;
+  photoReceived: boolean;
+};
+
+export const NO_CALLS: CallSummary = { status: "Not called", attempts: 0, lastCalled: "", lastCaller: "", publishOk: null, photoReceived: false };
+
+/** Students who were never opened are left out: they read as NO_CALLS. */
+export function callSummaries({ rows, cards }: CallLog): Map<string, CallSummary> {
+  const out = new Map<string, CallSummary>();
+  for (const [studentId, all] of groupRows(rows, (r) => r.studentId)) {
+    const calls = all.filter((r) => r.kind === "call").sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+    const last = calls.at(-1);
+    // Someone who asked not to be called stays that way, whatever was marked after it.
+    const outcome = calls.some((c) => c.outcome === "do_not_call") ? "do_not_call" : last?.outcome;
+    const at = last && fromColomboISO(last.startedAt);
+    out.set(studentId, {
+      ...NO_CALLS,
+      status: outcome ? OUTCOME_LABEL[outcome] : last ? "No outcome yet" : "WhatsApp opened",
+      attempts: calls.length,
+      lastCalled: at ? `${at.date} ${at.time}` : "",
+      lastCaller: last?.caller ?? "",
+    });
+  }
+  for (const { studentId, ...agreed } of cards) out.set(studentId, { ...(out.get(studentId) ?? NO_CALLS), ...agreed });
+  return out;
 }
