@@ -388,6 +388,29 @@ export async function checkAlStudentsAgainAction(input: AlCheckAgainInput): Prom
   };
 }
 
+export async function undoCheckAlStudentsAgainAction(input: AlCheckAgainInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alCheckAgainSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { data, error } = await ctx.supabase.rpc("al_students_undo_check_again", {
+    p_campaign_id: parsed.data.campaign_id,
+    p_student_ids: parsed.data.student_ids,
+  });
+
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  const { restored, skipped } = data as { restored: number; skipped: number };
+  revalidate();
+  if (restored === 0) return { ok: false, error: "Nothing was brought back. Newer work has been saved since" };
+  return {
+    ok: true,
+    message:
+      `Brought back ${restored} result${restored === 1 ? "" : "s"}` +
+      (skipped > 0 ? `. ${skipped} left as ${skipped === 1 ? "it is" : "they are"}, with newer work saved` : ""),
+  };
+}
+
 export async function autoDistributeAlStudentsAction(
   input: AlAutoDistributeInput,
 ): Promise<ActionResult<{ count: number }>> {

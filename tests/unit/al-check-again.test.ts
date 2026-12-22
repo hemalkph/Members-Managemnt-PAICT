@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alCanCheckAgain, alCheckedAgain } from "@/lib/al-results/check-again";
+import { alCanBringBack, alCanCheckAgain, alCheckAgainTargets, alCheckedAgain, alNameList } from "@/lib/al-results/check-again";
 import { makeStudent } from "./al-fixtures";
 
 const saved = makeStudent({
@@ -58,5 +58,27 @@ describe("check again", () => {
       assignedTo: "helper-1",
     });
     expect(alCheckedAgain({ ...saved, assignedTo: null }).checkStatus).toBe("pending");
+  });
+
+  it("leaves ticked students outside the current list alone", () => {
+    const hidden = { ...saved, id: "hidden" };
+    const waiting = makeStudent({ id: "waiting", checkStatus: "pending", resultSource: null });
+    const { targets, hiddenTicked } = alCheckAgainTargets([saved, waiting], new Set(["s1", "waiting", hidden.id]));
+    expect(targets.map((s) => s.id)).toEqual(["s1"]);
+    expect(hiddenTicked).toBe(1);
+  });
+
+  it("names the first five", () => {
+    expect(alNameList(["A"])).toBe("A");
+    expect(alNameList(["A", "B"])).toBe("A and B");
+    expect(alNameList(["A", "B", "C", "D", "E", "F", "G", "H"])).toBe("A, B, C, D, E and 3 more");
+  });
+
+  it("offers the old result back only while nothing newer is saved", () => {
+    const reset = alCheckedAgain(saved);
+    expect(alCanBringBack(saved)).toBe(false);
+    expect(alCanBringBack(reset)).toBe(true);
+    expect(alCanBringBack({ ...reset, checkStatus: "found", resultSource: "manual" })).toBe(false);
+    expect(alCanBringBack({ ...reset, checkStatus: "not_found" })).toBe(false);
   });
 });

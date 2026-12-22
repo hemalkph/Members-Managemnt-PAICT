@@ -41,12 +41,13 @@ const UploadStudentsDialog = dynamic(() => import("@/components/al-results/uploa
 import {
   assignAlStudentsAction,
   checkAlStudentsAgainAction,
+  undoCheckAlStudentsAgainAction,
   claimNextAlStudentAction,
   rotateAlCampaignTokenAction,
   setAlProgressLinkAction,
   updateAlCampaignSettingsAction,
 } from "@/lib/actions/al-results";
-import { alCanCheckAgain, alCheckedAgain } from "@/lib/al-results/check-again";
+import { alCanCheckAgain, alCheckAgainTargets, alCheckedAgain } from "@/lib/al-results/check-again";
 import { alFoundToday, alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
 import { mergeAlChanges } from "@/lib/al-results/live-merge";
 import type { AlRole } from "@/lib/al-results/role";
@@ -228,17 +229,14 @@ export function AlResultsWorkspace({
     [initialSubmissions],
   );
 
-  // The selected students that have a result to send back.
-  const checkAgainIds = useMemo(
-    () => (selectedIds.size === 0 ? [] : students.filter((s) => selectedIds.has(s.id) && alCanCheckAgain(s)).map((s) => s.id)),
-    [students, selectedIds],
-  );
-
   // Filtered & sorted rows for the table (and for stepping through students in the drawer).
   const filteredStudents = useMemo(
     () => sortAlStudents(filterAlStudents(presetStudents, deferredFilters, currentUserId), sortField, sortDir),
     [presetStudents, deferredFilters, currentUserId, sortField, sortDir],
   );
+
+  // Ticks survive a filter change, so only the ones in the current list are sent back.
+  const checkAgain = useMemo(() => alCheckAgainTargets(filteredStudents, selectedIds), [filteredStudents, selectedIds]);
 
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
@@ -360,17 +358,30 @@ export function AlResultsWorkspace({
   async function handleCheckAgain(ids: string[]): Promise<boolean> {
     if (!campaignState || ids.length === 0) return false;
     setCheckingAgain(true);
-    const res = await checkAlStudentsAgainAction({ campaign_id: campaignState.id, student_ids: ids });
+    const res = await checkAlStudentsAgainAction({ campaign_id: campaignState.id, student_ids: ids }).catch(() => null);
     setCheckingAgain(false);
-    if (!res.ok) {
-      toast.error(res.error);
+    if (!res?.ok) {
+      toast.error(res ? res.error : "Could not send back. Check the connection and try again");
       return false;
     }
     const sent = new Set(ids);
     setStudents((prev) => prev.map((s) => (sent.has(s.id) && alCanCheckAgain(s) ? alCheckedAgain(s) : s)));
     setSelectedIds((prev) => new Set([...prev].filter((id) => !sent.has(id))));
-    toast.success(res.message ?? "Sent back to be checked again");
+    toast.success(res.message ?? "Sent back to be checked again", {
+      duration: 15_000,
+      action: { label: "Undo", onClick: () => void handleBringBack(ids) },
+    });
     return true;
+  }
+
+  // Undoes "Check again"; the action refreshes the page, which brings the old results back on screen.
+  async function handleBringBack(ids: string[]) {
+    if (!campaignState) return;
+    setCheckingAgain(true);
+    const res = await undoCheckAlStudentsAgainAction({ campaign_id: campaignState.id, student_ids: ids }).catch(() => null);
+    setCheckingAgain(false);
+    if (res?.ok) toast.success(res.message ?? "Brought back");
+    else toast.error(res ? res.error : "Could not bring back. Check the connection and try again");
   }
 
   function handleExportCsv() {
@@ -672,9 +683,10 @@ export function AlResultsWorkspace({
                       onAssigneeChange={setBulkAssignee}
                       onApply={handleBulkAssign}
                       onClear={() => setSelectedIds(new Set())}
-                      checkAgainCount={checkAgainIds.length}
+                      checkAgainNames={checkAgain.targets.map((s) => s.fullName)}
+                      hiddenTicked={checkAgain.hiddenTicked}
                       checkingAgain={checkingAgain}
-                      onCheckAgain={() => handleCheckAgain(checkAgainIds)}
+                      onCheckAgain={() => handleCheckAgain(checkAgain.targets.map((s) => s.id))}
                     />
                   )}
 
@@ -789,6 +801,7 @@ export function AlResultsWorkspace({
             }
             onClaimNext={handleClaimNext}
             onCheckAgain={canEdit && openStudent ? () => handleCheckAgain([openStudent.id]) : undefined}
+            onBringBack={canEdit && openStudent ? () => void handleBringBack([openStudent.id]) : undefined}
             checkingAgain={checkingAgain}
             helper={helper}
             onSaved={(updated, advance) => {

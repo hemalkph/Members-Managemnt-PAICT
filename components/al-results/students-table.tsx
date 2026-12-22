@@ -169,7 +169,8 @@ export function SelectionBar({
   onAssigneeChange,
   onApply,
   onClear,
-  checkAgainCount = 0,
+  checkAgainNames = [],
+  hiddenTicked = 0,
   checkingAgain = false,
   onCheckAgain,
 }: {
@@ -180,8 +181,9 @@ export function SelectionBar({
   onAssigneeChange: (value: string) => void;
   onApply: () => void;
   onClear: () => void;
-  /** How many of the selected students have a result to redo. */
-  checkAgainCount?: number;
+  /** The selected students in the current list that have a result to redo. */
+  checkAgainNames?: string[];
+  hiddenTicked?: number;
   checkingAgain?: boolean;
   onCheckAgain?: () => Promise<boolean>;
 }) {
@@ -208,8 +210,13 @@ export function SelectionBar({
           <UsersIcon />
           Assign
         </Button>
-        {onCheckAgain && checkAgainCount > 0 && (
-          <CheckAgainButton count={checkAgainCount} busy={checkingAgain} onConfirm={onCheckAgain} />
+        {onCheckAgain && checkAgainNames.length > 0 && (
+          <CheckAgainButton
+            names={checkAgainNames}
+            hiddenTicked={hiddenTicked}
+            busy={checkingAgain}
+            onConfirm={onCheckAgain}
+          />
         )}
         <Button type="button" size="sm" variant="ghost" className="h-9" onClick={onClear}>
           Clear
