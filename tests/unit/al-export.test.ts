@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import {
+  AL_EVERYONE,
+  alAllColumns,
+  alCells,
+  alFiltersInWords,
+  alHasContacts,
+  alUsualColumns,
+  pickAlStudents,
+  readAlColumns,
+  toAlCsv,
+  withoutContacts,
+} from "@/lib/al-results/export";
+import type { AlStudent } from "@/lib/al-results/types";
+import { makeStudent } from "./al-fixtures";
+
+const CONTACTS = ["nic", "mobile", "whatsapp", "email"];
+const names = new Map([["m1", "Member Example"]]);
+let n = 0;
+const found = (o: Partial<AlStudent>) =>
+  makeStudent({ id: `s${++n}`, fullName: `Example ${n}`, checkStatus: "found", resultSource: "doenets_paste", ...o });
+const keys = (list: { key: string }[]) => list.map((c) => c.key);
+const cols = (...list: string[]) => alAllColumns(true).filter((c) => list.includes(c.key));
+
+describe("A/L export columns", () => {
+  it("offers contact columns to editors only, and never starts with them", () => {
+    expect(keys(alAllColumns(true))).toEqual(expect.arrayContaining(CONTACTS));
+    for (const key of CONTACTS) {
+      expect(keys(alAllColumns(false))).not.toContain(key);
+      expect(keys(alUsualColumns("xlsx"))).not.toContain(key);
+      expect(keys(alUsualColumns("csv"))).not.toContain(key);
+    }
+  });
+
+  it("gives back the kept columns in their order with their new headings", () => {
+    const saved = JSON.stringify([{ key: "z", heading: "Z" }, { key: "name", heading: "Student" }]);
+    expect(readAlColumns(saved, "csv", false)).toEqual([{ key: "z", heading: "Z" }, { key: "name", heading: "Student" }]);
+  });
+
+  it("drops contacts from kept columns, repeats and columns it doesn't know", () => {
+    const saved = JSON.stringify([
+      { key: "email", heading: "Email" },
+      { key: "name", heading: "Name" },
+      { key: "name", heading: "Again" },
+      { key: "gone", heading: "Gone" },
+    ]);
+    expect(readAlColumns(saved, "xlsx", false)).toEqual([{ key: "name", heading: "Name" }]);
+    // Nobody's contact columns are kept for next time, editors' included.
+    expect(keys(withoutContacts(alAllColumns(true)))).toEqual(keys(alAllColumns(false)));
+    expect(alHasContacts([{ key: "email", heading: "Mail" }])).toBe(true);
+    expect(alHasContacts(alUsualColumns("csv"))).toBe(false);
+  });
+
+  it("starts with the usual columns when nothing good is kept", () => {
+    for (const saved of [null, "", "not json", "[]", "{}", "[null]"]) {
+      expect(readAlColumns(saved, "xlsx", true)).toEqual(alUsualColumns("xlsx"));
+    }
+  });
+});
+
+describe("students in the A/L export", () => {
+  const list = [
+    found({ fullName: "Low", ictGrade: "B", zScore: -0.5, stream: "Commerce", district: "Galle", islandRank: 5 }),
+    found({ fullName: "High", ictGrade: "A", zScore: 2, stream: "Arts", district: "Kandy", islandRank: 900 }),
+    found({ fullName: "No Z", ictGrade: "A", zScore: null, stream: "Arts", district: "Colombo", islandRank: null }),
+    makeStudent({ id: "w", fullName: "Waiting", ictGrade: "", district: "Badulla" }),
+  ];
+  const pick = (more: Partial<typeof AL_EVERYONE>, sort: Parameters<typeof pickAlStudents>[2] = "z") =>
+    pickAlStudents(list, { ...AL_EVERYONE, ...more }, sort).map((s) => s.fullName);
+
+  it("keeps everyone at first, highest Z-score first and no Z-score last", () => {
+    expect(pick({})).toEqual(["High", "Low", "No Z", "Waiting"]);
+  });
+
+  it("filters by status, grades, streams, district and Z-score", () => {
+    expect(pick({ status: "collected" })).toEqual(["High", "Low", "No Z"]);
+    expect(pick({ status: "waiting" })).toEqual(["Waiting"]);
+    expect(pick({ grades: ["A"] })).toEqual(["High", "No Z"]);
+    expect(pick({ streams: ["Commerce", "Arts"], grades: ["B"] })).toEqual(["Low"]);
+    expect(pick({ district: "Kandy" })).toEqual(["High"]);
+    expect(pick({ from: -1, to: 1 })).toEqual(["Low"]);
+    expect(pick({ from: 0 })).toEqual(["High"]);
+  });
+
+  it("orders by island rank, name or district", () => {
+    expect(pick({}, "island")).toEqual(["Low", "High", "No Z", "Waiting"]);
+    expect(pick({}, "name")).toEqual(["High", "Low", "No Z", "Waiting"]);
+    expect(pick({}, "district")).toEqual(["Waiting", "No Z", "Low", "High"]);
+  });
+});
+
+describe("the filters in words", () => {
+  it("says which students were picked, for the Summary sheet", () => {
+    expect(alFiltersInWords(AL_EVERYONE)).toBe("");
+    expect(
+      alFiltersInWords({ status: "collected", grades: ["A", "B"], streams: ["Commerce"], district: "Kandy", from: -0.5, to: null }),
+    ).toBe("results collected, ICT A or B, Commerce, Kandy, Z-score from -0.5");
+    expect(alFiltersInWords({ ...AL_EVERYONE, from: 1, to: 2 })).toBe("Z-score from 1 to 2");
+  });
+});
+
+describe("the A/L CSV", () => {
+  it("has the chosen columns, headings and order", () => {
+    const csv = toAlCsv([found({ fullName: "Example One", zScore: 1.5 })], [
+      { key: "z", heading: " Z " },
+      { key: "name", heading: "Student" },
+      { key: "assigned", heading: "Checker" },
+    ], names);
+    expect(csv.replace("\uFEFF", "").trim().split(/\r?\n/)).toEqual(["Z,Student,Checker", "1.5000,Example One,Member Example"]);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+  });
+
+  it("keeps formulas as text and negative Z-scores as numbers", () => {
+    const csv = toAlCsv([found({ fullName: '=HYPERLINK("bad")', zScore: -0.5123, followupNotes: "+cmd|note" })], cols("name", "z", "notes"), names);
+    expect(csv).toContain("'=HYPERLINK");
+    expect(csv).toContain("'+cmd|note");
+    expect(csv).toContain(",-0.5123,");
+  });
+
+  it("lists subjects together or one by one", () => {
+    const s = found({ subjects: [{ name: "Physics", grade: "b" }, { name: "ICT", grade: "A" }] });
+    expect(alCells([s], cols("subjects", "subject2", "grade2", "subject3"), names)).toEqual([["Physics B, ICT A", "ICT", "A", ""]]);
+  });
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeAlAnalytics } from "@/lib/al-results/analytics";
+import { AL_EVERYONE, alAllColumns, alUsualColumns, pickAlStudents } from "@/lib/al-results/export";
 import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
 import { buildAlWorkbook, DEFAULT_AL_SHEETS, rankByZ, type AlSheet, type AlWorkbookSheets } from "@/lib/al-results/workbook";
 import { makeStudent } from "./al-fixtures";
@@ -11,16 +12,16 @@ const CONTACTS = ["Mobile", "WhatsApp", "Email", "NIC"];
 let n = 0;
 const found = (o: Partial<AlStudent>) =>
   makeStudent({ id: `s${++n}`, fullName: `Example ${n}`, checkStatus: "found", resultSource: "doenets_paste", ...o });
-const build = (students: AlStudent[], sheets: Partial<AlWorkbookSheets> = {}, contacts = false) =>
+const build = (students: AlStudent[], sheets: Partial<AlWorkbookSheets> = {}, columns = alUsualColumns("xlsx")) =>
   buildAlWorkbook({
     title: "2026 batch",
     examYear: 2026,
     exportedBy: "Editor Example",
     studentsLabel: "All students",
-    students,
+    students: pickAlStudents(students, AL_EVERYONE, "z"),
     team,
     sheets: { ...DEFAULT_AL_SHEETS, ...sheets },
-    contacts,
+    columns,
     now: NOW,
   });
 const sheet = (all: AlSheet[], name: string) => all.find((s) => s.name === name)!;
@@ -86,10 +87,39 @@ describe("the A/L workbook", () => {
     const text = JSON.stringify(plain);
     for (const secret of ["0771234567", "one@example.com", "200709805432"]) expect(text).not.toContain(secret);
 
-    const full = build(list, everything, true);
+    const full = build(list, everything, alAllColumns(true));
     for (const name of ["ICT A and B", "Top 10", "All results", "Not collected yet"]) {
-      expect(headers(sheet(full, name)).slice(-4)).toEqual(CONTACTS);
+      expect(headers(sheet(full, name))).toEqual(expect.arrayContaining(CONTACTS));
     }
+  });
+
+  it("uses the chosen columns, headings and order on every student sheet, with Rank first on Top lists", () => {
+    const columns = [
+      { key: "z", heading: "Z" },
+      { key: "name", heading: " Student " },
+    ];
+    const all = build([found({ fullName: "One", ictGrade: "A", zScore: 1 }), makeStudent({ id: "w" })], { notCollected: true }, columns);
+    for (const name of ["ICT A and B", "All results", "Not collected yet"]) expect(headers(sheet(all, name))).toEqual(["Z", "Student"]);
+    expect(headers(sheet(all, "Top 10"))).toEqual(["Rank", "Z", "Student"]);
+    expect(sheet(all, "Top 10").rows).toEqual([{ rank: 1, z: 1, name: "One" }]);
+    // The sheets that count students keep their own columns.
+    expect(headers(sheet(all, "Districts"))[0]).toBe("District");
+  });
+
+  it("keeps the order it is given, but Top lists always go by Z-score", () => {
+    const list = pickAlStudents(
+      [found({ fullName: "B", ictGrade: "A", zScore: 2 }), found({ fullName: "A", ictGrade: "A", zScore: 1 })],
+      AL_EVERYONE,
+      "name",
+    );
+    const all = buildAlWorkbook({
+      title: "2026 batch", examYear: 2026, exportedBy: "", studentsLabel: "", students: list, team,
+      sheets: DEFAULT_AL_SHEETS, columns: alUsualColumns("xlsx"), now: NOW,
+    });
+    const order = (name: string) => sheet(all, name).rows.map((r) => r.name);
+    expect(order("All results")).toEqual(["A", "B"]);
+    expect(order("ICT A and B")).toEqual(["A", "B"]);
+    expect(order("Top 10")).toEqual(["B", "A"]);
   });
 
   it("gives the same numbers as Analytics", () => {

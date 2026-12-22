@@ -1,13 +1,9 @@
 // What goes in the A/L Excel file, as plain data. workbook-xlsx.ts turns it into the file.
 
 import { colomboDate, computeAlAnalytics, type GroupResultStat } from "@/lib/al-results/analytics";
-import {
-  CHECK_STATUS_META,
-  formatResultSummary,
-  isResultRecorded,
-  type AlStudent,
-  type AlTeamMember,
-} from "@/lib/al-results/types";
+import { alColumn, byZ, type AlColumnFormat } from "@/lib/al-results/export";
+import { CHECK_STATUS_META, isResultRecorded, type AlStudent, type AlTeamMember } from "@/lib/al-results/types";
+import type { ExportColumn } from "@/lib/marks/export";
 
 export const AL_TOP_SIZES = [10, 50, 100, 200] as const;
 export type AlTopSize = (typeof AL_TOP_SIZES)[number];
@@ -34,7 +30,7 @@ export const DEFAULT_AL_SHEETS: AlWorkbookSheets = {
   notCollected: false,
 };
 
-export type AlSheetColumn = { header: string; key: string; width: number; format?: "z" | "int" | "pct" | "grade" | "rank" };
+export type AlSheetColumn = { header: string; key: string; width: number; format?: AlColumnFormat | "pct" | "rank" };
 export type AlSheetRow = Record<string, string | number | null>;
 /** Sheets of one kind share a colour, so their tabs are easy to find. */
 export type AlSheetTone = "blue" | "green" | "amber" | "teal" | "purple" | "gray" | "red";
@@ -58,25 +54,16 @@ export type AlWorkbookInput = {
   exportedBy: string;
   /** Which students are in the file, in words. */
   studentsLabel: string;
+  /** In the order the lists should have. */
   students: AlStudent[];
   team: AlTeamMember[];
   sheets: AlWorkbookSheets;
-  /** Phone numbers, email and NIC. The caller allows it for A/L editors only. */
-  contacts: boolean;
+  /** For the sheets that list students. The caller allows contact columns for A/L editors only. */
+  columns: ExportColumn[];
   now: Date;
 };
 
 const grade = (s: AlStudent) => s.ictGrade.trim().toUpperCase();
-
-/** Highest Z-score first and none last, then the better island rank, then name, so every export has one order. */
-function byZ(a: AlStudent, b: AlStudent): number {
-  return (
-    (b.zScore ?? -Infinity) - (a.zScore ?? -Infinity) ||
-    (a.islandRank ?? Infinity) - (b.islandRank ?? Infinity) ||
-    a.fullName.localeCompare(b.fullName) ||
-    a.id.localeCompare(b.id)
-  );
-}
 
 /** Students with a Z-score, highest first. Equal scores share a rank: 1, 2, 2, 4. */
 export function rankByZ(students: AlStudent[]): { student: AlStudent; rank: number }[] {
@@ -87,28 +74,6 @@ export function rankByZ(students: AlStudent[]): { student: AlStudent; rank: numb
     return { student, rank };
   });
 }
-
-const STUDENT_COLUMNS: AlSheetColumn[] = [
-  { header: "Name", key: "name", width: 32 },
-  { header: "Stream", key: "stream", width: 24 },
-  { header: "ICT", key: "ict", width: 8, format: "grade" },
-  { header: "Z-score", key: "z", width: 14, format: "z" },
-  { header: "District rank", key: "districtRank", width: 14, format: "int" },
-  { header: "Island rank", key: "islandRank", width: 13, format: "int" },
-  { header: "General English", key: "english", width: 17, format: "grade" },
-  { header: "Results", key: "results", width: 14 },
-  { header: "District", key: "district", width: 16 },
-  { header: "School", key: "school", width: 32 },
-  { header: "Institute", key: "institute", width: 22 },
-  { header: "Assigned to", key: "assigned", width: 22 },
-  { header: "Status", key: "status", width: 18 },
-];
-const CONTACT_COLUMNS: AlSheetColumn[] = [
-  { header: "Mobile", key: "mobile", width: 15 },
-  { header: "WhatsApp", key: "whatsapp", width: 15 },
-  { header: "Email", key: "email", width: 30 },
-  { header: "NIC", key: "nic", width: 16 },
-];
 
 const pct = (n: number) => n / 100;
 
@@ -143,28 +108,17 @@ function groupSheet(name: string, title: string, header: string, groups: GroupRe
 }
 
 export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
-  const { students, team, sheets, contacts, now } = input;
+  const { students, team, sheets, now } = input;
   const a = computeAlAnalytics(students, team, now);
   const collected = students.filter(isResultRecorded);
   const memberNames = new Map(team.map((m) => [m.id, m.fullName]));
 
-  const columns = contacts ? [...STUDENT_COLUMNS, ...CONTACT_COLUMNS] : STUDENT_COLUMNS;
-  const row = (s: AlStudent): AlSheetRow => ({
-    name: s.fullName,
-    stream: s.stream,
-    ict: grade(s),
-    z: s.zScore,
-    districtRank: s.districtRank,
-    islandRank: s.islandRank,
-    english: s.generalEnglishGrade,
-    results: s.resultSummary.trim() || formatResultSummary(s.subjects),
-    district: s.district,
-    school: s.school,
-    institute: s.institute,
-    assigned: s.assignedTo ? (memberNames.get(s.assignedTo) ?? "") : "",
-    status: CHECK_STATUS_META[s.checkStatus]?.label ?? s.checkStatus,
-    ...(contacts && { mobile: s.mobile, whatsapp: s.whatsapp, email: s.email, nic: s.nic }),
+  const chosen = input.columns.flatMap(({ key, heading }) => {
+    const known = alColumn(key);
+    return known ? [{ ...known, header: heading.trim() }] : [];
   });
+  const columns: AlSheetColumn[] = chosen.map(({ header, key, width, format }) => ({ header, key, width, format }));
+  const row = (s: AlStudent): AlSheetRow => Object.fromEntries(chosen.map((c) => [c.key, c.value(s, memberNames)]));
 
   const titled = (what: string) => `${what}, ${input.title}`;
   const out: AlSheet[] = [];
@@ -230,7 +184,7 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
       columns,
       rows: collected
         .filter((s) => grade(s) === "A" || grade(s) === "B")
-        .sort((x, y) => grade(x).localeCompare(grade(y)) || byZ(x, y))
+        .sort((x, y) => grade(x).localeCompare(grade(y)))
         .map(row),
       barKey: "z",
     });
@@ -244,7 +198,7 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
       name: `Top ${size}`,
       title: titled(`Top ${size} students`),
       tone: "amber",
-      intro: [top.length > 0 ? "By Z-score, all streams together. Equal scores share a rank" : "No students with a Z-score yet"],
+      intro: [top.length > 0 ? "By Z-score, among the students in this file. Equal scores share a rank" : "No students with a Z-score yet"],
       columns: [{ header: "Rank", key: "rank", width: 8, format: "rank" }, ...columns],
       rows: top.map((r) => ({ rank: r.rank, ...row(r.student) })),
       barKey: "z",
@@ -291,19 +245,18 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
       tone: "gray",
       intro: [],
       columns,
-      rows: [...collected].sort(byZ).map(row),
+      rows: collected.map(row),
       barKey: "z",
     });
   }
   if (sheets.notCollected) {
-    const waiting = students.filter((s) => !isResultRecorded(s)).sort((x, y) => x.fullName.localeCompare(y.fullName));
     out.push({
       name: "Not collected yet",
       title: titled("Not collected yet"),
       tone: "red",
       intro: [],
       columns,
-      rows: waiting.map(row),
+      rows: students.filter((s) => !isResultRecorded(s)).map(row),
     });
   }
 
