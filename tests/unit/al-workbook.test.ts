@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { computeAlAnalytics } from "@/lib/al-results/analytics";
+import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
+import { buildAlWorkbook, DEFAULT_AL_SHEETS, rankByZ, type AlSheet, type AlWorkbookSheets } from "@/lib/al-results/workbook";
+import { makeStudent } from "./al-fixtures";
+
+const NOW = new Date("2026-12-22T09:30:00Z");
+const team: AlTeamMember[] = [{ id: "m1", fullName: "Member Example", isAdmin: false, isHelper: false }];
+const CONTACTS = ["Mobile", "WhatsApp", "Email", "NIC"];
+
+let n = 0;
+const found = (o: Partial<AlStudent>) =>
+  makeStudent({ id: `s${++n}`, fullName: `Example ${n}`, checkStatus: "found", resultSource: "doenets_paste", ...o });
+const build = (students: AlStudent[], sheets: Partial<AlWorkbookSheets> = {}, contacts = false) =>
+  buildAlWorkbook({
+    title: "2026 batch",
+    examYear: 2026,
+    exportedBy: "Editor Example",
+    studentsLabel: "All students",
+    students,
+    team,
+    sheets: { ...DEFAULT_AL_SHEETS, ...sheets },
+    contacts,
+    now: NOW,
+  });
+const sheet = (all: AlSheet[], name: string) => all.find((s) => s.name === name)!;
+const headers = (s: AlSheet) => s.columns.map((c) => c.header);
+
+describe("rankByZ", () => {
+  it("shares a rank for equal Z-scores and orders them by island rank, then name", () => {
+    const list = [
+      found({ fullName: "Low", zScore: 1.2 }),
+      found({ fullName: "Tie B", zScore: 1.5, islandRank: 900 }),
+      found({ fullName: "None", zScore: null, islandRank: 1 }),
+      found({ fullName: "Top", zScore: 2.1 }),
+      found({ fullName: "Tie A", zScore: 1.5, islandRank: 40 }),
+    ];
+    expect(rankByZ(list).map((r) => [r.rank, r.student.fullName])).toEqual([
+      [1, "Top"],
+      [2, "Tie A"],
+      [2, "Tie B"],
+      [4, "Low"],
+    ]);
+  });
+
+  it("ranks negative Z-scores below positive ones", () => {
+    expect(rankByZ([found({ zScore: -0.3 }), found({ zScore: 0.1 })]).map((r) => r.student.zScore)).toEqual([0.1, -0.3]);
+  });
+});
+
+describe("the A/L workbook", () => {
+  it("lists everyone when there are fewer than the Top size, and ties on the last place stay together", () => {
+    const list = [...Array(37)].map((_, i) => found({ zScore: 2 - Math.min(i, 9) / 10 - (i > 11 ? i / 100 : 0) }));
+    const all = build(list);
+    expect(sheet(all, "Top 200").rows).toHaveLength(37);
+    // Places 10, 11 and 12 have the same Z-score.
+    expect(sheet(all, "Top 10").rows.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10]);
+  });
+
+  it("still opens when no one has a Z-score", () => {
+    const top = sheet(build([found({ ictGrade: "A" })]), "Top 10");
+    expect(top.rows).toEqual([]);
+    expect(top.intro).toContain("No students with a Z-score yet");
+  });
+
+  it("counts and lists ICT A, then B", () => {
+    const s = sheet(
+      build([
+        found({ fullName: "B one", ictGrade: "B", zScore: 1.9 }),
+        found({ fullName: "A none", ictGrade: "A", zScore: null }),
+        found({ fullName: "A two", ictGrade: "A", zScore: 1.1 }),
+        found({ fullName: "C one", ictGrade: "C", zScore: 2.5 }),
+        makeStudent({ id: "waiting", ictGrade: "" }),
+      ]),
+      "ICT A and B",
+    );
+    expect(s.rows.map((r) => r.name)).toEqual(["A two", "A none", "B one"]);
+    expect(s.intro).toEqual(["ICT A: 2", "ICT B: 1", "Together: 3 of 4 ICT grades (75%)"]);
+  });
+
+  it("leaves contact details out of every sheet unless asked for", () => {
+    const list = [found({ ictGrade: "A", zScore: 1 }), makeStudent({ id: "waiting" })];
+    const everything = { notCollected: true };
+    const plain = build(list, everything);
+    for (const s of plain) for (const c of CONTACTS) expect(headers(s)).not.toContain(c);
+    const text = JSON.stringify(plain);
+    for (const secret of ["0771234567", "one@example.com", "200709805432"]) expect(text).not.toContain(secret);
+
+    const full = build(list, everything, true);
+    for (const name of ["ICT A and B", "Top 10", "All results", "Not collected yet"]) {
+      expect(headers(sheet(full, name)).slice(-4)).toEqual(CONTACTS);
+    }
+  });
+
+  it("gives the same numbers as Analytics", () => {
+    const list = [
+      found({ ictGrade: "A", zScore: 2, district: "Galle", stream: "Commerce" }),
+      found({ ictGrade: "F", zScore: 0 }),
+      makeStudent({ id: "waiting" }),
+    ];
+    const a = computeAlAnalytics(list, team, NOW);
+    const all = build(list);
+    const count = (measure: string) => sheet(all, "Summary").rows.find((r) => r.measure === measure)?.count;
+    expect([count("Students"), count("Results collected"), count("A"), count("F")]).toEqual([
+      a.totalStudents,
+      a.collectedCount,
+      a.ictACount,
+      a.ictFCount,
+    ]);
+    expect(sheet(all, "Districts").rows).toHaveLength(a.byDistrict.length);
+    expect(sheet(all, "Streams").rows).toHaveLength(a.byStream.length);
+    expect(sheet(all, "Team").rows).toHaveLength(a.teamProgress.length);
+    // Sri Lanka time, not the computer's.
+    expect(sheet(all, "Summary").intro.join(" ")).toContain("2026-12-22 15:00");
+  });
+
+  it("keeps every district, past 25", () => {
+    const list = [...Array(30)].map((_, i) => found({ district: `District ${i}` }));
+    expect(sheet(build(list), "Districts").rows).toHaveLength(30);
+  });
+
+  it("splits collected students from the ones still to follow up", () => {
+    const all = build([found({ fullName: "Done" }), makeStudent({ id: "w", fullName: "Waiting" })], { notCollected: true });
+    expect(sheet(all, "All results").rows.map((r) => r.name)).toEqual(["Done"]);
+    expect(sheet(all, "Not collected yet").rows.map((r) => [r.name, r.status, r.assigned])).toEqual([
+      ["Waiting", "Not checked", "Member Example"],
+    ]);
+  });
+
+  it("makes only the chosen sheets, with names Excel accepts", () => {
+    const none = { summary: false, ictAB: false, tops: [50 as const], streams: false, districts: false, team: false, allResults: false };
+    expect(build([], none).map((s) => s.name)).toEqual(["Top 50"]);
+    const names = build([], { notCollected: true }).map((s) => s.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) expect(name).toMatch(/^[^[\]:*?/\\]{1,31}$/);
+    expect(build([]).map((s) => s.name)).not.toContain("Not collected yet");
+  });
+});

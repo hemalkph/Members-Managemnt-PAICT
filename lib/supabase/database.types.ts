@@ -4223,6 +4223,10 @@ export type Database = {
         };
         Returns: number;
       };
+      al_results_log_export: {
+        Args: { p_campaign_id: string; p_contacts: boolean; p_students: number };
+        Returns: undefined;
+      };
       al_students_check_again: {
         Args: { p_campaign_id: string; p_student_ids: string[] };
         Returns: number;

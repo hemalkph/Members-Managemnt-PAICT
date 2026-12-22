@@ -1554,6 +1554,13 @@ export const alCheckAgainSchema = z.object({
 });
 export type AlCheckAgainInput = z.input<typeof alCheckAgainSchema>;
 
+export const alExportLogSchema = z.object({
+  campaign_id: uuid,
+  students: z.number().int().min(0).max(100_000),
+  contacts: z.boolean(),
+});
+export type AlExportLogInput = z.input<typeof alExportLogSchema>;
+
 export const alAutoDistributeSchema = z.object({
   campaign_id: uuid,
   member_ids: z.array(uuid).min(1, "Choose at least one team member").max(100),

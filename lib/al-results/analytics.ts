@@ -213,7 +213,7 @@ export function computeAlAnalytics(students: AlStudent[], team: AlTeamMember[], 
     (a, b) => (shyOrderMap.get(a.label) ?? 99) - (shyOrderMap.get(b.label) ?? 99),
   );
 
-  const byDistrict = groupBy(students, (s) => s.district.trim() || "Unspecified").slice(0, 25);
+  const byDistrict = groupBy(students, (s) => s.district.trim() || "Unspecified");
 
   // Top performers: Island rank ascending, then District rank ascending, then Z-score descending, then ICT grade.
   const gradeScore = (g: string) => ({ A: 5, B: 4, C: 3, S: 2, F: 1 }[g.toUpperCase()] ?? 0);
