@@ -120,7 +120,7 @@ function collectionTrend(collected: AlStudent[], now: Date): { days: CollectionD
 
 const ICT_PASS_GRADES = new Set(["A", "B", "C", "S"]);
 
-function pct(part: number, whole: number): number {
+export function pct(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0;
 }
 

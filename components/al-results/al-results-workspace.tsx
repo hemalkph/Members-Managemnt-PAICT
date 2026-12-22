@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 // Loaded only when first opened, so the page itself starts small.
 const AnalyticsLivePanel = dynamic(() => import("@/components/al-results/analytics-live-panel").then((m) => m.AnalyticsLivePanel), { ssr: false });
+const InsightsTab = dynamic(() => import("@/components/al-results/insights/insights-tab").then((m) => m.InsightsTab), { ssr: false });
 const TeamLivePanel = dynamic(() => import("@/components/al-results/team-live-panel").then((m) => m.TeamLivePanel), { ssr: false });
 const ExportDialog = dynamic(() => import("@/components/al-results/export-dialog").then((m) => m.ExportDialog), { ssr: false });
 const HelpersDialog = dynamic(() => import("@/components/al-results/helpers-dialog").then((m) => m.HelpersDialog), { ssr: false });
@@ -513,6 +514,7 @@ export function AlResultsWorkspace({
       onSelect: () => setActiveTab("submissions"),
     },
     { key: "analytics", label: "Analytics", onSelect: () => setActiveTab("analytics") },
+    { key: "insights", label: "Insights", onSelect: () => setActiveTab("insights") },
     { key: "team", label: "Team", onSelect: () => setActiveTab("team") },
   ] satisfies (SlidingTab & { key: AlTabKey })[]).filter((t) => parts.tabs.includes(t.key));
 
@@ -736,6 +738,7 @@ export function AlResultsWorkspace({
                 }}
               />
             )}
+            {activeTab === "insights" && <InsightsTab students={deferredStudents} onSelectStudent={(s) => setOpenStudentId(s.id)} />}
 
             {activeTab === "team" && (
               <TeamLivePanel
