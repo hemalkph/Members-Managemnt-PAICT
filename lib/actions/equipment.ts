@@ -81,7 +81,8 @@ export async function moveAssetAction(input: z.input<typeof moveSchema>): Promis
     p_due: v.due,
     p_note: v.note,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  // Also after a refusal, which often means the screen is old.
   done();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: MESSAGES[v.event] };
 }

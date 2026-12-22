@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { Loader2Icon, SendIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -40,7 +39,6 @@ export function MarkingForm({
   /** Filled in from the Marks desk. Nothing is sent until the member presses Send. */
   start?: { paperId: string; counts: Counts };
 }) {
-  const router = useRouter();
   const [paperId, setPaperId] = useState(start?.paperId ?? papers[0]?.id ?? "");
   const [counts, setCounts] = useState<Counts>(start?.counts ?? {});
   const [pending, startTransition] = useTransition();
@@ -90,7 +88,6 @@ export function MarkingForm({
       }
       toast.success(result.message);
       setCounts({});
-      router.refresh();
     });
   };
 

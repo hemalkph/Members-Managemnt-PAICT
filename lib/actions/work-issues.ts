@@ -54,7 +54,8 @@ export async function transitionIssueAction(input: {
     p_next: v.next,
     p_note: v.note || null,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  // Also after a refusal, which often means the screen is old.
   revalidateIssues();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: v.next === "acknowledged" ? "Marked as seen" : v.next === "resolved" ? "Resolved" : "Reopened" };
 }

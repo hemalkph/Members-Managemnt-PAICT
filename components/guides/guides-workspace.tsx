@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { BookOpenTextIcon, ChevronDownIcon, ExternalLinkIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -73,7 +72,6 @@ export function GuidesWorkspace({
   initialQuery: string;
   openId: string;
 }) {
-  const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
   const deferred = useDeferredValue(query.trim());
   const [open, setOpen] = useState<string | null>(openId || null);
@@ -92,10 +90,7 @@ export function GuidesWorkspace({
     const result = await fn().catch(() => NETWORK);
     setBusy(false);
     if (!result.ok) toast.error(result.error);
-    else {
-      toast.success(result.message ?? "Saved");
-      router.refresh();
-    }
+    else toast.success(result.message ?? "Saved");
   };
 
   return (
@@ -226,10 +221,7 @@ export function GuidesWorkspace({
           from={editing.from}
           roles={roles}
           onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            router.refresh();
-          }}
+          onSaved={() => setEditing(null)}
         />
       )}
     </div>

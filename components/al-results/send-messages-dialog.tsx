@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ChevronLeftIcon, MessageCircleIcon, SkipForwardIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -47,6 +48,7 @@ export function SendMessagesDialog({
   senderName: string;
   onMessaged: (studentId: string, messagedAt: string) => void;
 }) {
+  const router = useRouter();
   const [skipMessaged, setSkipMessaged] = useState(true);
   // The queue is fixed when the dialog opens, so students don't vanish as they are marked.
   const [queue, setQueue] = useState<AlStudent[]>([]);
@@ -75,6 +77,12 @@ export function SendMessagesDialog({
     ? renderAlMessage(template, { studentName: current.fullName, examYear, formLink, senderName })
     : "";
 
+  function change(next: boolean) {
+    onOpenChange(next);
+    // Once for the whole queue: marking a student does not revalidate, and an old list would offer them again.
+    if (!next && sent > 0) router.refresh();
+  }
+
   function opened() {
     if (!current) return;
     const id = current.id;
@@ -87,7 +95,7 @@ export function SendMessagesDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={change}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Ask students for their results</DialogTitle>
@@ -109,7 +117,7 @@ export function SendMessagesDialog({
         ) : done ? (
           <div className="space-y-3 py-6 text-center">
             <p className="font-medium">All done. You opened {sent.toLocaleString()} messages.</p>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => change(false)}>
               Close
             </Button>
           </div>

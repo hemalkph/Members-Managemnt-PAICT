@@ -610,8 +610,9 @@ export async function approveAlSubmissionAction(
     p_note: parsed.data.note,
   });
 
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  // Also after a refusal, which often means the screen is old.
   revalidate();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Verified & saved result to student record", data: { studentId: data } };
 }
 
@@ -628,8 +629,8 @@ export async function rejectAlSubmissionAction(
     p_note: parsed.data.note,
   });
 
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidate();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Submission marked as rejected" };
 }
 

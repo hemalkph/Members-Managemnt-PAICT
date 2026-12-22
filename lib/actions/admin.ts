@@ -127,6 +127,8 @@ export async function createMemberAction(input: MemberCreateInput): Promise<Acti
     return { ok: false, error: "Could not create the member. Please try again." };
   }
 
+  // The account exists from here, even if a later step fails.
+  revalidateMembers();
   const userId = result.data.user.id;
   const { error: profileError } = await ctx.supabase
     .from("profiles")
@@ -149,7 +151,6 @@ export async function createMemberAction(input: MemberCreateInput): Promise<Acti
   }
 
   await ctx.supabase.rpc("log_event", { p_action: "member.created", p_target: userId });
-  revalidateMembers();
   return {
     ok: true,
     message: v.mode === "invite" ? `Invite sent to ${v.email}` : "Member created. Share the password with them.",
@@ -205,6 +206,8 @@ export async function updateMemberAction(input: MemberUpdateInput): Promise<Acti
     })
     .eq("id", v.id);
   if (error) return { ok: false, error: friendlyDbError(error) };
+  // Saved from here, even if the roles or pay start fail.
+  revalidateMembers(v.id);
 
   const rolesError = await syncRoles(ctx, v.id, v.role_ids);
   if (rolesError) return { ok: false, error: friendlyDbError(rolesError) };
@@ -222,7 +225,6 @@ export async function updateMemberAction(input: MemberUpdateInput): Promise<Acti
     }
   }
 
-  revalidateMembers(v.id);
   return { ok: true, message: "Member saved" };
 }
 

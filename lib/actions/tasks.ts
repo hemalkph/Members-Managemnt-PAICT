@@ -110,11 +110,12 @@ export async function setTaskStatusAction(input: { id: string; status: "open" | 
     .update({ status: parsed.data.status })
     .eq("id", parsed.data.id)
     .select("id");
+  // Also after a refusal, which often means the screen is old.
+  revalidateTasks();
+  revalidatePath("/papers", "layout");
   if (error) return { ok: false, error: friendlyDbError(error) };
   if (!data || data.length === 0) return { ok: false, error: "Task not found." };
 
-  revalidateTasks();
-  revalidatePath("/papers", "layout");
   const message =
     parsed.data.status === "done" ? "Task done" : parsed.data.status === "cancelled" ? "Task cancelled" : "Task reopened";
   return { ok: true, message };

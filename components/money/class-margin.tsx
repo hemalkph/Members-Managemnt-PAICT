@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -198,7 +197,6 @@ function SplitDialog({
   current: Share[];
   onClose: () => void;
 }) {
-  const router = useRouter();
   // Percent text per class; empty means no share.
   const [pct, setPct] = useState<Record<string, string>>(
     Object.fromEntries(current.map((s) => [s.classId, (s.bp / 100).toString()])),
@@ -220,7 +218,6 @@ function SplitDialog({
     if (!result.ok) return toast.error(result.error);
     toast.success(result.message);
     onClose();
-    router.refresh();
   };
 
   return (

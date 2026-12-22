@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2Icon, RotateCcwKeyIcon, ShieldOffIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -34,7 +33,6 @@ function ConfirmButton({
   run: () => Promise<{ ok: boolean; error?: string; message?: string }>;
   size?: "sm" | "default";
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -47,7 +45,6 @@ function ConfirmButton({
       }
       toast.success(result.message ?? "Done");
       setOpen(false);
-      router.refresh();
     });
 
   return (

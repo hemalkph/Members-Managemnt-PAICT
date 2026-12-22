@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { BrushCleaningIcon, HardDriveIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -33,7 +32,6 @@ export function StorageCard({
   /** Main admins (two-step done) can change the days and clean up now. */
   canEdit: boolean;
 }) {
-  const router = useRouter();
   const [value, setValue] = useState(String(days));
   const [pending, startTransition] = useTransition();
   const total = usage.reduce((s, u) => s + u.bytes, 0);
@@ -50,7 +48,6 @@ export function StorageCard({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
   };
 
@@ -62,7 +59,6 @@ export function StorageCard({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   return (

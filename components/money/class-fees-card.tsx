@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2Icon, PencilIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -77,7 +76,6 @@ export function ClassFeesCard({ fees, thisMonth }: { fees: ClassFeeRow[]; thisMo
 }
 
 function FeeDialog({ row, thisMonth, onClose }: { row: ClassFeeRow; thisMonth: string; onClose: () => void }) {
-  const router = useRouter();
   const [fee, setFee] = useState(row.fee === null ? "" : String(row.fee));
   const [from, setFrom] = useState(thisMonth);
   const [pending, startTransition] = useTransition();
@@ -90,7 +88,6 @@ function FeeDialog({ row, thisMonth, onClose }: { row: ClassFeeRow; thisMonth: s
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
       onClose();
-      router.refresh();
     });
 
   return (

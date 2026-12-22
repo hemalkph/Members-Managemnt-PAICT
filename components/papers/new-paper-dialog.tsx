@@ -225,7 +225,6 @@ export function NewPaperDialog({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   const save = (e: React.FormEvent) => {

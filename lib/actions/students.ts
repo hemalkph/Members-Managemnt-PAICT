@@ -45,8 +45,9 @@ export async function saveConcessionStudentAction(input: ConcessionStudentInput)
     p: v,
     p_expected_updated_at: expected_updated_at || null,
   });
+  // Also after a refusal, which often means the screen is old.
+  revalidateStudents(id ?? v.id);
   if (error || !id) return { ok: false, error: friendlyDbError(error) };
-  revalidateStudents(id);
   return { ok: true, message: v.id ? "Student saved" : "Student registered", data: { id } };
 }
 
@@ -65,8 +66,8 @@ export async function setConcessionCardAction(input: ConcessionCardInput): Promi
     p_note: v.note,
     p_expected_updated_at: v.expected_updated_at || null,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidateStudents(v.id);
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: `${STATUS_LABEL[v.status]} · ${CARD_LABEL[v.card_type]}` };
 }
 
@@ -193,7 +194,7 @@ export async function resolveFlagAction(input: ConcessionFlagResolveInput): Prom
   const parsed = concessionFlagResolveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const { error } = await ctx.supabase.rpc("concession_flag_resolve", { p_flag: parsed.data.id, p_note: parsed.data.note });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidateStudents(parsed.data.student_id);
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Flag resolved" };
 }

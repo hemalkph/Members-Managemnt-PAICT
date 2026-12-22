@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ClipboardCheckIcon } from "lucide-react";
@@ -99,7 +98,6 @@ export function TuteWorkspace({
   rackGroup: RackGroupBy;
   rackDensity: RackDensity;
 }) {
-  const router = useRouter();
   const reduce = useReducedMotion();
   const [tab, setTab] = useState<TuteTab>(initialTab);
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
@@ -196,7 +194,6 @@ export function TuteWorkspace({
       toast.success(res.message);
       setDialog(null);
       after?.();
-      router.refresh();
     });
 
   const handleSaveNewTute = (input: TuteSaveInput, coverFile: File | null) =>
@@ -231,7 +228,6 @@ export function TuteWorkspace({
       }
 
       setDialog(null);
-      router.refresh();
     });
 
   const startCount = (tuteId?: string) => setCounting({ startId: tuteId });
@@ -275,7 +271,6 @@ export function TuteWorkspace({
         }
         setLocalCovers((prev) => ({ ...prev, [tuteId]: previewUrl }));
         toast.success(res.message);
-        router.refresh();
       } finally {
         setUploadingCoverId(null);
       }
@@ -289,7 +284,6 @@ export function TuteWorkspace({
       return false;
     }
     toast.success(res.message);
-    router.refresh();
     return true;
   };
 
@@ -322,7 +316,6 @@ export function TuteWorkspace({
         ? { action: { label: "Undo", onClick: () => void handleSavePlace(tuteId, previous, false) } }
         : undefined,
     );
-    router.refresh();
     return true;
   };
 
@@ -337,7 +330,6 @@ export function TuteWorkspace({
         }
         setLocalCovers((prev) => ({ ...prev, [tuteId]: null }));
         toast.success(res.message);
-        router.refresh();
       } finally {
         setUploadingCoverId(null);
       }
@@ -493,7 +485,6 @@ export function TuteWorkspace({
           rows={rows}
           coverUrls={effectiveCoverUrls}
           startId={counting.startId}
-          onDone={(saved) => saved && router.refresh()}
         />
       )}
       {bulk === "handout" && (
@@ -503,7 +494,6 @@ export function TuteWorkspace({
           rows={activeRows}
           coverUrls={effectiveCoverUrls}
           month={month}
-          onDone={(saved) => saved && router.refresh()}
         />
       )}
       {dialog && (

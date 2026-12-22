@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { LockIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -33,7 +32,6 @@ export function CloseMonthDialog({
   total: number;
   disabled?: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
@@ -48,7 +46,6 @@ export function CloseMonthDialog({
       toast.success(result.message);
       setOpen(false);
       setNote("");
-      router.refresh();
     });
 
   return (

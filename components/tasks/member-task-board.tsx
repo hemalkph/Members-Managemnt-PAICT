@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { ArrowRightIcon, CheckIcon, FlameIcon, ListTodoIcon, Loader2Icon, RotateCcwIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react";
 import { motion } from "motion/react";
@@ -378,7 +377,6 @@ function Figure({ label, value, warn = false }: { label: string; value: number; 
 
 /** The one task to do first, on glass, with its main action. */
 function NextUp({ task, hint }: { task: TaskView; hint: string }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const paper = Boolean(task.paperId);
   const cut = paper ? task.title.indexOf(": ") : -1;
@@ -394,7 +392,6 @@ function NextUp({ task, hint }: { task: TaskView; hint: string }) {
       }
       stamp("Done", heading.length > 28 ? undefined : heading);
       toast.success(result.message, { description: hint });
-      setTimeout(() => router.refresh(), 700);
     });
 
   return (

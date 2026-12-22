@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2Icon, LockOpenIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -27,7 +26,6 @@ export function ReopenMonthButton({
   monthLabel: string;
   hasPaid: boolean;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -40,7 +38,6 @@ export function ReopenMonthButton({
       }
       toast.success(result.message);
       setOpen(false);
-      router.refresh();
     });
 
   if (hasPaid) {

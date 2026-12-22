@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useTransition } from "react";
 import { CameraIcon, Loader2Icon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -27,7 +26,6 @@ export function AvatarUploader({
   name: string;
   avatarUrl: string | null;
 }) {
-  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
 
@@ -52,7 +50,6 @@ export function AvatarUploader({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
   };
 
@@ -64,7 +61,6 @@ export function AvatarUploader({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   return (

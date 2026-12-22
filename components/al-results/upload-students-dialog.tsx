@@ -38,13 +38,11 @@ export function UploadStudentsDialog({
   onOpenChange,
   campaign,
   existingStudentCount,
-  onImported,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   campaign: AlCampaign;
   existingStudentCount: number;
-  onImported: () => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [parsing, setParsing] = useState(false);
@@ -120,7 +118,6 @@ export function UploadStudentsDialog({
       setWorkbook(null);
       setProgress(0);
       onOpenChange(false);
-      onImported();
     } finally {
       setImporting(false);
     }

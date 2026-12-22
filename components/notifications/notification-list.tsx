@@ -21,14 +21,12 @@ export function NotificationList({ items, unread }: { items: NotificationView[];
       const result = await fn();
       if (!result.ok) toast.error(result.error ?? "Something went wrong.");
       else if (result.message) toast.success(result.message);
-      router.refresh();
     });
 
   const open = (item: NotificationView) =>
     startTransition(async () => {
       if (!item.read) await markNotificationsReadAction({ ids: [item.id] });
       if (item.link) router.push(item.link);
-      else router.refresh();
     });
 
   return (

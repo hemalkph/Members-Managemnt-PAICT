@@ -751,7 +751,6 @@ export function AlResultsWorkspace({
                 submissions={initialSubmissions}
                 students={students}
                 canEdit={canEdit}
-                onReviewed={() => router.refresh()}
               />
             )}
 
@@ -854,7 +853,6 @@ export function AlResultsWorkspace({
             onOpenChange={setUploadOpen}
             campaign={campaignState}
             existingStudentCount={students.length}
-            onImported={() => router.refresh()}
           />
         )}
 
@@ -865,7 +863,6 @@ export function AlResultsWorkspace({
             campaignId={campaignState.id}
             students={students}
             team={team}
-            onDone={() => router.refresh()}
           />
         )}
 

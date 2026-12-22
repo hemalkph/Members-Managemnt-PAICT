@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -46,7 +45,6 @@ export type ManagedNotice = {
 const EMPTY: AnnouncementInput = { title: "", body: "", pinned: false, expires_on: "" };
 
 export function NoticesManager({ notices, readOnly = false }: { notices: ManagedNotice[]; readOnly?: boolean }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<AnnouncementInput | null>(null);
   const [deleting, setDeleting] = useState<ManagedNotice | null>(null);
   const [pending, startTransition] = useTransition();
@@ -62,7 +60,6 @@ export function NoticesManager({ notices, readOnly = false }: { notices: Managed
       }
       toast.success(result.message);
       setDeleting(null);
-      router.refresh();
     });
   };
 
@@ -162,7 +159,6 @@ export function NoticesManager({ notices, readOnly = false }: { notices: Managed
 }
 
 function NoticeDialog({ value, onClose }: { value: AnnouncementInput; onClose: () => void }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const form = useForm<AnnouncementInput>({ resolver: zodResolver(announcementSchema), defaultValues: value });
 
@@ -175,7 +171,6 @@ function NoticeDialog({ value, onClose }: { value: AnnouncementInput; onClose: (
       }
       toast.success(result.message);
       onClose();
-      router.refresh();
     });
 
   return (

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ClockIcon, KeyRoundIcon, MoreVerticalIcon, PencilIcon, UserCheckIcon, UserXIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -54,7 +53,6 @@ export function MemberActions({
   showView?: boolean;
   variant?: "menu" | "buttons";
 }) {
-  const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   // Only main admins who entered their two-step code get `access`, and only they reset passwords.
@@ -71,7 +69,6 @@ export function MemberActions({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   return (

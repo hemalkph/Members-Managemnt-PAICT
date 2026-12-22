@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2Icon, PiggyBankIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +18,6 @@ import { Label } from "@/components/ui/label";
 import { updateMonthlyBudgetAction } from "@/lib/actions/settings";
 
 export function BudgetDialog({ budget }: { budget: number }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(String(budget || ""));
   const [pending, startTransition] = useTransition();
@@ -39,7 +37,6 @@ export function BudgetDialog({ budget }: { budget: number }) {
       }
       toast.success(result.message);
       setOpen(false);
-      router.refresh();
     });
   };
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { Loader2Icon, PackageIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -51,7 +50,6 @@ const EVENT: Record<string, string> = {
 type Move = { asset: AssetView; event: AssetEvent };
 
 function useMove() {
-  const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (
     asset: AssetView,
@@ -74,7 +72,6 @@ function useMove() {
       return false;
     }
     toast.success(result.message);
-    router.refresh();
     return true;
   };
   return { busy, run };
@@ -292,7 +289,6 @@ export function EquipmentRegister({
 }
 
 function AssetDialog({ asset, onClose }: { asset: AssetView | null; onClose: () => void }) {
-  const router = useRouter();
   const [tag, setTag] = useState(asset?.tag ?? "");
   const [name, setName] = useState(asset?.name ?? "");
   const [notes, setNotes] = useState(asset?.notes ?? "");
@@ -304,7 +300,6 @@ function AssetDialog({ asset, onClose }: { asset: AssetView | null; onClose: () 
     if (!result.ok) return toast.error(result.error);
     toast.success(result.message);
     onClose();
-    router.refresh();
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 import { SubmitButton } from "@/components/submit-button";
@@ -35,7 +34,6 @@ export function CardDialog({
   initialStatus?: ConcessionStatus;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [card, setCard] = useState(student.card);
   const [status, setStatus] = useState(initialStatus ?? student.status);
@@ -71,7 +69,6 @@ export function CardDialog({
       }
       toast.success(result.message);
       setOpen(false);
-      router.refresh();
     });
   };
 

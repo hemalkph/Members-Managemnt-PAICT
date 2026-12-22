@@ -1,7 +1,6 @@
 "use client";
 
 import { AssigneeSuggestions } from "@/components/team/assignee-suggestions";
-import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Loader2Icon, PaperclipIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -97,7 +96,6 @@ export function TaskDialog({
   options: TaskFormOptions;
   today: string;
 }) {
-  const router = useRouter();
   const [state, setState] = useState<State>(() => initial(task));
   const [pending, startTransition] = useTransition();
   const [files, setFiles] = useState<File[]>([]);
@@ -215,7 +213,6 @@ export function TaskDialog({
           made ? { description: `${made} task${made === 1 ? "" : "s"} made for the coming week` } : undefined,
         );
         onOpenChange(false);
-        router.refresh();
         return;
       }
       const result = await saveTaskAction({
@@ -260,7 +257,6 @@ export function TaskDialog({
         if (!linked.ok) {
           toast.error(`${result.message}, but the files weren't attached: ${linked.error}`);
           if (!task) onOpenChange(false);
-          router.refresh();
           return;
         }
       }
@@ -269,7 +265,6 @@ export function TaskDialog({
         if (!upload.ok) {
           toast.error(`${result.message}, but the files weren't added: ${upload.error}`);
           if (!task) onOpenChange(false);
-          router.refresh();
           return;
         }
       }
@@ -279,7 +274,6 @@ export function TaskDialog({
           : result.message,
       );
       onOpenChange(false);
-      router.refresh();
     });
   };
 

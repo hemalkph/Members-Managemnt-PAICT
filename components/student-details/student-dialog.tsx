@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { StepSheet } from "@/components/class-desk/step-sheet";
 import { IndexBoxes } from "@/components/marks/index-boxes";
@@ -29,7 +28,6 @@ export function StudentDialog({
   centres: Centre[];
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [saving, startSaving] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [no, setNo] = useState(student?.no ?? "");
@@ -67,7 +65,6 @@ export function StudentDialog({
         return;
       }
       toast.success(res.message);
-      router.refresh();
       onClose();
     });
   };

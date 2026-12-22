@@ -29,15 +29,12 @@ export function HandOutSteps({
   rows,
   coverUrls,
   month,
-  onDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   rows: TuteStockRow[];
   coverUrls: Record<string, string | null>;
   month: string;
-  /** Called once when the sheet closes, with whether anything was handed out. */
-  onDone: (saved: boolean) => void;
 }) {
   const reduce = useReducedMotion();
   const [pending, startTransition] = useTransition();
@@ -94,18 +91,11 @@ export function HandOutSteps({
       if (!res?.ok) {
         toast.error(res ? res.error : "Could not save. Check the connection and try again");
         // Part of the list is saved: close and reload rather than offer a retry that gives those twice.
-        if (res && savedSome(res.error)) {
-          onOpenChange(false);
-          onDone(true);
-        }
+        if (res && savedSome(res.error)) onOpenChange(false);
         return;
       }
       goTo("done");
     });
-  const close = (next: boolean) => {
-    onOpenChange(next);
-    if (!next) onDone(step === "done");
-  };
 
   const slide = {
     initial: reduce ? false : { opacity: 0, x: dir * 24 },
@@ -117,7 +107,7 @@ export function HandOutSteps({
   return (
     <StepSheet
       open={open}
-      onOpenChange={close}
+      onOpenChange={onOpenChange}
       title="Hand out to a class"
       description={`Pick a class, check the copies for ${monthLabel(month)}, then confirm`}
     >
@@ -256,7 +246,7 @@ export function HandOutSteps({
                   </li>
                 ))}
               </ul>
-              <Button onClick={() => close(false)}>Close</Button>
+              <Button onClick={() => onOpenChange(false)}>Close</Button>
             </motion.div>
           )}
         </AnimatePresence>

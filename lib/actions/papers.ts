@@ -178,6 +178,8 @@ export async function updatePaperStageAction(input: {
     p_due: v.due_date || null,
     p_action: v.action,
   });
+  // Also after a refusal, which often means the screen is old.
+  revalidatePapers(input.paper_id);
   if (error) return { ok: false, error: friendlyDbError(error) };
   if (v.action === "save" && v.stage && v.start_at && v.due_at) {
     const { error: timesErr } = await ctx.supabase.rpc("paper_stages_set_times", {
@@ -186,7 +188,6 @@ export async function updatePaperStageAction(input: {
     });
     if (timesErr) return { ok: false, error: `Stage saved, but not its times: ${friendlyDbError(timesErr)}` };
   }
-  revalidatePapers(input.paper_id);
   return {
     ok: true,
     message: v.action === "skip" ? "Stage skipped" : v.action === "done" ? "Stage marked as done" : "Stage saved",
@@ -275,7 +276,7 @@ export async function addPaperFileAction(input: PaperFileInput): Promise<ActionR
       .select("id")
       .single();
     if (!error) {
-      revalidatePapers(v.paper_id);
+      // No revalidate: the uploader saves a batch one file at a time, then refreshes once.
       return { ok: true, message: `${v.file_name} uploaded`, data: { id: data.id } };
     }
     if (error.code !== "23505") {

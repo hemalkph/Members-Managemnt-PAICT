@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -18,7 +17,6 @@ export function OwnerSelect({
   ownerId: string | null;
   team: { id: string; name: string; away?: string | null }[];
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const change = (value: string) =>
     startTransition(async () => {
@@ -27,7 +25,6 @@ export function OwnerSelect({
       );
       if (!res?.ok) return void toast.error(res ? res.error : "Could not save. Check the connection and try again");
       toast.success(res.message);
-      router.refresh();
     });
 
   return (

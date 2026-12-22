@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   ArrowDownIcon,
@@ -191,7 +190,6 @@ function TypeList({
   options: TaskFormOptions;
   onEdit: (type: TaskTypeView | null) => void;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const roleName = (id: string | null) => options.roles.find((r) => r.id === id)?.name;
@@ -206,7 +204,6 @@ function TypeList({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   return (
@@ -286,7 +283,6 @@ function TypeEditor({
   options: TaskFormOptions;
   onDone: () => void;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState(type?.name ?? "");
   const [icon, setIcon] = useState<TaskIconName | "">(() =>
@@ -371,7 +367,6 @@ function TypeEditor({
         return;
       }
       toast.success(result.message);
-      router.refresh();
       onDone();
     });
   };

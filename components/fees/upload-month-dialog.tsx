@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AlertTriangleIcon, FileUpIcon, InfoIcon, SearchIcon, XIcon } from "lucide-react";
 import { motion } from "motion/react";
@@ -143,8 +142,6 @@ export function UploadMonthDialog({
   onImported?: (result: { batchId: string; classId: string; month: string }) => void;
   children?: React.ReactNode;
 }) {
-  const router = useRouter();
-
   const [open, setOpen] = useState(false);
   const [batchId, setBatchId] = useState(defaultBatchId || batches[0]?.id || "");
   const [month, setMonth] = useState(defaultMonth);
@@ -318,7 +315,6 @@ export function UploadMonthDialog({
       if (res.data?.primaryClassId && onImported) {
         onImported({ batchId, classId: res.data.primaryClassId, month });
       }
-      router.refresh();
       return true;
     }
   };

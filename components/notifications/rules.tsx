@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Loader2Icon,
@@ -74,7 +73,6 @@ const STATE: Record<AutomationState, { label: string; variant: "default" | "seco
 
 /** Rules tab for main admins: what each rule does, what it did lately, and the rule builder. */
 export function Rules({ rules, options }: { rules: RuleView[]; options: RuleOptions }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<RuleView | "new" | null>(null);
   const [removing, setRemoving] = useState<RuleView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -85,7 +83,6 @@ export function Rules({ rules, options }: { rules: RuleView[]; options: RuleOpti
     setBusy(null);
     if (result.ok) toast.success(result.message);
     else toast.error(result.error);
-    router.refresh();
     return result.ok;
   };
   const move = (r: RuleView, next: "active" | "paused" | "archived") =>
@@ -280,7 +277,6 @@ const ready = (d: Draft) =>
 const STEPS = ["When", "Then", "Check"];
 
 function RuleDialog({ rule, options, onClose }: { rule: RuleView | null; options: RuleOptions; onClose: () => void }) {
-  const router = useRouter();
   const [step, setStep] = useState(0);
   const [trigger, setTrigger] = useState<AutomationTrigger>(rule?.trigger ?? "blocker.raised");
   const [condition, setCondition] = useState<RuleBody["condition"]>(rule?.condition ?? {});
@@ -314,7 +310,6 @@ function RuleDialog({ rule, options, onClose }: { rule: RuleView | null; options
     if (!result.ok) return void toast.error(result.error);
     toast.success(result.message);
     onClose();
-    router.refresh();
   };
 
   return (

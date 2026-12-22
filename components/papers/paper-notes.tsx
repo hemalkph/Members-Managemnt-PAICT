@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CornerDownRightIcon, Loader2Icon, MessageSquareTextIcon, SendIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -52,7 +51,6 @@ export function NoteForm({
   placeholder?: string;
   submitLabel?: string;
 }) {
-  const router = useRouter();
   const [body, setBody] = useState("");
   const [stage, setStage] = useState(fixedStage ?? defaultStage ?? "");
   const [pending, startTransition] = useTransition();
@@ -67,7 +65,6 @@ export function NoteForm({
       }
       toast.success(result.message);
       setBody("");
-      router.refresh();
     });
   };
 
@@ -122,13 +119,11 @@ export function PaperNotes({
   defaultStage?: string;
   canWrite: boolean;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const remove = (id: string) =>
     startTransition(async () => {
       const result = await deletePaperNoteAction({ id, paper_id: paperId });
       if (!result.ok) toast.error(result.error);
-      else router.refresh();
     });
 
   return (
@@ -216,7 +211,6 @@ function NoteLine({
 
 /** "Reply" under a note: opens a one-line box, keeps the text if sending fails. */
 function ReplyForm({ paperId, noteId }: { paperId: string; noteId: string }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
   const [pending, startTransition] = useTransition();
@@ -242,7 +236,6 @@ function ReplyForm({ paperId, noteId }: { paperId: string; noteId: string }) {
       }
       setBody("");
       setOpen(false);
-      router.refresh();
     });
   };
   return (

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { SubmitButton } from "@/components/submit-button";
@@ -36,7 +35,6 @@ export function Payments({
   today: string;
   canEdit: boolean;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -56,7 +54,6 @@ export function Payments({
       }
       toast.success(result.message);
       setEditing(null);
-      router.refresh();
     });
 
   const open = (m: Month) =>

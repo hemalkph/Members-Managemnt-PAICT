@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2Icon, PencilIcon, PlusIcon, TagsIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -46,7 +45,6 @@ export function LibraryLabelsCard({
   roles: RoleOption[];
   readOnly: boolean;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<LibraryLabelRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<LibraryLabelRow | null>(null);
   const [pending, startTransition] = useTransition();
@@ -61,7 +59,6 @@ export function LibraryLabelsCard({
       }
       toast.success(result.message);
       setDeleting(null);
-      router.refresh();
     });
 
   return (
@@ -168,7 +165,6 @@ function LabelDialog({
   roles: RoleOption[];
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [name, setName] = useState(label?.name ?? "");
   const [roleIds, setRoleIds] = useState(label?.roleIds ?? []);
   const [message, setMessage] = useState(label?.message ?? "");
@@ -209,7 +205,6 @@ function LabelDialog({
               }
               toast.success(result.message);
               onClose();
-              router.refresh();
             });
           }}
         >

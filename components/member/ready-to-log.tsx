@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRightIcon, FileClockIcon, SendIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -33,7 +32,6 @@ function send(s: WorkSuggestion, quantity: number): Promise<ActionResult> {
  * confirmed here; marking, videos and anything without a clear rate open the full form.
  */
 export function ReadyToLog({ suggestions, showMoney }: { suggestions: WorkSuggestion[]; showMoney: boolean }) {
-  const router = useRouter();
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const [chosen, setChosen] = useState<Set<string>>(() => new Set());
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -75,7 +73,6 @@ export function ReadyToLog({ suggestions, showMoney }: { suggestions: WorkSugges
       }
     }
     if (failed.length) hide(failed, false);
-    router.refresh();
   };
 
   const dismiss = async (s: WorkSuggestion) => {

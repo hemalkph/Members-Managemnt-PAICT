@@ -25,12 +25,10 @@ export function SubmissionsQueue({
   submissions,
   students,
   canEdit,
-  onReviewed,
 }: {
   submissions: AlResultSubmission[];
   students: AlStudent[];
   canEdit: boolean;
-  onReviewed: () => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<AlSubmissionStatus | "all">("pending");
   const [linkSearch, setLinkSearch] = useState<Record<string, string>>({});
@@ -92,7 +90,6 @@ export function SubmissionsQueue({
           return;
         }
         toast.success(res.message ?? "Verified and saved");
-        onReviewed();
       } finally {
         setBusyId(null);
       }
@@ -112,7 +109,6 @@ export function SubmissionsQueue({
           return;
         }
         toast.success(res.message ?? "Rejected");
-        onReviewed();
       } finally {
         setBusyId(null);
       }

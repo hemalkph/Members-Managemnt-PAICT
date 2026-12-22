@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { DownloadIcon, FileIcon, Loader2Icon, Trash2Icon, UploadIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -27,7 +26,6 @@ export function CertificateFiles({
   files: StudentDetail["files"];
   canEdit: boolean;
 }) {
-  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -59,7 +57,6 @@ export function CertificateFiles({
     setBusy(false);
     if (!result.ok) return toast.error(result.error);
     toast.success(result.message);
-    router.refresh();
   };
 
   const remove = (id: string) =>
@@ -70,7 +67,6 @@ export function CertificateFiles({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
 
   return (

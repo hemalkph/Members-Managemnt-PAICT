@@ -224,6 +224,8 @@ export async function updateSubmissionAction(
     .eq("id", id)
     .eq("status", existing.status);
   if (error) return { ok: false, error: submissionError(error) };
+  // Saved from here, even if a file or video fails.
+  revalidateWork();
 
   // Remove files the member deleted in the form.
   const toRemove = existing.submission_attachments.filter((a) => v.removed_attachment_ids.includes(a.id));
@@ -254,7 +256,6 @@ export async function updateSubmissionAction(
   const videoError = await insertVideos(ctx, id, videos.rows);
   if (videoError) return { ok: false, error: `Saved, but the videos weren't: ${videoError}` };
 
-  revalidateWork();
   return { ok: true, message: resending ? "Sent again for review" : "Submission updated", data: { id } };
 }
 
@@ -299,7 +300,10 @@ export async function logPaperPagesAction(input: { task_id: string; pages: numbe
   }
 
   const [draft] = await getPaperDrafts(ctx.supabase, ctx.profile.id, parsed.data.task_id);
-  if (!draft) return { ok: false, error: "This work is already logged." };
+  if (!draft) {
+    revalidateWork(); // The card on screen is old.
+    return { ok: false, error: "This work is already logged." };
+  }
   if (!draft.rate) return { ok: false, error: "Choose your role and work type in the full form." };
 
   const { month, dateDone } = await workMonthFor(ctx, draft.completedAt);
@@ -319,9 +323,10 @@ export async function logPaperPagesAction(input: { task_id: string; pages: numbe
     exam_id: draft.examId,
     task_id: draft.taskId,
   });
+  // Also after a refusal, which often means the screen is old.
+  revalidateWork();
   if (error) return { ok: false, error: submissionError(error) };
 
-  revalidateWork();
   return { ok: true, message: `${pages} page${pages === 1 ? "" : "s"} sent for review` };
 }
 
@@ -366,6 +371,7 @@ export async function logTaskAction(input: { task_id: string; quantity: number }
     .eq("assignee_id", ctx.profile.id)
     .maybeSingle();
   if (!task || task.status !== "done" || task.paper_stage_id || !task.role_id) {
+    revalidateWork(); // The card on screen is old.
     return { ok: false, error: "This task can't be logged from here." };
   }
   if (!(await hasRole(ctx, task.role_id))) return { ok: false, error: "You can only log work for your own roles." };
@@ -388,9 +394,9 @@ export async function logTaskAction(input: { task_id: string; quantity: number }
     links: [],
     task_id: task.id,
   });
+  revalidateWork();
   if (error) return { ok: false, error: submissionError(error) };
 
-  revalidateWork();
   return { ok: true, message: "Sent for review" };
 }
 

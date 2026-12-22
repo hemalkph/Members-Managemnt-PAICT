@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AlertTriangleIcon, FileTextIcon, Loader2Icon, PlusIcon, ReceiptIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -146,7 +145,6 @@ export function MyRequests({
   classes: { id: string; name: string }[];
   me: string;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<ExpenseView | "new" | null>(null);
   const [receiptFor, setReceiptFor] = useState<ExpenseView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -157,7 +155,6 @@ export function MyRequests({
     setBusy(null);
     if (!result.ok) return toast.error(result.error);
     toast.success(result.message);
-    router.refresh();
   };
 
   return (
@@ -284,7 +281,6 @@ function RequestDialog({
   me: string;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [kind, setKind] = useState(request?.kind ?? "paid");
   const [category, setCategory] = useState<ExpenseCategory>(request?.category ?? "stationery");
   const [title, setTitle] = useState(request?.title ?? "");
@@ -331,7 +327,6 @@ function RequestDialog({
     }
     toast.success(result.message);
     onClose();
-    router.refresh();
   };
 
   return (
@@ -481,7 +476,6 @@ function RequestDialog({
 }
 
 function ReceiptDialog({ request, me, onClose }: { request: ExpenseView; me: string; onClose: () => void }) {
-  const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [actual, setActual] = useState(String(request.authorisedAmount ?? request.amount));
   const [spentOn, setSpentOn] = useState("");
@@ -512,7 +506,6 @@ function ReceiptDialog({ request, me, onClose }: { request: ExpenseView; me: str
     }
     toast.success(result.message);
     onClose();
-    router.refresh();
   };
 
   return (
@@ -577,7 +570,6 @@ function ReceiptDialog({ request, me, onClose }: { request: ExpenseView; me: str
 
 /** Income & profit → the main admins' queue of requests to decide and reimburse. */
 export function ExpenseQueue({ requests, me }: { requests: ExpenseView[]; me: string }) {
-  const router = useRouter();
   const [open, setOpen] = useState<{ id: string; mode: "decline" | "reimburse" } | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -605,7 +597,6 @@ export function ExpenseQueue({ requests, me }: { requests: ExpenseView[]; me: st
     toast.success(result.message);
     setOpen(null);
     setText("");
-    router.refresh();
   };
 
   if (waiting.length === 0 && awaitingReceipt.length === 0) {

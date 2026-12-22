@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,6 @@ import { SHIFT_KIND_LABEL, clockRange } from "@/lib/sessions/time";
 
 /** Duties someone on leave asked me to cover. A planner confirms after I say yes. */
 export function CoverAsks({ asks }: { asks: CoverAsk[] }) {
-  const router = useRouter();
   const [busy, start] = useTransition();
   const answer = (a: CoverAsk, accept: boolean) =>
     start(async () => {
@@ -20,7 +18,6 @@ export function CoverAsks({ asks }: { asks: CoverAsk[] }) {
       if (!res) return void toast.error("Could not reach the server. Try again");
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      router.refresh();
     });
   return (
     <div className="py-1">

@@ -122,7 +122,6 @@ function EditFileDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const router = useRouter();
   const [name, setName] = useState(file.fileName);
   const [tag, setTag] = useState<PaperFileTag>(file.tag);
   const [note, setNote] = useState(file.note ?? "");
@@ -163,7 +162,6 @@ function EditFileDialog({
               }
               toast.success(result.message);
               onOpenChange(false);
-              router.refresh();
             });
           }}
         >
@@ -220,7 +218,6 @@ function EditFileDialog({
 
 /** One shared file: a preview or icon, its name, what it is, the remark, who sent it. */
 export function FileRow({ file, paperId, plain = false }: { file: FileItem; paperId: string; plain?: boolean }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -237,7 +234,6 @@ export function FileRow({ file, paperId, plain = false }: { file: FileItem; pape
         return;
       }
       if (result.message) toast.success(result.message);
-      router.refresh();
     });
 
   return (
@@ -518,8 +514,10 @@ export function PaperFileUploader({
     }
 
     const main = saved.find((s) => s.key === mainKey);
+    let refreshed = false;
     if (main) {
       const result = await setMainPaperFileAction({ id: main.id, paper_id: paperId });
+      refreshed = result.ok;
       if (!result.ok) toast.error(result.error);
     }
     let told = 0;
@@ -537,7 +535,8 @@ export function PaperFileUploader({
       toast.success(
         `${saved.length === 1 ? "1 file" : `${saved.length} files`} uploaded${told > 0 ? `, ${tellNext} told` : ""}`,
       );
-      startTransition(() => router.refresh());
+      // Setting the main file, which comes after every upload, already brings a fresh page.
+      if (!refreshed) startTransition(() => router.refresh());
     }
     if (failed.length > 0)
       toast.error(`${failed.length} file${failed.length === 1 ? "" : "s"} not uploaded. See below.`);

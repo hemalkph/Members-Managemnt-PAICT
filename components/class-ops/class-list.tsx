@@ -37,7 +37,6 @@ export function ClassList({
   focusId,
   onFocus,
   onSaveCount,
-  onSaved,
 }: {
   groups: ClassGroup[];
   batches: Batch[];
@@ -50,7 +49,6 @@ export function ClassList({
   focusId: string | null;
   onFocus: (id: string | null) => void;
   onSaveCount: (row: ClassRow, count: number) => Promise<boolean>;
-  onSaved: () => void;
 }) {
   const reduce = useReducedMotion();
   const prevMonth = shiftMonth(month, -1);
@@ -118,7 +116,6 @@ export function ClassList({
                                 mode: c.mode,
                                 isActive: c.is_active,
                               }}
-                              onSaved={onSaved}
                             >
                               <button
                                 type="button"

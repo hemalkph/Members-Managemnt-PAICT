@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckIcon, FlagIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -32,7 +31,6 @@ export function ManualFlagBadge({ kind }: { kind: ManualFlagKind }) {
 
 /** Flags an admin raised on this student, with the reason; open ones first. */
 export function ManualFlags({ studentId, flags, canEdit }: { studentId: string; flags: FlagView[]; canEdit: boolean }) {
-  const router = useRouter();
   const [raising, setRaising] = useState(false);
   const [kind, setKind] = useState<ManualFlagKind>("needs_review");
   const [reason, setReason] = useState("");
@@ -46,7 +44,6 @@ export function ManualFlags({ studentId, flags, canEdit }: { studentId: string; 
       return false;
     }
     toast.success(message);
-    router.refresh();
     return true;
   };
 

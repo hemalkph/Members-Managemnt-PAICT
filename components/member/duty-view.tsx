@@ -105,7 +105,6 @@ export function DutyView({ duty: d, canStock }: { duty: Duty; canStock: boolean 
     }
     sending.current = false;
     setSync("synced");
-    router.refresh();
   };
 
   const tick = (itemId: string, done: boolean) => {
@@ -128,7 +127,6 @@ export function DutyView({ duty: d, canStock }: { duty: Duty; canStock: boolean 
         }
         if (res.data) setVersion(res.data.version);
         toast.success(res.message);
-        router.refresh();
         resolve(true);
       }),
     );

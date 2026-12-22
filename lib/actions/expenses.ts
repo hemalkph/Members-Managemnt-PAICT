@@ -60,8 +60,9 @@ export async function submitExpenseAction(input: z.input<typeof requestSchema>):
     p_receipt_path: v.receipt_path,
     p_receipt_name: v.receipt_name,
   });
-  if (error || !data) return { ok: false, error: friendlyDbError(error) };
+  // Also after a refusal, which often means the screen is old.
   done();
+  if (error || !data) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: v.id ? "Request updated" : "Request sent", data: { id: data } };
 }
 
@@ -91,8 +92,8 @@ export async function addExpenseReceiptAction(input: z.input<typeof receiptSchem
     p_spent_on: v.spent_on,
     p_ref: v.external_ref,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   done();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Receipt sent" };
 }
 
@@ -107,8 +108,8 @@ export async function withdrawExpenseAction(input: z.input<typeof versioned>): P
     p_id: parsed.data.id,
     p_version: parsed.data.version,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   done();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Request withdrawn" };
 }
 
@@ -141,8 +142,8 @@ export async function decideExpenseAction(input: z.input<typeof decisionSchema>)
     p_amount: v.amount,
     p_ref: v.reference,
   });
-  if (error) return { ok: false, error: friendlyDbError(error) };
   done();
+  if (error) return { ok: false, error: friendlyDbError(error) };
   const message = {
     authorise: "Purchase authorised",
     accept_receipt: "Receipt accepted",

@@ -62,7 +62,6 @@ export function FinalPaperPicker({
         const done = await setTaskStatusAction({ id: taskId, status: "done" });
         if (!done.ok) {
           toast.error(done.error);
-          router.refresh();
           return;
         }
         stamp("Done", `Final ${name} paper picked`);
@@ -74,7 +73,6 @@ export function FinalPaperPicker({
         toast.success(chosen.message);
       }
       setOpen(false);
-      router.refresh();
     });
 
   return (

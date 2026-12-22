@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { HistoryIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -32,7 +31,6 @@ const PARTS: { value: PastPaperInput["parts"]; label: string }[] = [
  * can log their marking for it. It is saved as finished: no stages, no tasks.
  */
 export function PastPaperDialog() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [parts, setParts] = useState<PastPaperInput["parts"]>("split");
@@ -49,7 +47,6 @@ export function PastPaperDialog() {
       setOpen(false);
       setTitle("");
       setExamDay("");
-      router.refresh();
     });
   };
 

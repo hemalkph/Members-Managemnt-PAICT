@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { SaveIcon, SearchIcon, UndoIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -45,7 +44,6 @@ export function ResultsSheet({
   centres: Record<string, string>;
   canEdit: boolean;
 }) {
-  const router = useRouter();
   const saved = useMemo(() => new Map(rows.map((r) => [r.studentId, toDraft(r)])), [rows]);
   const [drafts, setDrafts] = useState<Map<string, Draft>>(() => new Map(saved));
   const [q, setQ] = useState("");
@@ -97,7 +95,6 @@ export function ResultsSheet({
         return;
       }
       toast.success(result.message);
-      router.refresh();
     });
   };
 

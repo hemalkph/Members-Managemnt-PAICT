@@ -126,7 +126,6 @@ export function ClassOpsWorkspace({
       }
       toast.success(res.message);
       after?.();
-      router.refresh();
     });
 
   /** Runs inside the count field's transition, so the typed number shows until the refresh lands. */
@@ -143,7 +142,6 @@ export function ClassOpsWorkspace({
     toast.success(res.message ?? `Saved ${count} paid so far`, {
       action: { label: "Undo", onClick: () => run(() => undoClassPaidCountAction(row.class_id)) },
     });
-    router.refresh();
     return true;
   };
 
@@ -167,14 +165,13 @@ export function ClassOpsWorkspace({
             ),
         },
       });
-      router.refresh();
     });
 
   const handleCopyMonth = (classId: string, fromMonth: string, toMonth: string) =>
     run(() => copyClassTutesAction({ class_id: classId, from_month: fromMonth, to_month: toMonth }));
 
   const newClass = canEdit && batches.length > 0 && (
-    <ClassDialog batches={batches} defaultBatchId={defaultBatchId} onSaved={() => router.refresh()}>
+    <ClassDialog batches={batches} defaultBatchId={defaultBatchId}>
       <Button size="sm">
         <PlusIcon /> New class
       </Button>
@@ -292,7 +289,6 @@ export function ClassOpsWorkspace({
                 focusId={focusId}
                 onFocus={setFocusId}
                 onSaveCount={saveCount}
-                onSaved={() => router.refresh()}
               />
             )}
             <p className="text-muted-foreground px-1 text-xs">

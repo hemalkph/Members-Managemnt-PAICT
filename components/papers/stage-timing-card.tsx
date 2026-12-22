@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -23,7 +22,6 @@ export function StageTimingCard({
   suggestions: OffsetSuggestion[];
   canApply: boolean;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const rows = stats.filter((s) => PRE_EXAM_STAGES.includes(s.stage));
@@ -35,7 +33,6 @@ export function StageTimingCard({
       setBusy(null);
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      router.refresh();
     });
   };
 

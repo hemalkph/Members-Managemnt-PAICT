@@ -78,7 +78,6 @@ export function FinishStageButton({
       } else {
         toast.success(`${label} done – the next member has been told`);
       }
-      router.refresh();
     });
 
   return (
@@ -139,7 +138,6 @@ export function EditStageDialog({
   /** Days off (dates only), for the due-date warning. */
   daysOff?: DayOff[];
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [owner, setOwner] = useState(ownerId ?? "");
   const [start, setStart] = useState(startDate ?? "");
@@ -168,7 +166,6 @@ export function EditStageDialog({
       }
       toast.success(result.message);
       setOpen(false);
-      router.refresh();
     });
 
   return (
@@ -318,7 +315,6 @@ export function StageLinkDialog({
   label: string;
   link: string | null;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(link ?? "");
   const [pending, startTransition] = useTransition();
@@ -356,7 +352,6 @@ export function StageLinkDialog({
               }
               toast.success(result.message);
               setOpen(false);
-              router.refresh();
             });
           }}
         >
@@ -399,7 +394,6 @@ export function GroupLinksForm({
   physicalLink: string | null;
   readOnly?: boolean;
 }) {
-  const router = useRouter();
   const [lms, setLms] = useState(lmsLink ?? "");
   const [physical, setPhysical] = useState(physicalLink ?? "");
   const [pending, startTransition] = useTransition();
@@ -420,7 +414,6 @@ export function GroupLinksForm({
             return;
           }
           toast.success(result.message);
-          router.refresh();
         });
       }}
     >

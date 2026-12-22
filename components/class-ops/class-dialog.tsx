@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -51,16 +50,13 @@ export function ClassDialog({
   batches,
   defaultBatchId,
   editing,
-  onSaved,
   children,
 }: {
   batches: { id: string; name: string; isActive: boolean }[];
   defaultBatchId: string;
   editing?: ClassItem;
-  onSaved?: (classId: string, batchId: string) => void;
   children?: React.ReactNode;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [batchId, setBatchId] = useState(editing?.batchId ?? defaultBatchId);
   const [name, setName] = useState(editing?.name ?? "");
@@ -94,8 +90,6 @@ export function ClassDialog({
       }
       toast.success(res.message);
       setOpen(false);
-      if (res.data?.id && onSaved) onSaved(res.data.id, batchId);
-      else router.refresh();
     });
   };
 
@@ -109,7 +103,6 @@ export function ClassDialog({
       }
       toast.success(res.message);
       setOpen(false);
-      router.refresh();
     });
   };
 

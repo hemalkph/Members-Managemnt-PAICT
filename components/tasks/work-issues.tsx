@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckIcon, EyeIcon, HandIcon, Loader2Icon, RotateCcwIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +15,6 @@ import { cn } from "@/lib/utils";
 
 /** "I'm blocked": pick what is wrong, add a note if you like, send. Two taps. */
 export function RaiseBlocker({ target, id, className }: { target: "task" | "stage"; id: string; className?: string }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<WorkIssueCategory | null>(null);
   const [note, setNote] = useState("");
@@ -34,7 +32,6 @@ export function RaiseBlocker({ target, id, className }: { target: "task" | "stag
       setOpen(false);
       setCategory(null);
       setNote("");
-      router.refresh();
     });
 
   return (
@@ -100,7 +97,6 @@ export function IssueList({ issues, canManage }: { issues: IssueView[]; canManag
 }
 
 function IssueItem({ issue, canManage }: { issue: IssueView; canManage: boolean }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [resolving, setResolving] = useState(false);
   const [note, setNote] = useState("");
@@ -111,13 +107,11 @@ function IssueItem({ issue, canManage }: { issue: IssueView; canManage: boolean 
       const result = await transitionIssueAction({ id: issue.id, version: issue.version, next, note: next === "resolved" ? note : "" });
       if (!result.ok) {
         toast.error(result.error);
-        router.refresh();
         return;
       }
       toast.success(result.message);
       setResolving(false);
       setNote("");
-      router.refresh();
     });
 
   return (

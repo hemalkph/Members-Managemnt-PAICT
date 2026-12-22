@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CalendarOffIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -26,7 +25,6 @@ export function DaysOffCard({
   team: { id: string; name: string }[];
   today: string;
 }) {
-  const router = useRouter();
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [note, setNote] = useState("");
@@ -47,7 +45,6 @@ export function DaysOffCard({
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
       setNote("");
-      router.refresh();
     });
 
   const remove = (id: string) => {
@@ -57,7 +54,6 @@ export function DaysOffCard({
       setRemoving(null);
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      router.refresh();
     });
   };
 

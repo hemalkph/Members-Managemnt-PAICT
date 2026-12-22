@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { ArrowRightIcon, FileUpIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -68,7 +67,6 @@ export function FeeSetupSheet({
   canEdit: boolean;
   onImported: (v: { batchId: string; classId: string; month: string }) => void;
 }) {
-  const router = useRouter();
   const [pendingDeleteMonth, startDeleteMonth] = useTransition();
   const tuteNames = currTutes.map((t) => t.tuteName);
 
@@ -81,7 +79,6 @@ export function FeeSetupSheet({
         return;
       }
       toast.success(res.message);
-      router.refresh();
     });
   };
 

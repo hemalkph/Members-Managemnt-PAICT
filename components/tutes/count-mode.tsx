@@ -26,25 +26,18 @@ export function CountMode({
   rows,
   coverUrls,
   startId,
-  onDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   rows: TuteStockRow[];
   coverUrls: Record<string, string | null>;
   startId?: string;
-  /** Called once when counting closes, with whether anything was saved (refresh then, not per booklet). */
-  onDone: (saved: boolean) => void;
 }) {
   const [queue] = useState(() => countQueue(rows, startId));
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState(1);
   const [counted, setCounted] = useState<Record<string, number>>({});
 
-  const close = (next: boolean) => {
-    onOpenChange(next);
-    if (!next) onDone(Object.keys(counted).length > 0);
-  };
   const go = (step: number) => {
     setDir(step);
     setIndex((i) => Math.min(Math.max(i + step, 0), queue.length));
@@ -59,14 +52,14 @@ export function CountMode({
       coverUrls={coverUrls}
       onGo={go}
       onCounted={(id, n) => setCounted((c) => ({ ...c, [id]: n }))}
-      onClose={() => close(false)}
+      onClose={() => onOpenChange(false)}
     />
   );
 
   return (
     <StepSheet
       open={open}
-      onOpenChange={close}
+      onOpenChange={onOpenChange}
       title="Count the shelf"
       description="Type the copies on the shelf. Enter saves and moves to the next booklet"
     >
