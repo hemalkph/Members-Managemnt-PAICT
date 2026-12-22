@@ -167,6 +167,19 @@ export async function setAlProgressContactsAction(input: { campaign_id: string; 
   return { ok: true, message: input.on ? "The progress link now shows contact numbers" : "Contact numbers are hidden on the progress link" };
 }
 
+/** Let whoever holds the progress link call students and record what happened, or stop them. */
+export async function setAlProgressCallingAction(input: { campaign_id: string; on: boolean }): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(input?.campaign_id);
+  if (!parsed.success || typeof input.on !== "boolean") return { ok: false, error: "Invalid campaign id." };
+
+  const { error } = await ctx.supabase.rpc("al_progress_calling_set", { p_campaign: parsed.data, p_on: input.on });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidate();
+  return { ok: true, message: input.on ? "The progress link now has a Calls tab" : "Calling is off on the progress link" };
+}
+
 /** Public, no login: one student's numbers for the progress page. No data when the link or its contact switch is off. */
 export async function getAlProgressContactAction(token: string, studentId: string): Promise<ActionResult<AlContact | null>> {
   const link = uuid.safeParse(token);

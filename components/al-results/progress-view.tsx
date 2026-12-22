@@ -10,6 +10,7 @@ import { computeAlAnalytics } from "@/lib/al-results/analytics";
 import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
 
 const InsightsTab = dynamic(() => import("@/components/al-results/insights/insights-tab").then((m) => m.InsightsTab), { ssr: false });
+const CallsTab = dynamic(() => import("@/components/al-results/calls/calls-tab").then((m) => m.CallsTab), { ssr: false });
 const ProgressStudent = dynamic(() => import("@/components/al-results/progress-student").then((m) => m.ProgressStudent), { ssr: false });
 
 const REFRESH_MS = 60_000;
@@ -23,14 +24,17 @@ export function ProgressView({
   students,
   team,
   updatedAt,
+  calling,
 }: {
   token: string;
   title: string;
   students: AlStudent[];
   team: AlTeamMember[];
   updatedAt: string;
+  /** Calling from this link is switched on. */
+  calling: boolean;
 }) {
-  const [tab, setTab] = useState<"analytics" | "insights" | "team">("analytics");
+  const [tab, setTab] = useState<"analytics" | "insights" | "team" | "calls">("analytics");
   const [openId, setOpenId] = useState<string | null>(null);
   const analytics = useMemo(() => computeAlAnalytics(students, team), [students, team]);
 
@@ -51,6 +55,8 @@ export function ProgressView({
             { key: "analytics", label: "Analytics", onSelect: () => setTab("analytics") },
             { key: "insights", label: "Insights", onSelect: () => setTab("insights") },
             { key: "team", label: "Team", onSelect: () => setTab("team") },
+            // An open Calls tab stays through a failed refresh. The server still checks every call.
+            ...(calling || tab === "calls" ? [{ key: "calls", label: "Calls", onSelect: () => setTab("calls") }] : []),
           ]}
         />
       </header>
@@ -65,6 +71,7 @@ export function ProgressView({
       {tab === "team" && (
         <TeamLivePanel students={students} team={team} online={[]} connected={false} canManage={false} readOnly />
       )}
+      {tab === "calls" && <CallsTab token={token} students={students} team={team} />}
     </div>
   );
 }

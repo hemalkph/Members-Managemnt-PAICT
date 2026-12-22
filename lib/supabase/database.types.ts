@@ -2647,6 +2647,7 @@ export type Database = {
           public_token: string;
           progress_token: string | null;
           progress_contacts: boolean;
+          progress_calling: boolean;
           public_form_open: boolean;
           source_file_name: string;
           whatsapp_message: string;
@@ -2665,6 +2666,7 @@ export type Database = {
           public_token?: string;
           progress_token?: string | null;
           progress_contacts?: boolean;
+          progress_calling?: boolean;
           public_form_open?: boolean;
           source_file_name?: string;
           whatsapp_message?: string;
@@ -2683,6 +2685,7 @@ export type Database = {
           public_token?: string;
           progress_token?: string | null;
           progress_contacts?: boolean;
+          progress_calling?: boolean;
           public_form_open?: boolean;
           source_file_name?: string;
           whatsapp_message?: string;
@@ -4260,6 +4263,49 @@ export type Database = {
       al_progress_contact: {
         Args: { p_token: string; p_student: string };
         Returns: Json;
+      };
+      al_progress_calling_set: {
+        Args: { p_campaign: string; p_on: boolean };
+        Returns: undefined;
+      };
+      al_calls_board: {
+        Args: { p_token: string; p_device: string };
+        Returns: Json;
+      };
+      al_call_open: {
+        Args: { p_token: string; p_device: string; p_caller: string; p_student: string };
+        Returns: Json;
+      };
+      al_call_release: {
+        Args: { p_token: string; p_device: string; p_student: string };
+        Returns: undefined;
+      };
+      al_call_details: {
+        Args: {
+          p_token: string;
+          p_device: string;
+          p_caller: string;
+          p_student: string;
+          p_publish_ok: boolean | null;
+          p_photo_received: boolean;
+        };
+        Returns: undefined;
+      };
+      al_call_save: {
+        Args: {
+          p_token: string;
+          p_device: string;
+          p_caller: string;
+          p_id: string;
+          p_student: string;
+          p_kind: string;
+          p_age_seconds?: number;
+          p_outcome?: string | null;
+          p_call_back_at?: string | null;
+          p_note?: string;
+          p_undone?: boolean;
+        };
+        Returns: undefined;
       };
       al_progress_snapshot: {
         Args: { p_token: string };

@@ -1892,3 +1892,33 @@ export const postRoundAssignSchema = z.object({
   on: z.boolean().default(true),
 });
 export type PostRoundAssignInput = z.input<typeof postRoundAssignSchema>;
+
+/** The calling list on the no-login progress page (app/al-results/progress/[token]/calls). */
+const alCallerName = z.string().trim().min(2, "Add your name first").max(60, "Keep your name under 60 characters");
+export const alCallsRequestSchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("board"), device: uuid }),
+  z.object({ op: z.literal("open"), device: uuid, caller: alCallerName, student: uuid }),
+  z.object({ op: z.literal("release"), device: uuid, student: uuid }),
+  z.object({
+    op: z.literal("details"),
+    device: uuid,
+    caller: alCallerName,
+    student: uuid,
+    publishOk: z.boolean().nullable(),
+    photoReceived: z.boolean(),
+  }),
+  z.object({
+    op: z.literal("save"),
+    device: uuid,
+    caller: alCallerName,
+    id: uuid,
+    student: uuid,
+    kind: z.enum(["call", "whatsapp"]),
+    ageSeconds: z.number().int().min(0).max(100_000_000),
+    outcome: z.enum(["answered", "no_answer", "busy", "call_back", "wrong_number", "do_not_call"]).nullable(),
+    callBackAt: z.iso.datetime({ offset: true }).nullable(),
+    note: z.string().max(500, "Keep the note under 500 characters"),
+    undone: z.boolean(),
+  }),
+]);
+export type AlCallsRequest = z.infer<typeof alCallsRequestSchema>;
