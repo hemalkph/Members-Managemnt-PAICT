@@ -27,6 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 // Loaded only when first opened, so the page itself starts small.
 const AnalyticsLivePanel = dynamic(() => import("@/components/al-results/analytics-live-panel").then((m) => m.AnalyticsLivePanel), { ssr: false });
 const TeamLivePanel = dynamic(() => import("@/components/al-results/team-live-panel").then((m) => m.TeamLivePanel), { ssr: false });
+const ExportWorkbookDialog = dynamic(() => import("@/components/al-results/export-workbook-dialog").then((m) => m.ExportWorkbookDialog), { ssr: false });
 const HelpersDialog = dynamic(() => import("@/components/al-results/helpers-dialog").then((m) => m.HelpersDialog), { ssr: false });
 const AutoDistributeDialog = dynamic(() => import("@/components/al-results/auto-distribute-dialog").then((m) => m.AutoDistributeDialog), { ssr: false });
 const CreateBatchDialog = dynamic(() => import("@/components/al-results/campaign-dialogs").then((m) => m.CreateBatchDialog), { ssr: false });
@@ -141,6 +142,7 @@ export function AlResultsWorkspace({
   const [sendOpen, setSendOpen] = useState(false);
   const [helperOpen, setHelperOpen] = useState(false);
   const [helpersOpen, setHelpersOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const helper = useDoenetsHelper();
 
   // Dialogs and the drawer load their code only once they are first opened.
@@ -155,6 +157,7 @@ export function AlResultsWorkspace({
     send: sendOpen,
     helper: helperOpen,
     helpers: helpersOpen,
+    export: exportOpen,
     drawer: openStudentId !== null,
   };
   for (const [key, isOpen] of Object.entries(openFlags)) {
@@ -579,6 +582,7 @@ export function AlResultsWorkspace({
                 onMessage={() => setMessageOpen(true)}
                 onAskForResults={() => setSendOpen(true)}
                 onExportCsv={handleExportCsv}
+                onExportWorkbook={() => setExportOpen(true)}
               />
               )}
             </div>
@@ -887,6 +891,19 @@ export function AlResultsWorkspace({
             onMessaged={(id, at) =>
               setStudents((prev) => prev.map((s) => (s.id === id ? { ...s, messagedAt: at, lastContactedAt: at } : s)))
             }
+          />
+        )}
+
+        {campaignState && role !== "helper" && mounted("export") && (
+          <ExportWorkbookDialog
+            open={exportOpen}
+            onOpenChange={setExportOpen}
+            campaign={campaignState}
+            students={students}
+            filteredStudents={filteredStudents}
+            team={team}
+            exportedBy={currentUserName}
+            canIncludeContacts={canEdit}
           />
         )}
 

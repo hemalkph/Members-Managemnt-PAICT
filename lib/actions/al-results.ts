@@ -12,6 +12,7 @@ import {
   alCampaignCreateSchema,
   alCampaignSettingsSchema,
   alClaimNextSchema,
+  alExportLogSchema,
   alHelperSchema,
   alImportBatchSchema,
   alMessageSaveSchema,
@@ -27,6 +28,7 @@ import {
   type AlCampaignCreateInput,
   type AlCampaignSettingsInput,
   type AlClaimNextInput,
+  type AlExportLogInput,
   type AlHelperInput,
   type AlImportBatchInput,
   type AlMessageSaveInput,
@@ -608,4 +610,19 @@ export async function submitPublicAlResultAction(
     message: "Your A/L result has been submitted to the PA ICT team for verification!",
     data: { submissionId: row?.submission_id ?? "" },
   };
+}
+
+/** The workbook is made in the browser; this only writes who exported it, how many students, and if contacts were in it. */
+export async function logAlExportAction(input: AlExportLogInput): Promise<ActionResult> {
+  const ctx = await getActionContext({ page: "al_results", edit: input.contacts === true });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = alExportLogSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { error } = await ctx.supabase.rpc("al_results_log_export", {
+    p_campaign_id: parsed.data.campaign_id,
+    p_students: parsed.data.students,
+    p_contacts: parsed.data.contacts,
+  });
+  return error ? { ok: false, error: friendlyDbError(error) } : { ok: true };
 }
