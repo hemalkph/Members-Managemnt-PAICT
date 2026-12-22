@@ -1,7 +1,8 @@
 // What goes in the A/L Excel file, as plain data. workbook-xlsx.ts turns it into the file.
 
 import { colomboDate, computeAlAnalytics, type GroupResultStat } from "@/lib/al-results/analytics";
-import { alColumn, byZ, type AlColumnFormat } from "@/lib/al-results/export";
+import { alColumn, type AlCalls, type AlColumnFormat } from "@/lib/al-results/export";
+import { byZ } from "@/lib/al-results/order";
 import { CHECK_STATUS_META, isResultRecorded, type AlStudent, type AlTeamMember } from "@/lib/al-results/types";
 import type { ExportColumn } from "@/lib/marks/export";
 
@@ -60,6 +61,8 @@ export type AlWorkbookInput = {
   sheets: AlWorkbookSheets;
   /** For the sheets that list students. The caller allows contact columns for A/L editors only. */
   columns: ExportColumn[];
+  /** Needed only when a call column is chosen. */
+  calls?: AlCalls;
   now: Date;
 };
 
@@ -118,7 +121,7 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
     return known ? [{ ...known, header: heading.trim() }] : [];
   });
   const columns: AlSheetColumn[] = chosen.map(({ header, key, width, format }) => ({ header, key, width, format }));
-  const row = (s: AlStudent): AlSheetRow => Object.fromEntries(chosen.map((c) => [c.key, c.value(s, memberNames)]));
+  const row = (s: AlStudent): AlSheetRow => Object.fromEntries(chosen.map((c) => [c.key, c.value(s, memberNames, input.calls)]));
 
   const titled = (what: string) => `${what}, ${input.title}`;
   const out: AlSheet[] = [];

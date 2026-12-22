@@ -4,7 +4,7 @@ import { useState } from "react";
 import { GradeTile } from "@/components/al-results/grade-tile";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { byZ } from "@/lib/al-results/export";
+import { byZ } from "@/lib/al-results/order";
 import type { AlStudent } from "@/lib/al-results/types";
 import { count, students as studentsText } from "./parts";
 

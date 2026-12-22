@@ -7,7 +7,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import type pg from "pg";
 import { actAs, asOwner, createPerson, outcome, session, type Actor } from "./helpers";
 
-const MIGRATION = "supabase/migrations/20270212000122_al_calls.sql";
+// 123 replaces two functions of 122, so running 122 again must be followed by 123.
+const MIGRATIONS = ["20270212000122_al_calls.sql", "20270213000123_al_calls_team.sql"];
 type Person = Actor & { id: string };
 
 let db: pg.Client;
@@ -89,8 +90,7 @@ describe("A/L Results calling list", () => {
     const id = randomUUID();
     expect(await save({ id })).toBe("ok");
     await asOwner(db);
-    await db.query(readFileSync(MIGRATION, "utf8"));
-    await db.query(readFileSync(MIGRATION, "utf8"));
+    for (const file of [...MIGRATIONS, ...MIGRATIONS]) await db.query(readFileSync(`supabase/migrations/${file}`, "utf8"));
     expect(await call(id)).toBeTruthy();
   });
 

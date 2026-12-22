@@ -2639,6 +2639,45 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      al_calls: {
+        Row: {
+          id: string;
+          campaign_id: string;
+          student_id: string;
+          caller: string;
+          device: string;
+          user_id: string | null;
+          kind: string;
+          outcome: string | null;
+          call_back_at: string | null;
+          note: string;
+          started_at: string;
+          saved_at: string;
+          finished_at: string | null;
+          undone_at: string | null;
+        };
+        // Written only by the database functions.
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      al_call_cards: {
+        Row: {
+          student_id: string;
+          campaign_id: string;
+          held_by: string | null;
+          held_device: string | null;
+          held_until: string | null;
+          publish_ok: boolean | null;
+          photo_received: boolean;
+          details_by: string | null;
+          details_at: string | null;
+        };
+        // Written only by the database functions.
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       al_campaigns: {
         Row: {
           id: string;
@@ -4266,6 +4305,16 @@ export type Database = {
       };
       al_progress_calling_set: {
         Args: { p_campaign: string; p_on: boolean };
+        Returns: undefined;
+      };
+      al_call_fix: {
+        Args: {
+          p_call: string;
+          p_outcome: string | null;
+          p_call_back_at: string | null;
+          p_note: string;
+          p_removed: boolean;
+        };
         Returns: undefined;
       };
       al_calls_board: {

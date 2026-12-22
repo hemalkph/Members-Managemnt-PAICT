@@ -36,10 +36,12 @@ import {
   type AlRejectSubmissionInput,
   type AlStudentResultSaveInput,
 } from "@/lib/core/validation";
+import type { CallKind, CallLog, CallOutcome } from "@/lib/al-results/calls";
 import type { AlContact } from "@/lib/al-results/contact";
 import { classifyStudentNic } from "@/lib/al-results/parse-students";
 import { formatResultSummary, isIctSubjectName } from "@/lib/al-results/types";
 import { normalizeWaPhone } from "@/lib/fees/phone";
+import { allRows } from "@/lib/supabase/all-rows";
 import type { TablesUpdate } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -189,6 +191,50 @@ export async function getAlProgressContactAction(token: string, studentId: strin
   const { data, error } = await supabase.rpc("al_progress_contact", { p_token: link.data, p_student: student.data });
   if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, data: data as AlContact | null };
+}
+
+/** The batch's calls for the export columns: no numbers and no notes. */
+export async function getAlCallLogAction(campaignId: string): Promise<ActionResult<CallLog>> {
+  const ctx = await alActionContext();
+  if (!ctx || ctx.role === "helper") return { ok: false, error: NOT_ALLOWED };
+  const parsed = uuid.safeParse(campaignId);
+  if (!parsed.success) return { ok: false, error: "Invalid campaign id." };
+  try {
+    const [calls, cards] = await Promise.all([
+      allRows((from, to) =>
+        ctx.supabase
+          .from("al_calls")
+          .select("student_id, kind, outcome, caller, started_at")
+          .eq("campaign_id", parsed.data)
+          .is("undone_at", null)
+          .order("id")
+          .range(from, to),
+      ),
+      allRows((from, to) =>
+        ctx.supabase
+          .from("al_call_cards")
+          .select("student_id, publish_ok, photo_received")
+          .eq("campaign_id", parsed.data)
+          .order("student_id")
+          .range(from, to),
+      ),
+    ]);
+    return {
+      ok: true,
+      data: {
+        rows: calls.map((k) => ({
+          studentId: k.student_id,
+          kind: k.kind as CallKind,
+          outcome: k.outcome as CallOutcome | null,
+          caller: k.caller,
+          startedAt: k.started_at,
+        })),
+        cards: cards.map((c) => ({ studentId: c.student_id, publishOk: c.publish_ok, photoReceived: c.photo_received })),
+      },
+    };
+  } catch {
+    return { ok: false, error: "Could not read the calls" };
+  }
 }
 
 export async function importAlStudentsBatchAction(

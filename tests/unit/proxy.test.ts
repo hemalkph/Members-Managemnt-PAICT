@@ -89,6 +89,15 @@ describe("updateSession", () => {
     expect(save.cookies.get(LAST_ACTIVE_COOKIE)).toBeDefined();
   });
 
+  it("does not count the A/L calling list refreshing as activity, but counts saving a call", async () => {
+    mockClaims.mockResolvedValue({ data: { claims: { sub: "user-1" } } });
+    const cookies = { [LAST_ACTIVE_COOKIE]: String(Date.now() - 1000) };
+    const poll = await updateSession(makeRequest("/api/al-results/calls/x", { cookies }));
+    expect(poll.cookies.get(LAST_ACTIVE_COOKIE)).toBeUndefined();
+    const save = await updateSession(makeRequest("/api/al-results/calls/x", { method: "POST", cookies }));
+    expect(save.cookies.get(LAST_ACTIVE_COOKIE)).toBeDefined();
+  });
+
   it("does not refresh the activity cookie on Next.js 16 prefetch variants", async () => {
     mockClaims.mockResolvedValue({ data: { claims: { sub: "user-1" } } });
     const freshTs = String(Date.now() - 10_000);

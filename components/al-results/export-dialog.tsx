@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { SuffixNumberInput } from "@/components/21st/suffix-number-input";
 import { StatefulButton } from "@/components/aceternity/stateful-button";
@@ -12,19 +12,22 @@ import { RubberSegment } from "@/components/reactbits/rubber-segment";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { logAlExportAction } from "@/lib/actions/al-results";
+import { getAlCallLogAction, logAlExportAction } from "@/lib/actions/al-results";
 import { colomboDate } from "@/lib/al-results/analytics";
+import { callSummaries } from "@/lib/al-results/calls";
 import {
   AL_EVERYONE,
   alAllColumns,
   alCells,
   alFiltersInWords,
+  alHasCalls,
   alHasContacts,
   alUsualColumns,
   pickAlStudents,
   readAlColumns,
   toAlCsv,
   withoutContacts,
+  type AlCalls,
   type AlExportFilters,
   type AlExportKind,
   type AlExportSort,
@@ -100,6 +103,19 @@ export function ExportDialog({
   const [range, setRange] = useState({ from: "", to: "" });
   const [sort, setSort] = useState<AlExportSort>("z");
   const [error, setError] = useState<string | null>(null);
+  const [calls, setCalls] = useState<AlCalls>();
+  const [callsFailed, setCallsFailed] = useState(false);
+  const readCalls = useCallback(async () => {
+    const res = await getAlCallLogAction(campaign.id).catch(() => null);
+    if (res?.ok && res.data) setCalls(callSummaries(res.data));
+    setCallsFailed(!res?.ok);
+  }, [campaign.id]);
+  const needsCalls = alHasCalls(columns[kind]);
+  // Read once a call column is chosen, so the other exports never wait for it.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- set only once the server answers
+    if (needsCalls) void readCalls();
+  }, [needsCalls, readCalls]);
 
   const names = useMemo(() => new Map(team.map((m) => [m.id, m.fullName])), [team]);
   const streams = useMemo(() => distinct(students.map((s) => s.stream)), [students]);
@@ -140,7 +156,7 @@ export function ExportDialog({
       const which = [onPage && "the list as filtered on the page", words].filter(Boolean).join(", ");
       const file =
         kind === "csv"
-          ? toAlCsv(picked, chosen, names)
+          ? toAlCsv(picked, chosen, names, calls)
           : await writeAlWorkbook(
               buildAlWorkbook({
                 title: campaign.title,
@@ -151,6 +167,7 @@ export function ExportDialog({
                 team,
                 sheets,
                 columns: chosen,
+                calls,
                 now,
               }),
             );
@@ -363,7 +380,7 @@ export function ExportDialog({
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {alCells(picked.slice(0, SHOWN), chosen, names).map((line, i) => (
+                {alCells(picked.slice(0, SHOWN), chosen, names, calls).map((line, i) => (
                   <tr key={picked[i].id}>
                     {line.map((v, at) => (
                       <td
@@ -397,8 +414,30 @@ export function ExportDialog({
               {problem ?? error}
             </p>
           )}
+          {needsCalls && !calls && (
+            <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
+              {callsFailed ? (
+                <>
+                  Could not read the calls for this file
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setCallsFailed(false);
+                      void readCalls();
+                    }}
+                  >
+                    Try again
+                  </Button>
+                </>
+              ) : (
+                <span className="text-muted-foreground">Getting the calls</span>
+              )}
+            </div>
+          )}
           <div className="flex justify-end">
-            <StatefulButton onClick={download} disabled={Boolean(problem) || !picked.length} doneLabel="Downloaded">
+            <StatefulButton onClick={download} disabled={Boolean(problem) || !picked.length || (needsCalls && !calls)} doneLabel="Downloaded">
               Download
             </StatefulButton>
           </div>

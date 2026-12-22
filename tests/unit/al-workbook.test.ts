@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeAlAnalytics } from "@/lib/al-results/analytics";
 import { AL_EVERYONE, alAllColumns, alUsualColumns, pickAlStudents } from "@/lib/al-results/export";
+import { NO_CALLS } from "@/lib/al-results/calls";
 import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
 import { buildAlWorkbook, DEFAULT_AL_SHEETS, rankByZ, type AlSheet, type AlWorkbookSheets } from "@/lib/al-results/workbook";
 import { makeStudent } from "./al-fixtures";
@@ -160,6 +161,26 @@ describe("the A/L workbook", () => {
     expect(sheet(all, "All results").rows.map((r) => r.name)).toEqual(["Done"]);
     expect(sheet(all, "Not collected yet").rows.map((r) => [r.name, r.status, r.assigned])).toEqual([
       ["Waiting", "Not checked", "Member Example"],
+    ]);
+  });
+
+  it("puts the call columns on the student sheets, with tries as a number", () => {
+    const all = buildAlWorkbook({
+      title: "2026 batch",
+      examYear: 2026,
+      exportedBy: "Editor Example",
+      studentsLabel: "All students",
+      students: [found({ id: "called", zScore: 2 }), found({ id: "new", zScore: 1 })],
+      team,
+      sheets: DEFAULT_AL_SHEETS,
+      columns: [{ key: "callStatus", heading: "Call" }, { key: "callAttempts", heading: "Tries" }],
+      calls: new Map([["called", { ...NO_CALLS, status: "Busy or switched off", attempts: 2 }]]),
+      now: NOW,
+    });
+    expect(headers(sheet(all, "Top 50"))).toEqual(["Rank", "Call", "Tries"]);
+    expect(sheet(all, "Top 50").rows).toEqual([
+      { rank: 1, callStatus: "Busy or switched off", callAttempts: 2 },
+      { rank: 2, callStatus: "Not called", callAttempts: 0 },
     ]);
   });
 

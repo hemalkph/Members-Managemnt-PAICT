@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { withDrafts, type CallBoard, type CallCard, type CallDraft } from "@/lib/al-results/calls";
+import { withDrafts, type CallBoard, type CallCard, type CallDraft, type CallFix, type CallHistoryRow } from "@/lib/al-results/calls";
 import type { AlCallsRequest } from "@/lib/core/validation";
 
 const REFRESH_MS = 20_000;
@@ -32,40 +32,57 @@ function readDrafts(key: string): CallDraft[] {
     return [];
   }
 }
-function deviceId(): string {
-  const known = read(DEVICE_KEY);
+function deviceId(key: string): string {
+  const known = read(key);
   if (known) return known;
   const id = crypto.randomUUID();
-  write(DEVICE_KEY, id);
+  write(key, id);
   return id;
 }
 
-type Answer = { ok: true; board: CallBoard | null; card?: CallCard } | { ok: false; again: boolean; error: string };
+/** The signed-in person. Without one, this is the no-login progress page. */
+export type CallsMember = { id: string; name: string; canEdit: boolean };
+
+type Answer =
+  | { ok: true; board: CallBoard | null; card?: CallCard; history?: CallHistoryRow[] }
+  | { ok: false; again: boolean; error: string };
 type WithoutDevice<T> = T extends unknown ? Omit<T, "device"> : never;
 
-async function ask(token: string, body: AlCallsRequest): Promise<Answer> {
+async function ask(batch: string, member: boolean, body: AlCallsRequest): Promise<Answer> {
   try {
-    const res = await fetch(`/al-results/progress/${token}/calls`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      // Still arrives when the phone app takes over the screen right after the tap.
-      keepalive: true,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const url = member ? `/api/al-results/calls/${batch}` : `/al-results/progress/${batch}/calls`;
+    const res = await (member && body.op === "board"
+      ? // A GET, so a page left open still signs out after a while.
+        fetch(url, { headers: { "x-calls-device": body.device }, cache: "no-store", signal })
+      : fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+          // Still arrives when the phone app takes over the screen right after the tap.
+          keepalive: true,
+          signal,
+        }));
     const data = await res.json().catch(() => null);
     if (res.ok && data) return { ok: true, ...data };
+    if (res.status === 401) return { ok: false, again: true, error: "You are signed out, so sign in again" };
     return { ok: false, again: res.status !== 400, error: (res.status === 400 && data?.error) || "No connection right now" };
   } catch {
     return { ok: false, again: true, error: "No connection right now" };
   }
 }
 
-/** The calls of one batch: what the server has, with this browser's unsent calls laid over it. */
-export function useCalls(token: string) {
-  const draftsKey = `al-calls:${token}`;
-  const [device] = useState(deviceId);
-  const [caller, setCallerState] = useState(() => read(CALLER_KEY) ?? "");
+/**
+ * The calls of one batch: what the server has, with this browser's unsent calls laid over it.
+ * `batch` is the progress link's token, or the batch id for a signed-in member.
+ */
+export function useCalls(batch: string, member?: CallsMember) {
+  const signedIn = Boolean(member);
+  // People sharing a computer never send or change each other's calls.
+  const own = member ? `:${member.id}` : "";
+  const draftsKey = `al-calls:${batch}${own}`;
+  const [device] = useState(() => deviceId(DEVICE_KEY + own));
+  const [caller, setCallerState] = useState(() => member?.name ?? read(CALLER_KEY) ?? "");
   const [board, setBoard] = useState<CallBoard | null>(null);
   const [drafts, setDraftsState] = useState(() => readDrafts(draftsKey));
   const [problem, setProblem] = useState<string | null>(null);
@@ -95,7 +112,7 @@ export function useCalls(token: string) {
   const request = useCallback(
     async (body: WithoutDevice<AlCallsRequest>) => {
       const turn = ++asked.current;
-      const answer = await ask(token, { ...body, device } as AlCallsRequest);
+      const answer = await ask(batch, signedIn, { ...body, device } as AlCallsRequest);
       // A slow older answer never replaces a newer list.
       if (answer.ok && answer.board && turn > drawn.current) {
         drawn.current = turn;
@@ -103,7 +120,7 @@ export function useCalls(token: string) {
       }
       return answer;
     },
-    [token, device],
+    [batch, signedIn, device],
   );
 
   const send = useCallback(
@@ -193,6 +210,10 @@ export function useCalls(token: string) {
     saveDetails: useCallback(
       (student: string, details: { publishOk: boolean | null; photoReceived: boolean }) =>
         request({ op: "details", caller: callerNow.current, student, ...details }),
+      [request],
+    ),
+    fix: useCallback(
+      (student: string, { callId, ...changes }: CallFix) => request({ op: "fix", student, call: callId, ...changes }),
       [request],
     ),
   };

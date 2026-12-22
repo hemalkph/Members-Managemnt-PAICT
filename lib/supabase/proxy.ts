@@ -21,8 +21,9 @@ function isPrefetch(request: NextRequest) {
   );
 }
 
-/** The Marks desk asks for news by itself, so reading it must not count as someone being there. */
-const isPoll = (request: NextRequest) => request.method === "GET" && request.nextUrl.pathname.startsWith("/api/marks/");
+/** The Marks desk and the A/L calling list ask for news by themselves, so reading them must not count as someone being there. */
+const isPoll = (request: NextRequest) =>
+  request.method === "GET" && ["/api/marks/", "/api/al-results/calls/"].some((p) => request.nextUrl.pathname.startsWith(p));
 
 /** Refreshes the Supabase session cookie, enforces the idle timeout, and guards private pages. */
 export async function updateSession(request: NextRequest) {

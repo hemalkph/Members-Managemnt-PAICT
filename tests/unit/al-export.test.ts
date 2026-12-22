@@ -4,6 +4,7 @@ import {
   alAllColumns,
   alCells,
   alFiltersInWords,
+  alHasCalls,
   alHasContacts,
   alUsualColumns,
   pickAlStudents,
@@ -11,6 +12,7 @@ import {
   toAlCsv,
   withoutContacts,
 } from "@/lib/al-results/export";
+import { NO_CALLS } from "@/lib/al-results/calls";
 import type { AlStudent } from "@/lib/al-results/types";
 import { makeStudent } from "./al-fixtures";
 
@@ -120,5 +122,34 @@ describe("the A/L CSV", () => {
   it("lists subjects together or one by one", () => {
     const s = found({ subjects: [{ name: "Physics", grade: "b" }, { name: "ICT", grade: "A" }] });
     expect(alCells([s], cols("subjects", "subject2", "grade2", "subject3"), names)).toEqual([["Physics B, ICT A", "ICT", "A", ""]]);
+  });
+});
+
+describe("the call columns", () => {
+  const CALLS = ["callStatus", "callAttempts", "lastCalled", "lastCaller", "publishOk", "photoReceived"];
+  const list = [found({ id: "called" }), found({ id: "new" })];
+  const calls = new Map([
+    ["called", { ...NO_CALLS, status: "Answered", attempts: 2, lastCalled: "2026-12-23 10:15", lastCaller: "=Nimal", publishOk: false, photoReceived: true }],
+  ]);
+
+  it("are offered to everyone but not chosen at first, and are not contact details", () => {
+    expect(keys(alAllColumns(false))).toEqual(expect.arrayContaining(CALLS));
+    expect(alHasCalls(alUsualColumns("xlsx"))).toBe(false);
+    expect(alHasCalls(alUsualColumns("csv"))).toBe(false);
+    expect(alHasCalls(cols("callStatus"))).toBe(true);
+    expect(alHasContacts(cols(...CALLS))).toBe(false);
+  });
+
+  it("say who was called and who was not", () => {
+    expect(alCells(list, cols(...CALLS), names, calls)).toEqual([
+      ["Answered", "2", "2026-12-23 10:15", "=Nimal", "No", "Yes"],
+      ["Not called", "0", "", "", "Not asked", "No"],
+    ]);
+    // A caller's name is typed on the no-login page, so it must never run as a formula.
+    expect(toAlCsv(list, cols("lastCaller"), names, calls)).toContain("'=Nimal");
+  });
+
+  it("stay empty until the calls are read, never a wrong Not called", () => {
+    expect(alCells(list, cols(...CALLS), names)).toEqual([Array(6).fill(""), Array(6).fill("")]);
   });
 });
