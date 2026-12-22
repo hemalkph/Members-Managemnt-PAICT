@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
+import { computeAlAnalytics } from "@/lib/al-results/analytics";
 import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
 import { makeStudent } from "./al-fixtures";
 
@@ -97,21 +97,5 @@ describe("A/L results analytics & CSV export", () => {
     expect(summary.statusCounts.find((x) => x.status === "no_answer")?.count).toBe(1);
     expect(summary.statusCounts.reduce((n, x) => n + x.count, 0)).toBe(6);
     expect(summary.statusCounts[0].status).toBe("found");
-  });
-
-  test("negative Z-scores stay numbers in the CSV", () => {
-    const csv = alStudentsToCsv([makeStudent({ zScore: -0.5123 })], new Map());
-    expect(csv).toContain(",-0.5123,");
-    expect(csv).not.toContain("'-0.5123");
-  });
-
-  test("escapes CSV formula injection prefixes cleanly", () => {
-    const csv = alStudentsToCsv(
-      [makeStudent({ fullName: "=HYPERLINK(\"bad\")", followupNotes: "+cmd|note" })],
-      new Map([["m1", "Nimal"]]),
-    );
-    expect(csv.startsWith("\uFEFF")).toBe(true);
-    expect(csv).toContain("'=HYPERLINK");
-    expect(csv).toContain("'+cmd|note");
   });
 });

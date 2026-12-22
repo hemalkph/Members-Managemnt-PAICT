@@ -3,7 +3,6 @@
 import {
   ChevronDownIcon,
   DownloadIcon,
-  FileSpreadsheetIcon,
   ChartColumnIcon,
   FileUpIcon,
   Link2Icon,
@@ -35,8 +34,7 @@ export function BatchToolsMenu({
   onAutoSplit,
   onMessage,
   onAskForResults,
-  onExportCsv,
-  onExportWorkbook,
+  onExport,
 }: {
   canEdit: boolean;
   hasCampaign: boolean;
@@ -48,8 +46,7 @@ export function BatchToolsMenu({
   onAutoSplit: () => void;
   onMessage: () => void;
   onAskForResults: () => void;
-  onExportCsv: () => void;
-  onExportWorkbook: () => void;
+  onExport: () => void;
 }) {
   const editCampaign = canEdit && hasCampaign;
   if (!canEdit && !(hasCampaign && hasStudents)) return null;
@@ -113,13 +110,9 @@ export function BatchToolsMenu({
         {hasCampaign && hasStudents && (
           <>
             {canEdit && <DropdownMenuSeparator />}
-            <DropdownMenuItem onSelect={onExportWorkbook}>
-              <FileSpreadsheetIcon />
-              Export to Excel
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onExportCsv}>
+            <DropdownMenuItem onSelect={onExport}>
               <DownloadIcon />
-              Export CSV
+              Export
             </DropdownMenuItem>
           </>
         )}

@@ -27,7 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 // Loaded only when first opened, so the page itself starts small.
 const AnalyticsLivePanel = dynamic(() => import("@/components/al-results/analytics-live-panel").then((m) => m.AnalyticsLivePanel), { ssr: false });
 const TeamLivePanel = dynamic(() => import("@/components/al-results/team-live-panel").then((m) => m.TeamLivePanel), { ssr: false });
-const ExportWorkbookDialog = dynamic(() => import("@/components/al-results/export-workbook-dialog").then((m) => m.ExportWorkbookDialog), { ssr: false });
+const ExportDialog = dynamic(() => import("@/components/al-results/export-dialog").then((m) => m.ExportDialog), { ssr: false });
 const HelpersDialog = dynamic(() => import("@/components/al-results/helpers-dialog").then((m) => m.HelpersDialog), { ssr: false });
 const AutoDistributeDialog = dynamic(() => import("@/components/al-results/auto-distribute-dialog").then((m) => m.AutoDistributeDialog), { ssr: false });
 const CreateBatchDialog = dynamic(() => import("@/components/al-results/campaign-dialogs").then((m) => m.CreateBatchDialog), { ssr: false });
@@ -49,7 +49,7 @@ import {
   updateAlCampaignSettingsAction,
 } from "@/lib/actions/al-results";
 import { alCanCheckAgain, alCheckAgainTargets, alCheckedAgain } from "@/lib/al-results/check-again";
-import { alFoundToday, alStudentsToCsv, computeAlAnalytics } from "@/lib/al-results/analytics";
+import { alFoundToday, computeAlAnalytics } from "@/lib/al-results/analytics";
 import { mergeAlChanges } from "@/lib/al-results/live-merge";
 import type { AlRole } from "@/lib/al-results/role";
 import { alVisibleParts, ARROW_KEY_WIDGETS, canStepStudents, type AlTabKey } from "@/lib/al-results/panel-rules";
@@ -157,7 +157,6 @@ export function AlResultsWorkspace({
     send: sendOpen,
     helper: helperOpen,
     helpers: helpersOpen,
-    export: exportOpen,
     drawer: openStudentId !== null,
   };
   for (const [key, isOpen] of Object.entries(openFlags)) {
@@ -387,21 +386,6 @@ export function AlResultsWorkspace({
     else toast.error(res ? res.error : "Could not bring back. Check the connection and try again");
   }
 
-  function handleExportCsv() {
-    if (!campaignState) return;
-    const csv = alStudentsToCsv(filteredStudents, memberNameById);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `PAICT_${campaignState.examYear}_AL_Results_${filteredStudents.length}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    toast.success(`Exported ${filteredStudents.length.toLocaleString()} students to CSV`);
-  }
-
   function handleTogglePublicForm(nextOpen: boolean) {
     if (!campaignState) return;
     startTransition(async () => {
@@ -581,8 +565,7 @@ export function AlResultsWorkspace({
                 onAutoSplit={() => setDistributeOpen(true)}
                 onMessage={() => setMessageOpen(true)}
                 onAskForResults={() => setSendOpen(true)}
-                onExportCsv={handleExportCsv}
-                onExportWorkbook={() => setExportOpen(true)}
+                onExport={() => setExportOpen(true)}
               />
               )}
             </div>
@@ -894,10 +877,9 @@ export function AlResultsWorkspace({
           />
         )}
 
-        {campaignState && role !== "helper" && mounted("export") && (
-          <ExportWorkbookDialog
-            open={exportOpen}
-            onOpenChange={setExportOpen}
+        {campaignState && role !== "helper" && exportOpen && (
+          <ExportDialog
+            onClose={() => setExportOpen(false)}
             campaign={campaignState}
             students={students}
             filteredStudents={filteredStudents}

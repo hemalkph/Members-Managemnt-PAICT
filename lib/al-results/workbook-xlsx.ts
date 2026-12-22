@@ -5,6 +5,7 @@ import { PAYSLIP_ORGANISATION } from "@/lib/core/config";
 const FORMATS: Partial<Record<NonNullable<AlSheetColumn["format"]>, string>> = {
   z: "0.0000",
   int: "#,##0",
+  dec: "#,##0.0",
   pct: "0.0%",
   rank: "0",
 };

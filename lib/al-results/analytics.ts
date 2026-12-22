@@ -1,10 +1,7 @@
-// Pure analytics, leaderboard ranking, team progress summary, and formula-safe CSV export
-// for collected G.C.E. A/L results.
+// Pure analytics, leaderboard ranking and team progress summary for collected G.C.E. A/L results.
 
 import {
-  CHECK_STATUS_META,
   isResultRecorded,
-  NIC_STATUS_META,
   SHY_META,
   type AlCheckStatus,
   type AlShyBucket,
@@ -313,110 +310,6 @@ export function computeAlAnalytics(students: AlStudent[], team: AlTeamMember[], 
     collectedLast7Days: trend.last7,
     statusCounts: STATUS_ORDER.map((status) => ({ status, count: statusTally.get(status) ?? 0 })),
   };
-}
-
-/** Formula-injection-safe CSV cell serializer. */
-function csvCell(value: unknown): string {
-  let str = value === null || value === undefined ? "" : String(value);
-  // Plain numbers such as a negative Z-score are safe; only text can start a formula.
-  if (/^[=+\-@\t\r]/.test(str) && !/^-?\d+(\.\d+)?$/.test(str)) {
-    str = `'${str}`;
-  }
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
-/** Export filtered or full A/L students + structured results to UTF-8 BOM CSV for Excel. */
-export function alStudentsToCsv(students: AlStudent[], memberNames: Map<string, string>): string {
-  const headers = [
-    "Student Name",
-    "DoE Official Name",
-    "Shy",
-    "NIC",
-    "NIC Status",
-    "DoE Exam Index",
-    "Stream",
-    "ICT Grade",
-    "Result Summary",
-    "Subject 1",
-    "Grade 1",
-    "Subject 2",
-    "Grade 2",
-    "Subject 3",
-    "Grade 3",
-    "General English",
-    "Common General Test",
-    "Z-Score",
-    "District Rank",
-    "Island Rank",
-    "Status",
-    "Verified",
-    "Result Source",
-    "Assigned To",
-    "District",
-    "School",
-    "Institute",
-    "Mobile",
-    "WhatsApp",
-    "Email",
-    "Enrollments",
-    "Live Sessions",
-    "Recordings",
-    "Study Hours",
-    "Merged Accounts",
-    "Notes",
-  ];
-
-  const lines = [headers.map(csvCell).join(",")];
-
-  for (const s of students) {
-    const s1 = s.subjects[0];
-    const s2 = s.subjects[1];
-    const s3 = s.subjects[2];
-    const row = [
-      s.fullName,
-      s.doeName,
-      SHY_META[s.shyBucket]?.label ?? s.shyBucket,
-      s.nic,
-      NIC_STATUS_META[s.nicStatus]?.label ?? s.nicStatus,
-      s.examIndexNumber,
-      s.stream,
-      s.ictGrade,
-      s.resultSummary,
-      s1?.name ?? "",
-      s1?.grade ?? "",
-      s2?.name ?? "",
-      s2?.grade ?? "",
-      s3?.name ?? "",
-      s3?.grade ?? "",
-      s.generalEnglishGrade,
-      s.commonGeneralTest,
-      s.zScore !== null ? s.zScore.toFixed(4) : "",
-      s.districtRank ?? "",
-      s.islandRank ?? "",
-      CHECK_STATUS_META[s.checkStatus]?.label ?? s.checkStatus,
-      s.resultVerified ? "Yes" : "No",
-      s.resultSource ?? "",
-      s.assignedTo ? (memberNames.get(s.assignedTo) ?? "") : "",
-      s.district,
-      s.school,
-      s.institute,
-      s.mobile,
-      s.whatsapp,
-      s.email,
-      s.enrollments,
-      s.liveSessions,
-      s.recordingsWatched,
-      s.studyHours,
-      s.mergedCount,
-      s.followupNotes,
-    ];
-    lines.push(row.map(csvCell).join(","));
-  }
-
-  return `\uFEFF${lines.join("\r\n")}`;
 }
 
 /** Results this member recorded today (Sri Lanka date). */
