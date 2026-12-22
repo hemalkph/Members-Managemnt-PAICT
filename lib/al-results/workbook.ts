@@ -34,11 +34,17 @@ export const DEFAULT_AL_SHEETS: AlWorkbookSheets = {
   notCollected: false,
 };
 
-export type AlSheetColumn = { header: string; key: string; width: number; format?: "z" | "int" | "pct" };
+export type AlSheetColumn = { header: string; key: string; width: number; format?: "z" | "int" | "pct" | "grade" | "rank" };
 export type AlSheetRow = Record<string, string | number | null>;
+/** Sheets of one kind share a colour, so their tabs are easy to find. */
+export type AlSheetTone = "blue" | "green" | "amber" | "teal" | "purple" | "gray" | "red";
 export type AlSheet = {
   name: string;
-  /** Plain lines above the table. */
+  title: string;
+  tone: AlSheetTone;
+  /** Big numbers above the table, one per column. */
+  tiles?: { label: string; value: number; tone: AlSheetTone }[];
+  /** Plain lines under the title. */
   intro: string[];
   columns: AlSheetColumn[];
   rows: AlSheetRow[];
@@ -85,11 +91,11 @@ export function rankByZ(students: AlStudent[]): { student: AlStudent; rank: numb
 const STUDENT_COLUMNS: AlSheetColumn[] = [
   { header: "Name", key: "name", width: 32 },
   { header: "Stream", key: "stream", width: 24 },
-  { header: "ICT", key: "ict", width: 8 },
-  { header: "Z-score", key: "z", width: 11, format: "z" },
+  { header: "ICT", key: "ict", width: 8, format: "grade" },
+  { header: "Z-score", key: "z", width: 14, format: "z" },
   { header: "District rank", key: "districtRank", width: 14, format: "int" },
   { header: "Island rank", key: "islandRank", width: 13, format: "int" },
-  { header: "General English", key: "english", width: 17 },
+  { header: "General English", key: "english", width: 17, format: "grade" },
   { header: "Results", key: "results", width: 14 },
   { header: "District", key: "district", width: 16 },
   { header: "School", key: "school", width: 32 },
@@ -106,9 +112,11 @@ const CONTACT_COLUMNS: AlSheetColumn[] = [
 
 const pct = (n: number) => n / 100;
 
-function groupSheet(name: string, header: string, groups: GroupResultStat[]): AlSheet {
+function groupSheet(name: string, title: string, header: string, groups: GroupResultStat[]): AlSheet {
   return {
     name,
+    title,
+    tone: "teal",
     intro: [],
     columns: [
       { header, key: "label", width: 28 },
@@ -158,21 +166,29 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
     ...(contacts && { mobile: s.mobile, whatsapp: s.whatsapp, email: s.email, nic: s.nic }),
   });
 
+  const titled = (what: string) => `${what}, ${input.title}`;
   const out: AlSheet[] = [];
 
   if (sheets.summary) {
     const share = (part: number, whole: number) => (whole > 0 ? part / whole : null);
     out.push({
       name: "Summary",
+      title: `${input.title} (${input.examYear} A/L)`,
+      tone: "blue",
+      tiles: [
+        { label: "Students", value: a.totalStudents, tone: "blue" },
+        { label: "Results collected", value: a.collectedCount, tone: "teal" },
+        { label: "ICT A", value: a.ictACount, tone: "green" },
+        { label: "ICT B", value: a.ictBCount, tone: "purple" },
+      ],
       intro: [
-        `${input.title} (${input.examYear} A/L)`,
         `Exported ${colomboDate(now)} ${colomboTime(now)} by ${input.exportedBy}`,
         `Students in this file: ${input.studentsLabel}`,
       ],
       columns: [
         { header: "Group", key: "group", width: 20 },
-        { header: "Measure", key: "measure", width: 26 },
-        { header: "Count", key: "count", width: 11, format: "int" },
+        { header: "Measure", key: "measure", width: 26, format: "grade" },
+        { header: "Count", key: "count", width: 20, format: "int" },
         { header: "Share", key: "share", width: 20, format: "pct" },
       ],
       rows: [
@@ -204,6 +220,8 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
     const share = a.ictRecordedCount > 0 ? Math.round((both / a.ictRecordedCount) * 1000) / 10 : 0;
     out.push({
       name: "ICT A and B",
+      title: titled("ICT A and B students"),
+      tone: "green",
       intro: [
         `ICT A: ${a.ictACount}`,
         `ICT B: ${a.ictBCount}`,
@@ -214,6 +232,7 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
         .filter((s) => grade(s) === "A" || grade(s) === "B")
         .sort((x, y) => grade(x).localeCompare(grade(y)) || byZ(x, y))
         .map(row),
+      barKey: "z",
     });
   }
 
@@ -223,18 +242,23 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
     const top = ranked.filter((r) => r.rank <= size);
     out.push({
       name: `Top ${size}`,
+      title: titled(`Top ${size} students`),
+      tone: "amber",
       intro: [top.length > 0 ? "By Z-score, all streams together. Equal scores share a rank" : "No students with a Z-score yet"],
-      columns: [{ header: "Rank", key: "rank", width: 8, format: "int" }, ...columns],
+      columns: [{ header: "Rank", key: "rank", width: 8, format: "rank" }, ...columns],
       rows: top.map((r) => ({ rank: r.rank, ...row(r.student) })),
+      barKey: "z",
     });
   }
 
-  if (sheets.streams) out.push(groupSheet("Streams", "Stream", a.byStream));
-  if (sheets.districts) out.push(groupSheet("Districts", "District", a.byDistrict));
+  if (sheets.streams) out.push(groupSheet("Streams", titled("Streams"), "Stream", a.byStream));
+  if (sheets.districts) out.push(groupSheet("Districts", titled("Districts"), "District", a.byDistrict));
 
   if (sheets.team) {
     out.push({
       name: "Team",
+      title: titled("Team"),
+      tone: "purple",
       intro: [],
       columns: [
         { header: "Member", key: "member", width: 28 },
@@ -260,10 +284,27 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
     });
   }
 
-  if (sheets.allResults) out.push({ name: "All results", intro: [], columns, rows: [...collected].sort(byZ).map(row) });
+  if (sheets.allResults) {
+    out.push({
+      name: "All results",
+      title: titled("All results"),
+      tone: "gray",
+      intro: [],
+      columns,
+      rows: [...collected].sort(byZ).map(row),
+      barKey: "z",
+    });
+  }
   if (sheets.notCollected) {
     const waiting = students.filter((s) => !isResultRecorded(s)).sort((x, y) => x.fullName.localeCompare(y.fullName));
-    out.push({ name: "Not collected yet", intro: [], columns, rows: waiting.map(row) });
+    out.push({
+      name: "Not collected yet",
+      title: titled("Not collected yet"),
+      tone: "red",
+      intro: [],
+      columns,
+      rows: waiting.map(row),
+    });
   }
 
   return out;
