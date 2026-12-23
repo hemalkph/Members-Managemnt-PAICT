@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ArrowRightIcon, ClipboardListIcon } from "lucide-react";
+import { ArrowRightIcon, ClipboardListIcon, PackageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { SlidingTabs } from "@/components/fx/sliding-tabs";
@@ -14,7 +14,7 @@ import { ReviewRows } from "@/components/post/review-rows";
 import type { PostTute } from "@/components/post/tute-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { confirmCleanPostAction, openPostDraftAction } from "@/lib/actions/post";
+import { confirmCleanPostAction, openPostDraftAction, removeTopUpAction } from "@/lib/actions/post";
 import { monthLabel } from "@/lib/core/month";
 import type { PostPreview } from "@/lib/post/contents";
 import { nextAction } from "@/lib/post/next-action";
@@ -74,6 +74,23 @@ export function PreparePost({
       router.refresh();
     });
 
+  // The month's other rounds: an open draft or a newer top-up takes this page over, but they still need packing.
+  const topUps = overview.rounds.filter((r) => r.kind === "top_up");
+  const roundLinks = overview.rounds
+    .filter((r) => r.id !== draft?.round_id)
+    .map((r) => (
+      <Button key={r.id} asChild variant="outline">
+        <Link href={`/admin/post/${r.id}`}>
+          <PackageIcon />
+          {r.kind === "top_up"
+            ? `Open top-up ${topUps.indexOf(r) + 1}`
+            : r.status === "packing"
+              ? "Open the packing round"
+              : "Open the posted round"}
+        </Link>
+      </Button>
+    ));
+
   if (!draft) {
     return (
       <EmptyState
@@ -118,6 +135,13 @@ export function PreparePost({
   };
 
   const released = draft.state === "released";
+  const removeTopUp = () =>
+    startTransition(async () => {
+      const res = await removeTopUpAction({ draft_id: draft.id });
+      if (!res.ok) return void toast.error(res.error);
+      toast.success(res.message);
+      router.refresh();
+    });
 
   return (
     <div className="space-y-4 pb-24 lg:pb-0">
@@ -130,11 +154,34 @@ export function PreparePost({
                 This month&apos;s parcels are fixed. Students added later go in a top-up with their own review.
               </CardDescription>
             </div>
-            {canEdit && (
-              <Button variant="outline" onClick={() => start("top_up")} disabled={pending}>
-                Prepare a top-up
-              </Button>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {roundLinks}
+              {canEdit && (
+                <Button variant="outline" onClick={() => start("top_up")} disabled={pending}>
+                  Prepare a top-up
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+        </Card>
+      )}
+      {!released && draft.kind === "top_up" && (
+        <Card className="gap-2 py-4">
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 px-4">
+            <div className="space-y-1">
+              <CardTitle className="text-base">Preparing a top-up</CardTitle>
+              <CardDescription>
+                A second round for students who joined after the main one. The rounds already released stay as they are.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {roundLinks}
+              {canEdit && overview.counts?.rows === 0 && (
+                <Button variant="outline" onClick={removeTopUp} disabled={pending}>
+                  Remove top-up
+                </Button>
+              )}
+            </div>
           </CardHeader>
         </Card>
       )}

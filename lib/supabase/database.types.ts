@@ -3853,6 +3853,7 @@ export type Database = {
           tutes_sent: number;
         }[];
       };
+      post_top_up_remove: { Args: { p_draft: string }; Returns: undefined };
       post_stock_link: { Args: Record<string, never>; Returns: boolean };
       post_stock_link_set: { Args: { p_on: boolean }; Returns: undefined };
       post_round_build: { Args: { p_batch: string; p_month: string; p_kind: "main" | "top_up" }; Returns: string };

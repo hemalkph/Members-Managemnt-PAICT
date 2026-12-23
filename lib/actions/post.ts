@@ -304,6 +304,17 @@ export async function openPostDraftAction(input: {
   return { ok: true, message: parsed.data.kind === "main" ? "Preparing this month's post" : "Preparing a top-up", data: { id } };
 }
 
+/** Close a top-up opened by mistake. The database refuses one that has students. */
+export async function removeTopUpAction(input: { draft_id: string }): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = z.object({ draft_id: uuid }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("post_top_up_remove", { p_draft: parsed.data.draft_id });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, message: "Top-up removed" };
+}
+
 /** Stage one card's list and return what replacing it would change. Nothing is saved to the card yet. */
 export async function stagePostListAction(
   input: PostStageInput,
