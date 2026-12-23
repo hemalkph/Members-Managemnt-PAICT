@@ -18,6 +18,7 @@ import {
   postLabelCorrectSchema,
   postLabelJobSchema,
   postLabelLayoutSchema,
+  postSenderSchema,
   postListDeleteSchema,
   postListUploadSchema,
   postParcelStatusSchema,
@@ -42,6 +43,7 @@ import {
   type PostHandoverInput,
   type PostLabelCorrectInput,
   type PostLabelJobInput,
+  type PostSenderInput,
   type PostListDeleteInput,
   type PostListUploadInput,
   type PostParcelStatusInput,
@@ -64,12 +66,14 @@ import {
   getPostLabelLayouts,
   getPostRoundLabels,
   getPostRows,
+  getPostSender,
   type PackingSummary,
   type PostDraftLabel,
   type PostDraftRow,
   type PostLabelLayout,
   type PostRoundLabels,
   type PostRowPage,
+  type PostSender,
   type TrayState,
 } from "@/lib/post/queries";
 import { writeRoster } from "@/lib/post/roster";
@@ -711,6 +715,40 @@ export async function loadPostLabelStudioAction(input: {
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not load the labels." };
   }
+}
+
+/** The sender sheet loads on its own: it needs no list, draft or round. */
+export async function loadPostSenderAction(): Promise<ActionResult<{ sender: PostSender | null; layouts: PostLabelLayout[] }>> {
+  const ctx = await getActionContext({
+    anyPage: [
+      { page: "post", edit: false },
+      { page: "post_label", edit: true },
+    ],
+  });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  try {
+    const [sender, layouts] = await Promise.all([getPostSender(ctx.supabase), getPostLabelLayouts(ctx.supabase)]);
+    return { ok: true, message: "", data: { sender, layouts } };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not load the sender details." };
+  }
+}
+
+export async function savePostSenderAction(input: PostSenderInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = postSenderSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const d = parsed.data;
+  const { error } = await ctx.supabase.rpc("post_sender_save", {
+    p_name: d.name,
+    p_address: d.address,
+    p_city: d.city,
+    p_phone1: d.phone1,
+    p_phone2: d.phone2,
+    p_layout: d.layout,
+  });
+  return done(error, "Sender details saved");
 }
 
 // --- Packing station -----------------------------------------------------------------------------

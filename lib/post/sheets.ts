@@ -16,6 +16,14 @@ export type LabelGroup = {
 export const LABEL_FIELDS = ["name", "address", "city", "ref", "tel"] as const;
 export type LabelField = (typeof LABEL_FIELDS)[number];
 
+/** How one label looks. The receiver and the sender label share these. */
+export const LABEL_DESIGNS = [
+  { value: "classic", label: "Classic" },
+  { value: "city", label: "City first" },
+  { value: "form", label: "Form" },
+] as const;
+export type LabelDesign = (typeof LABEL_DESIGNS)[number]["value"];
+
 /** A saved layout. Geometry and looks only: never names, addresses or parcel IDs. */
 export const sheetLayoutSchema = z.object({
   orientation: z.enum(["landscape", "portrait"]),
@@ -27,6 +35,7 @@ export const sheetLayoutSchema = z.object({
   showSlot: z.boolean(),
   fontPt: z.number().min(8).max(14),
   fields: z.object({ name: z.boolean(), address: z.boolean(), city: z.boolean(), ref: z.boolean(), tel: z.boolean() }),
+  design: z.enum(["classic", "city", "form"]).default("classic"),
 });
 export type SheetLayout = z.infer<typeof sheetLayoutSchema>;
 
@@ -50,6 +59,7 @@ export const DEFAULT_LAYOUT: SheetLayout = {
   showSlot: true,
   fontPt: 10,
   fields: { name: true, address: true, city: true, ref: true, tel: true },
+  design: "classic",
 };
 
 export const DEFAULT_PRINT: PrintOptions = { mode: "shared-specials", firstSlot: 1, dividers: false, reverse: false };

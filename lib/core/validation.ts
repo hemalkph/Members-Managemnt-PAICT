@@ -1853,6 +1853,15 @@ export const postLabelJobSchema = z
 export type PostLabelJobInput = z.input<typeof postLabelJobSchema>;
 
 export const postLabelLayoutSchema = z.object({ name: z.string().trim().min(1, "Name the layout.").max(60), layout: sheetLayoutSchema });
+export const postSenderSchema = z.object({
+  name: z.string().trim().min(1, "Enter the sender's name.").max(150),
+  address: z.string().trim().min(1, "Enter the sender's address.").max(500),
+  city: z.string().trim().max(100),
+  phone1: labelPhone,
+  phone2: labelPhone,
+  layout: sheetLayoutSchema,
+});
+export type PostSenderInput = z.input<typeof postSenderSchema>;
 export const postTightFitSchema = z.object({
   batch_id: uuid,
   key: z.string().regex(/^[0-9a-f]{64}$/),

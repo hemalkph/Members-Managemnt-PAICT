@@ -6,6 +6,7 @@ import { PrinterIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { withCodes } from "@/components/post/label-sheet";
 import { LabelStudio } from "@/components/post/label-studio";
+import { ReceiverOrSender } from "@/components/post/sender-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { loadPostLabelStudioAction } from "@/lib/actions/post";
 import type { PostDraftLabel, PostLabelLayout } from "@/lib/post/queries";
@@ -13,8 +14,19 @@ import { DEFAULT_LAYOUT, DEFAULT_PRINT } from "@/lib/post/sheets";
 
 type Loaded = { labels: PostDraftLabel[]; layouts: PostLabelLayout[]; fits: string[] };
 
-/** The Labels tab before release: the draft's real labels to check and edit, and a test sheet to print. */
-export function DraftLabels({ draftId, batchId, revision, canEdit }: { draftId: string; batchId: string; revision: number; canEdit: boolean }) {
+type Props = { draftId: string; batchId: string; revision: number; canEdit: boolean };
+
+/** The Labels tab: this draft's receiver labels, or the team's sender sheet. */
+export function DraftLabels({ parcels, canEditSender, ...draft }: Props & { parcels: number; canEditSender: boolean }) {
+  return (
+    <ReceiverOrSender parcels={parcels} canEdit={canEditSender}>
+      <ReceiverLabels {...draft} />
+    </ReceiverOrSender>
+  );
+}
+
+/** Before release: the draft's real labels to check and edit, and a test sheet to print. */
+function ReceiverLabels({ draftId, batchId, revision, canEdit }: Props) {
   const router = useRouter();
   const [data, setData] = useState<{ revision: number; loaded: Loaded } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +60,7 @@ export function DraftLabels({ draftId, batchId, revision, canEdit }: { draftId: 
       layouts={data.loaded.layouts}
       fits={data.loaded.fits}
       canEdit={canEdit}
-      initialLayout={DEFAULT_LAYOUT}
+      initialLayout={data.loaded.layouts[0]?.layout ?? DEFAULT_LAYOUT}
       initialOptions={DEFAULT_PRINT}
       onChanged={() => {
         setTick((t) => t + 1);

@@ -1,6 +1,6 @@
 /* Physically sized label sheets (plain CSS, every class starts with pl-). Every size is in millimetres so the preview, the fit check and the
-   print all share one layout. Printed labels follow the reference postal label: black heading,
-   bold values on dotted baselines. */
+   print all share one layout. Classic follows the reference postal label, measured from its PDF: a 1.8 mm
+   inset, 2.5 mm corners, 0.35 mm lines and Arial. City first and Form keep the same frame. */
 
 .pl-sheet {
   box-sizing: border-box;
@@ -24,89 +24,187 @@
   height: calc(var(--cell-h) * 1mm);
 }
 
+/* Browsers round borders and outlines to whole pixels, so the 0.35 mm lines are shadows, which keep their
+   size. The line sits on the label's edge, half in and half out, so neighbours draw one line. */
 .pl-cut .pl-cell {
-  outline: 0.2mm dashed #8a8a8a;
-  outline-offset: -0.1mm;
+  box-shadow:
+    0 0 0 0.175mm #000,
+    inset 0 0 0 0.175mm #000;
 }
 
 .pl-label {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: 100%;
-  padding: 2mm 2.5mm;
+  height: calc(100% - 4.3mm);
+  margin: 2.15mm;
+  overflow: hidden;
+  box-shadow: 0 0 0 0.35mm #000;
+  border-radius: 2.15mm;
   font-family:
-    var(--font-geist-sans), "Noto Sans Sinhala", "Iskoola Pota", "Noto Sans Tamil", "Latha", "Nirmala UI", system-ui,
+    Arial, Helvetica, "Liberation Sans", "Noto Sans Sinhala", "Iskoola Pota", "Noto Sans Tamil", "Latha", "Nirmala UI",
     sans-serif;
   font-size: calc(var(--pt) * 1pt);
-  line-height: 1.22;
+  line-height: 1.1;
 }
-
-.pl-head {
-  margin: -2mm -2.5mm 1.4mm;
-  padding: 0.7mm 0;
-  background: #000;
-  color: #fff;
+.pl-label b {
   font-weight: 700;
-  font-style: italic;
-  text-align: center;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
-}
-
-.pl-rows {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  column-gap: 1.4mm;
-  row-gap: 0.7mm;
-}
-
-.pl-key {
-  font-size: 0.78em;
-  white-space: nowrap;
-  padding-top: 0.2em;
-}
-
-.pl-val {
-  min-width: 0;
-  font-weight: 700;
-  border-bottom: 0.2mm dotted #000;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-.pl-ref {
+.pl-head,
+.pl-band {
+  flex: none;
+  background: #000;
+  color: #fff;
+  font-size: calc(var(--head-pt) * 1pt);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/* Classic */
+.pl-head {
+  padding: 0.6em 0;
+  font-weight: 700;
+  font-style: italic;
+  text-align: center;
+}
+.pl-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 0.6mm;
+  padding: 0.8mm 1.8mm 1mm 1.2mm;
+}
+.pl-row {
+  display: flex;
+  gap: 0.8mm;
+}
+.pl-row > span {
+  white-space: nowrap;
+}
+.pl-val {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 1mm;
+  min-height: 1.1em;
+  padding-bottom: 0.2mm;
+  border-bottom: 0.3mm dotted #000;
+}
+.pl-code {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* City first */
+.pl-band {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 1mm;
+  gap: 2mm;
+  padding: 0.5em 3mm;
+}
+.pl-band b {
+  min-width: 0;
+  min-height: 1.1em;
+  font-size: calc(var(--pt) * 1.5pt);
+  text-align: right;
+}
+.pl-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2mm;
+  padding: 2mm 3mm 1.6mm;
+}
+.pl-name {
+  font-size: 1.3em;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pl-address {
+  font-size: 1.1em;
+  line-height: 1.2;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.pl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4mm 2mm;
+  margin-top: auto;
+  padding-top: 1.2mm;
+  border-top: 0.35mm solid #000;
+  font-size: max(0.85em, 8pt);
+  font-weight: 700;
 }
 
-.pl-badge {
-  flex: none;
-  padding: 0 0.7mm;
-  border: 0.2mm solid #000;
-  border-radius: 0.6mm;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 0.85em;
-  white-space: nowrap;
+/* Form */
+.pl-form {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pl-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5mm;
+  padding: 0.6mm 2mm;
+  border-top: 0.35mm solid #000;
+}
+.pl-box:first-child {
+  border-top: 0;
+}
+.pl-box > span {
+  font-size: max(0.76em, 7pt);
+}
+.pl-wide {
+  grid-column: 1 / -1;
+}
+.pl-right {
+  border-left: 0.35mm solid #000;
 }
 
 /* An approved tight fit: less air, never less text. */
 .pl-tight .pl-label {
-  padding: 1.2mm 1.5mm;
-  line-height: 1.06;
+  height: calc(100% - 2.7mm);
+  margin: 1.35mm;
+  line-height: 1.03;
 }
 .pl-tight .pl-head {
-  margin: -1.2mm -1.5mm 0.8mm;
-  padding: 0.4mm 0;
+  padding: 0.25em 0;
+}
+.pl-tight .pl-band {
+  padding: 0.25em 2mm;
 }
 .pl-tight .pl-rows {
-  row-gap: 0.3mm;
+  gap: 0.2mm;
+  padding: 0.4mm 1mm;
+}
+.pl-tight .pl-body {
+  gap: 0.6mm;
+  padding: 1mm 2mm 0.8mm;
+}
+.pl-tight .pl-address {
+  line-height: 1.05;
+}
+.pl-tight .pl-foot {
+  padding-top: 0.5mm;
+}
+.pl-tight .pl-box {
+  padding: 0.2mm 1.4mm;
 }
 
 .pl-divider {
@@ -182,6 +280,16 @@
   left: -20000px;
   visibility: hidden;
   pointer-events: none;
+}
+/* Packed to the top while measuring, so spare room never hides or fakes an overflow. */
+.pl-measure .pl-rows {
+  justify-content: flex-start;
+}
+.pl-measure .pl-foot {
+  margin-top: 0;
+}
+.pl-measure .pl-form {
+  align-content: start;
 }
 
 /* Printing: only the print portal is on paper. */
