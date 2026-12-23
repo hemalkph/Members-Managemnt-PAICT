@@ -45,6 +45,27 @@ export async function previewPost(supabase: Client, draftId: string): Promise<Po
   return data as unknown as PostPreview;
 }
 
+/**
+ * The Adjust choices worth saving. A quantity equal to the class set, or a change to a title that has left
+ * the set, is dropped, so a parcel put back to the class set stops being a special. Without a known set
+ * (another month's), every choice is kept.
+ */
+export function adjustedChoices(
+  base: { tute_id: string; qty: number }[] | null,
+  sets: number,
+  removed: string[],
+  finals: Record<string, number>,
+): ({ action: "exclude"; tute_id: string } | { action: "final"; tute_id: string; qty: number })[] {
+  const out = removed.filter((id) => !base || base.some((t) => t.tute_id === id));
+  const changed = Object.entries(finals).filter(
+    ([id, qty]) => !removed.includes(id) && (!base || base.some((t) => t.tute_id === id && t.qty * sets !== qty)),
+  );
+  return [
+    ...out.map((id) => ({ action: "exclude" as const, tute_id: id })),
+    ...changed.map(([id, qty]) => ({ action: "final" as const, tute_id: id, qty })),
+  ];
+}
+
 /** Tray letters in packing order: A–Z, then AA, AB… */
 export function trayLetter(index: number): string {
   let s = "";

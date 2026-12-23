@@ -19,7 +19,7 @@ describe("nextAction", () => {
 
   test("overlaps, then clean addresses, then extras", () => {
     const all = { ...ready, overlaps: 1, cleanAddresses: 189, blockers: { address: 190, "extras-pending": 15 } };
-    expect(nextAction(all).label).toBe("Review 1 cross-card overlap");
+    expect(nextAction(all).label).toBe("Check 1 row in two classes");
     expect(nextAction({ ...all, overlaps: 0 })).toEqual({ label: "Confirm 189 clean addresses", target: "action:confirm-clean" });
     expect(nextAction({ ...all, overlaps: 0, cleanAddresses: 0 })).toEqual({ label: "Fix 190 addresses", target: "tab:review:issues" });
     const newStudents = { ...ready, blockers: { "extras-pending": 15 } };

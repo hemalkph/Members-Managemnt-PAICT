@@ -116,7 +116,7 @@ Batches with `post_pilot` switched on use the upgraded two-page workflow (**Pack
 1. **Prepare post (`/admin/post`) — Coordinators (`post: edit`)**:
    - Manage dynamic **Class cards** (e.g. *Grand Revision*, *Grand Revision Full Payment*, *08 Month Revision*, *2028 Theory*, plus *+ Add card* anytime).
    - Upload each card’s LMS CSV/XLSX directly onto its card. Review the side-by-side diff before replacing; replacing one card never alters sibling cards or unrelated specials.
-   - In **Review**, fix errors, resolve cross-card overlaps (*Same learner?*) and shared addresses (*Share one parcel?*), and use **Confirm N clean addresses** for rows without issues.
+   - In **Review**, fix errors, decide on students **In two classes** (keep one class if it was a mistake, or *Bought both* for one parcel; a removed row waits under **Removed** and can be brought back) and shared addresses (*Share one parcel?*), and use **Confirm N clean addresses** for rows without issues.
    - Choose each card’s monthly tutes, confirm new-student extras (`-N`), and configure individual **Specials** (*Adjust*, *Send only* for backlog months, or *Sets per parcel* for siblings sharing one envelope).
    - Preview trays, store-room pick list, stock availability, and labels in **Labels** (4 × 4 landscape default, plus 3 × 3, 3 × 4, 4 × 5, 5 × 4, custom grids, side-panel editing, Tray-Slot codes, and a 50 mm calibration test sheet).
    - Slide **Release to packing** to freeze the round and reserve physical copies by `sum(qty)`.

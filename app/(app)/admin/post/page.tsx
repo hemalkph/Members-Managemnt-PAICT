@@ -117,7 +117,7 @@ export default async function PostPage({ searchParams }: PageProps<"/admin/post"
   // Batches in the Speed Post pilot prepare by class card and release a reviewed draft.
   if (batches.find((b) => b.id === batchId)?.postPilot) {
     const tab = (["lists", "review", "specials", "labels"] as const).find((t) => t === param(sp.tab)) ?? "lists";
-    const filter = (["all", "issues", "matches", "homes", "new", "specials", "holds"] as const).find((f) => f === param(sp.filter)) ?? "all";
+    const filter = (["all", "issues", "matches", "homes", "new", "specials", "holds", "removed"] as const).find((f) => f === param(sp.filter)) ?? "all";
     return (
       <div className="space-y-4">
         {header}

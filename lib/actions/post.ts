@@ -450,7 +450,21 @@ export async function samePostLearnerAction(input: PostRowsPickInput): Promise<A
     p_same: parsed.data.yes,
   });
   if (error) return { ok: false, error: friendlyDbError(error) };
-  return { ok: true, message: parsed.data.yes ? "Marked as one learner" : "Kept as separate learners" };
+  return { ok: true, message: parsed.data.yes ? "One student, one parcel" : "Kept as different students" };
+}
+
+/** Take a student's rows off a class they are on by mistake (yes), or bring them back (no). */
+export async function removePostClassRowsAction(input: PostRowsPickInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = postRowsPickSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc(parsed.data.yes ? "post_draft_rows_remove" : "post_draft_rows_restore", {
+    p_draft: parsed.data.draft_id,
+    p_rows: parsed.data.row_ids,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, message: parsed.data.yes ? "Removed from the other class" : "Back on the class list" };
 }
 
 /** Combine (yes) learners at one home into one parcel, or separate them (no). */
@@ -502,7 +516,7 @@ export async function releasePostAction(input: PostReleaseInput): Promise<Action
 
 const rowsQuery = z.object({
   draft_id: uuid,
-  filter: z.enum(["all", "issues", "matches", "homes", "new", "specials", "holds"]).default("all"),
+  filter: z.enum(["all", "issues", "matches", "homes", "new", "specials", "holds", "removed"]).default("all"),
   card_id: uuid.nullable().default(null),
   search: z.string().trim().max(100).nullable().default(null),
   after: z.string().max(100).nullable().default(null),

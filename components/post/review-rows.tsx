@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { CheckIcon, PackageIcon, PauseIcon, PencilIcon, PlusIcon, SearchIcon, UsersIcon } from "lucide-react";
+import { CheckIcon, PackageIcon, PauseIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SelectionDock } from "@/components/21st/selection-dock";
 import { ApprovalCard } from "@/components/beautiful-ui/approval-card";
@@ -26,6 +26,7 @@ import {
   decidePostExtrasAction,
   loadPostRowsAction,
   postHouseholdAction,
+  removePostClassRowsAction,
   samePostLearnerAction,
   savePostDraftRowAction,
 } from "@/lib/actions/post";
@@ -35,11 +36,12 @@ import type { PostCardSummary, PostDraftRow, PostOverview, PostRowFilter, PostRo
 const FILTERS: { value: PostRowFilter; label: string; count?: keyof NonNullable<PostOverview["counts"]> }[] = [
   { value: "all", label: "All", count: "rows" },
   { value: "issues", label: "To check", count: "issues" },
-  { value: "matches", label: "Possible matches", count: "overlaps" },
+  { value: "matches", label: "In two classes", count: "two_classes" },
   { value: "homes", label: "Same address", count: "homes" },
   { value: "new", label: "New students", count: "new" },
   { value: "specials", label: "Specials", count: "specials" },
   { value: "holds", label: "On hold", count: "holds" },
+  { value: "removed", label: "Removed", count: "removed" },
 ];
 
 const ISSUE_TEXT: Record<string, string> = {
@@ -169,6 +171,14 @@ export function ReviewRows({
       changed();
     });
 
+  const restore = (r: PostDraftRow) =>
+    startTransition(async () => {
+      const res = await removePostClassRowsAction({ draft_id: draft.id, row_ids: [r.id], yes: false });
+      if (!res.ok) return void toast.error(res.error);
+      toast.success(res.message);
+      changed();
+    });
+
   const rows = page?.rows ?? [];
   const selectable = open && filter === "new";
   const counts = overview.counts;
@@ -267,12 +277,20 @@ export function ReviewRows({
                       <p className="text-muted-foreground text-xs tabular-nums">{[r.phone1, r.phone2].filter(Boolean).join(" / ")}</p>
                     )}
                     <div className="flex flex-wrap gap-1">
-                      {r.hold_reason ? (
+                      {r.removed ? (
+                        <Badge variant="secondary">Removed from this class</Badge>
+                      ) : r.hold_reason ? (
                         <Badge variant="secondary">On hold · {r.hold_reason}</Badge>
                       ) : r.address_ok ? (
                         <Badge variant="success">Address confirmed</Badge>
                       ) : (
                         <Badge variant={r.needs_fix ? "destructive" : "outline"}>{r.needs_fix ? "Needs fixing" : "Not confirmed"}</Badge>
+                      )}
+                      {r.twins.length > 0 && (
+                        <Badge variant={r.matches.length > 0 ? "warning" : "outline"}>
+                          Also in {r.twins.map((t) => cards.get(t.card_id)?.name ?? "another class").join(", ")}
+                          {r.matches.length === 0 && " · one parcel"}
+                        </Badge>
                       )}
                       {r.new_student && (
                         <Badge variant={r.extras_decision ? "outline" : "warning"}>
@@ -282,7 +300,7 @@ export function ReviewRows({
                       {r.sets > 1 && <Badge variant="outline">{r.sets} sets</Badge>}
                       {differs && <Badge variant="outline">{monthLabel(r.content_month!, "short")}</Badge>}
                       {r.source.one_off && <Badge variant="outline">One-off</Badge>}
-                      {r.choices.length > 0 && !r.source.one_off && <Badge variant="outline">Own contents</Badge>}
+                      {r.choices.length > 0 && !r.source.one_off && <Badge variant="outline">Special · own contents</Badge>}
                       {r.household && <Badge variant="outline">Shared parcel</Badge>}
                       {r.issues
                         .filter((i) => ISSUE_TEXT[i] && !(r.address_ok && ["vague-city", "short-phone", "bad-phone", "unprintable"].includes(i)))
@@ -292,11 +310,11 @@ export function ReviewRows({
                           </Badge>
                         ))}
                     </div>
-                    {open && (r.matches.length > 0 || r.homes.length > 0) && (
+                    {open && (r.twins.length > 0 || r.homes.length > 0) && (
                       <div className="flex flex-wrap gap-2 pt-1">
-                        {r.matches.length > 0 && (
+                        {r.twins.length > 0 && (
                           <Button size="sm" variant="outline" onClick={() => setDeciding({ row: r, kind: "matches" })}>
-                            Same learner on another card?
+                            {r.matches.length > 0 ? "In two classes. Choose what to do" : "Change the two-class choice"}
                           </Button>
                         )}
                         {r.homes.length > 0 && (
@@ -307,7 +325,12 @@ export function ReviewRows({
                       </div>
                     )}
                   </div>
-                  {open && (
+                  {open && r.removed && (
+                    <Button size="sm" variant="outline" className="shrink-0" onClick={() => restore(r)} disabled={pending}>
+                      <RotateCcwIcon /> Bring back
+                    </Button>
+                  )}
+                  {open && !r.removed && (
                     <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
                       <Button size="sm" variant="outline" onClick={() => setContents(r)}>
                         <PackageIcon /> Contents
@@ -486,7 +509,7 @@ function RowEditor({ row, month, onClose, onSaved }: { row: PostDraftRow; month:
   );
 }
 
-/** The two review questions, asked one at a time with both rows side by side. */
+/** The two review questions, asked one at a time with every row side by side. */
 function DecideDialog({
   draftId,
   row,
@@ -503,9 +526,10 @@ function DecideDialog({
   onSaved: () => void;
 }) {
   const [others, setOthers] = useState<PostDraftRow[] | null>(null);
-  const [choice, setChoice] = useState<"yes" | "no">("yes");
+  // "yes", "no", or the ID of the one row to keep. The two-class question starts with nothing chosen.
+  const [choice, setChoice] = useState<string | null>(kind === "homes" ? "yes" : null);
   const [pending, startTransition] = useTransition();
-  const ids = kind === "matches" ? row.matches : row.homes;
+  const ids = kind === "matches" ? row.twins.map((t) => t.id) : row.homes;
 
   useEffect(() => {
     void loadPostRowsAction({ draft_id: draftId, ids }).then((res) => {
@@ -515,10 +539,16 @@ function DecideDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row.id]);
 
-  const answer = (yes: boolean) =>
+  const answer = () =>
     startTransition(async () => {
-      const input = { draft_id: draftId, row_ids: [row.id, ...ids], yes };
-      const res = kind === "matches" ? await samePostLearnerAction(input) : await postHouseholdAction(input);
+      const all = [row.id, ...ids];
+      const input = { draft_id: draftId, row_ids: all, yes: choice === "yes" };
+      const res =
+        kind === "homes"
+          ? await postHouseholdAction(input)
+          : choice === "yes" || choice === "no"
+            ? await samePostLearnerAction(input)
+            : await removePostClassRowsAction({ draft_id: draftId, row_ids: all.filter((id) => id !== choice), yes: true });
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
       onSaved();
@@ -526,14 +556,17 @@ function DecideDialog({
     });
 
   const all = [row, ...(others ?? [])];
+  const className = (r: PostDraftRow) => cards.get(r.card_id)?.name ?? "this class";
+  // The same Student ID in every file is one student, whatever the answer.
+  const oneId = Boolean(row.source.stable_key) && all.every((r) => r.source.stable_key?.toLowerCase() === row.source.stable_key?.toLowerCase());
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{kind === "matches" ? "Is this the same learner?" : "Should they share one parcel?"}</DialogTitle>
+          <DialogTitle>{kind === "matches" ? "This student is in two classes" : "Should they share one parcel?"}</DialogTitle>
           <DialogDescription>
             {kind === "matches"
-              ? "Same mobile on another card. Confirm whether both rows belong to one learner before combining titles."
+              ? "Remove one if it was our mistake, or keep both if they bought two cards."
               : "Same address. Confirm whether these learners should travel together in one parcel."}
           </DialogDescription>
         </DialogHeader>
@@ -542,7 +575,7 @@ function DecideDialog({
             <div key={r.id} className="space-y-1 rounded-lg border p-3 text-sm">
               <p className="font-medium">{r.source.name}</p>
               <p className="text-muted-foreground text-xs">
-                {cards.get(r.card_id)?.name} · {r.source.description || "no reference"}
+                {className(r)} · {r.source.description || "no reference"}
                 {r.source.stable_key && ` · ID ${r.source.stable_key}`}
               </p>
               <p className="whitespace-pre-line">{r.address}</p>
@@ -551,23 +584,36 @@ function DecideDialog({
           ))}
           {others === null && <p className="text-muted-foreground text-sm">Loading the other rows…</p>}
         </div>
-        <ApprovalCard<"yes" | "no">
+        <ApprovalCard<string>
           question="Choose how to handle these rows"
           value={choice}
           onChange={setChoice}
           options={
             kind === "matches"
               ? [
+                  ...all.map((r) => ({
+                    value: r.id,
+                    label: `Keep only ${className(r)}`,
+                    body: (
+                      <p className="text-muted-foreground text-xs">
+                        Our mistake. Take them off {all.filter((o) => o.id !== r.id).map(className).join(" and ")}. You can bring them back from Removed.
+                      </p>
+                    ),
+                  })),
                   {
                     value: "yes",
-                    label: "Same learner (1 parcel)",
-                    body: <p className="text-muted-foreground text-xs">Keep both source cards, send one copy of each shared title, and use one Speed Post label.</p>,
+                    label: "Bought both (1 parcel)",
+                    body: <p className="text-muted-foreground text-xs">Keep both classes in one parcel with one label. A tute in both sets goes once.</p>,
                   },
-                  {
-                    value: "no",
-                    label: "Different learners",
-                    body: <p className="text-muted-foreground text-xs">Treat them as separate learners with their own full tute sets.</p>,
-                  },
+                  ...(oneId
+                    ? []
+                    : [
+                        {
+                          value: "no",
+                          label: "Different students",
+                          body: <p className="text-muted-foreground text-xs">They only share a mobile number. Each gets their own parcel.</p>,
+                        },
+                      ]),
                 ]
               : [
                   {
@@ -587,7 +633,7 @@ function DecideDialog({
               <Button variant="outline" onClick={onClose}>
                 Close
               </Button>
-              <Button onClick={() => answer(choice === "yes")} disabled={pending || others === null}>
+              <Button onClick={answer} disabled={pending || others === null || choice === null}>
                 Confirm decision
               </Button>
             </DialogFooter>

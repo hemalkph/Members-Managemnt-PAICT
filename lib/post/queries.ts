@@ -232,7 +232,7 @@ export type PostCardSummary = {
   uploaded_at: string | null;
 };
 
-export type PostRowFilter = "all" | "issues" | "matches" | "homes" | "new" | "specials" | "holds";
+export type PostRowFilter = "all" | "issues" | "matches" | "homes" | "new" | "specials" | "holds" | "removed";
 
 export type PostOverview = {
   pilot: boolean;
@@ -247,7 +247,7 @@ export type PostOverview = {
     round_id: string | null;
   } | null;
   cards: PostCardSummary[];
-  counts: Record<"rows" | "clean" | "overlaps" | "homes" | "issues" | "new" | "specials" | "holds", number> | null;
+  counts: Record<"rows" | "clean" | "overlaps" | "two_classes" | "homes" | "issues" | "new" | "specials" | "holds" | "removed", number> | null;
   stock: { tute_id: string; name: string; code: string; free: number }[];
 };
 
@@ -275,7 +275,12 @@ export type PostDraftRow = {
   extras_decision: "apply" | "none" | null;
   stable: boolean;
   needs_fix: boolean;
+  /** Rows of the same student on other cards that nobody has decided on yet. */
   matches: string[];
+  /** Every live row of the same student on other cards, decided or not. */
+  twins: { id: string; card_id: string }[];
+  /** Taken off this class because the student stays in another one. */
+  removed: boolean;
   homes: string[];
   choices: PostChoice[];
   cursor: string;
