@@ -180,7 +180,16 @@ export function PreparePost({
           {tab === "specials" && (
             <ReviewRows overview={overview} first={null} firstFilter={initialFilter} filter="specials" month={month} tutes={tutes} canEdit={canEdit} specials />
           )}
-          {tab === "labels" && <DraftLabels draftId={draft.id} batchId={batchId} revision={draft.revision} canEdit={canEdit && !released} />}
+          {tab === "labels" && (
+            <DraftLabels
+              draftId={draft.id}
+              batchId={batchId}
+              revision={draft.revision}
+              canEdit={canEdit && !released}
+              parcels={preview?.totals.parcels ?? 0}
+              canEditSender={canEdit}
+            />
+          )}
         </div>
 
         <div className="lg:sticky lg:top-4">

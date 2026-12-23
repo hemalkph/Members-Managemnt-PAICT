@@ -192,3 +192,43 @@ describe("layouts and tight fits", () => {
     await actAs(db, poster);
   });
 });
+
+describe("designs and the sender sheet", () => {
+  const save = "select public.post_sender_save($1, $2, $3, $4, $5, $6::jsonb)";
+  const details = ["Sample Institute", "No 1, Sample Road", "Sample City", "0110000000", ""];
+
+  test("a layout may name one of the three designs and nothing else; older layouts without one still work", async () => {
+    const s = await postScenario(db, poster);
+    const put = (layout: object) => outcome(db, "select public.post_label_layout_save($1, $2::jsonb)", [`Design ${randomUUID().slice(0, 8)}`, JSON.stringify(layout)]);
+    for (const design of ["classic", "city", "form"]) expect(await put({ ...LAYOUT, design })).toBe("ok");
+    expect(await put(LAYOUT)).toBe("ok");
+    expect(await put({ ...LAYOUT, design: "Student 990401" })).toBe("23514");
+    await s.own("delete from public.post_label_layouts where name like 'Design %'", []);
+  });
+
+  test("a print job keeps the design it was made with", async () => {
+    const s = await released();
+    await s.pack();
+    const id = (await s.q(s.jobSql + " as id", [s.round, "all", null, null, JSON.stringify({ ...LAYOUT, design: "city" }), null]))[0].id as string;
+    expect((await s.get(id)).job.layout.design).toBe("city");
+  });
+
+  test("the team has one set of sender details: editors save, viewers read, others see nothing", async () => {
+    const s = await postScenario(db, poster);
+    const layout = JSON.stringify({ ...LAYOUT, design: "form" });
+    await s.q(save, [...details, layout]);
+    await s.q(save, ["Sample Institute Two", ...details.slice(1), layout]);
+    expect((await s.own("select count(*)::int as n from public.post_sender", []))[0].n).toBe(1);
+
+    await actAs(db, viewer);
+    const read = (await db.query("select public.post_sender_get() as s")).rows[0].s;
+    expect(read).toMatchObject({ name: "Sample Institute Two", city: "Sample City", phone1: "0110000000", phone2: null, layout: { design: "form" } });
+    expect(await outcome(db, save, [...details, layout])).toBe("42501");
+    expect(await outcome(db, "select * from public.post_sender", [])).toBe("42501");
+
+    const outsider: Actor = { kind: "user", id: await createPerson(db, { pageAccess: {} }), aal: "aal2" };
+    await actAs(db, outsider);
+    expect(await outcome(db, "select public.post_sender_get()", [])).toBe("42501");
+    await actAs(db, poster);
+  });
+});

@@ -375,6 +375,7 @@ export type PostLabelJob = {
   stale_count: number;
   parcels: (PostLabelData & { number: number; status: PostParcelStatus; current: boolean })[];
 };
+export type PostSender = { name: string; address: string; city: string; phone1: string | null; phone2: string | null; layout: SheetLayout };
 export type PostLabelLayout = { id: string; name: string; layout: SheetLayout };
 
 export async function getPostDraftLabels(supabase: Client, draftId: string): Promise<PostDraftLabel[]> {
@@ -402,7 +403,9 @@ export async function getPostLabelJob(supabase: Client, jobId: string): Promise<
     if (error.code === "P0001") return null;
     throw new Error(error.message);
   }
-  return data as unknown as PostLabelJob;
+  const job = data as unknown as PostLabelJob;
+  // A job made before a layout setting existed prints with that setting's default.
+  return { ...job, job: { ...job.job, layout: { ...DEFAULT_LAYOUT, ...job.job.layout } } };
 }
 
 export async function getPostLabelLayouts(supabase: Client): Promise<PostLabelLayout[]> {
@@ -413,6 +416,16 @@ export async function getPostLabelLayouts(supabase: Client): Promise<PostLabelLa
     const parsed = sheetLayoutSchema.safeParse({ ...DEFAULT_LAYOUT, ...l.layout });
     return parsed.success ? [{ ...l, layout: parsed.data }] : [];
   });
+}
+
+/** The team's sender details, or null until someone saves them. */
+export async function getPostSender(supabase: Client): Promise<PostSender | null> {
+  const { data, error } = await supabase.rpc("post_sender_get");
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const sender = data as unknown as PostSender;
+  const layout = sheetLayoutSchema.safeParse({ ...DEFAULT_LAYOUT, ...sender.layout });
+  return { ...sender, layout: layout.success ? layout.data : DEFAULT_LAYOUT };
 }
 
 export async function getPostLabelFits(supabase: Client, batchId: string): Promise<string[]> {

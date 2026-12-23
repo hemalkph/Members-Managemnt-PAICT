@@ -8,20 +8,27 @@ import { geometry, MIN_FONT_PT, slotCode, STANDARD_MIN_PT, type LabelGroup, type
 import "./label-sheet.css";
 
 const styles = {
-  badge: "pl-badge",
+  address: "pl-address",
+  band: "pl-band",
+  body: "pl-body",
+  box: "pl-box",
   cell: "pl-cell",
+  code: "pl-code",
   cut: "pl-cut",
   divider: "pl-divider",
   flag: "pl-flag",
+  foot: "pl-foot",
+  form: "pl-form",
   head: "pl-head",
   hit: "pl-hit",
-  key: "pl-key",
   label: "pl-label",
   measure: "pl-measure",
+  name: "pl-name",
   picked: "pl-picked",
   preview: "pl-preview",
   printRoot: "pl-print-root",
-  ref: "pl-ref",
+  right: "pl-right",
+  row: "pl-row",
   rows: "pl-rows",
   ruler: "pl-ruler",
   rulerBar: "pl-ruler-bar",
@@ -29,9 +36,11 @@ const styles = {
   tick: "pl-tick",
   tight: "pl-tight",
   val: "pl-val",
+  wide: "pl-wide",
 } as const;
 
-export type StudioLabel = PostLabelData & { code: string; letter: string };
+/** sender: the team's own details, so there is no reference or parcel code. */
+export type StudioLabel = PostLabelData & { code: string; letter: string; sender?: true };
 
 /** ok: fits at 9 pt or more. small: fits between 8 and 9 pt. tight: fits only with less air, needs approval.
  *  overflow: does not fit even then, so the text or the grid must change. */
@@ -70,50 +79,88 @@ export function sheetVars(layout: SheetLayout): CSSProperties {
 
 const phones = (l: Pick<PostLabelData, "phone1" | "phone2">) => [l.phone1, l.phone2].filter(Boolean).join(" / ");
 
-/** One label as it prints. No book titles, notes or payment details ever appear here. */
+const TITLE = { classic: ["Receiver Details", "Sender Details"], city: ["To", "From"], form: ["To", "From"] } as const;
+
+/** One label as it prints. No book titles, notes or payment details ever appear here.
+ *  [data-rows] holds everything the fit check measures; the heading keeps one size across a sheet. */
 export function LabelFace({ label, layout, pt }: { label: StudioLabel; layout: SheetLayout; pt?: number }) {
   const f = layout.fields;
+  const title = TITLE[layout.design][label.sender ? 1 : 0];
+  const ref = f.ref && !label.sender ? label.ref : "";
+  const code = layout.showSlot && !label.sender ? label.code : "";
+  const tel = f.tel ? phones(label) : "";
+  const city = f.city ? label.city : "";
+  const style = { "--pt": pt ?? layout.fontPt, "--head-pt": layout.fontPt } as CSSProperties;
+
+  if (layout.design === "city")
+    return (
+      <div className={styles.label} style={style}>
+        <div className={styles.band}>
+          <span>{title}</span>
+          <b>{city}</b>
+        </div>
+        <div className={styles.body} data-rows>
+          {f.name && <div className={styles.name}>{label.name}</div>}
+          {f.address && <div className={styles.address}>{label.address}</div>}
+          {(tel || ref || code) && (
+            <div className={styles.foot}>
+              {tel && <span>{tel}</span>}
+              {(ref || code) && <span>{[ref, code].filter(Boolean).join(" · ")}</span>}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+
+  if (layout.design === "form") {
+    const small = [f.city && ["City", city], f.tel && ["Phone", tel.replace(" / ", "\n")], ref && ["Reference", ref], code && ["Parcel", code]].filter(
+      (x): x is [string, string] => Array.isArray(x),
+    );
+    // Two short boxes to a row; an odd one out, and every sender box, takes the whole row.
+    const wide = (i: number) => label.sender || (small.length % 2 === 1 && i === small.length - 1);
+    return (
+      <div className={styles.label} style={style}>
+        <div className={styles.form} data-rows>
+          {f.name && <Box title={title} value={label.name} wide />}
+          {f.address && <Box title="Address" value={label.address} wide />}
+          {small.map(([k, v], i) => (
+            <Box key={k} title={k} value={v} wide={wide(i)} right={!wide(i) && i % 2 === 1} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={styles.label} style={{ "--pt": pt ?? layout.fontPt } as CSSProperties}>
-      <div className={styles.head}>Receiver Details</div>
+    <div className={styles.label} style={style}>
+      <div className={styles.head}>{title}</div>
       <div className={styles.rows} data-rows>
-        {f.name && (
-          <>
-            <span className={styles.key}>NAME</span>
-            <span className={styles.val}>{label.name}</span>
-          </>
-        )}
-        {f.address && (
-          <>
-            <span className={styles.key}>ADDRESS</span>
-            <span className={styles.val}>{label.address}</span>
-          </>
-        )}
-        {f.city && (
-          <>
-            <span className={styles.key}>CITY</span>
-            <span className={styles.val}>{label.city}</span>
-          </>
-        )}
-        {(f.ref || layout.showSlot) && (
-          <>
-            <span className={styles.key}>REF No</span>
-            <span className={`${styles.val} ${styles.ref}`}>
-              <span>{f.ref ? label.ref : ""}</span>
-              {layout.showSlot && <span className={styles.badge}>{label.code}</span>}
-            </span>
-          </>
-        )}
-        {f.tel && (
-          <>
-            <span className={styles.key}>TEL</span>
-            <span className={styles.val}>{phones(label)}</span>
-          </>
-        )}
+        {f.name && <Row title="NAME" value={label.name} />}
+        {f.address && <Row title="ADDRESS" value={label.address} />}
+        {f.city && <Row title="CITY" value={label.city} />}
+        {!label.sender && (f.ref || layout.showSlot) && <Row title="REF No" value={ref} end={code} />}
+        {f.tel && <Row title="TEL" value={tel} />}
       </div>
     </div>
   );
 }
+
+const Row = ({ title, value, end }: { title: string; value: string; end?: string }) => (
+  <div className={styles.row}>
+    <span>{title} :</span>
+    <b className={styles.val}>
+      <span>{value}</span>
+      {end && <span className={styles.code}>{end}</span>}
+    </b>
+  </div>
+);
+
+const Box = ({ title, value, wide, right }: { title: string; value: string; wide?: boolean; right?: boolean }) => (
+  <div className={`${styles.box} ${wide ? styles.wide : ""} ${right ? styles.right : ""}`}>
+    <span>{title}</span>
+    <b>{value}</b>
+  </div>
+);
 
 type PageProps = {
   cells: SheetCell[];
@@ -343,21 +390,23 @@ export function FitProbe({ labels, layout, onDone }: { labels: StudioLabel[]; la
   }, [start, labels.length, layout.fontPt]);
 
   if (start === null || start >= labels.length) return null;
-  return (
+  // Straight under body, so a labels view that is hidden right now is still measured.
+  return createPortal(
     <div ref={room} className={styles.measure} style={sheetVars(layout)} aria-hidden>
       {labels.slice(start, start + CHUNK).map((l) => (
         <div key={l.id} className={styles.cell} data-probe={l.id}>
           <LabelFace label={l} layout={layout} />
         </div>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 /** Identifies one label's printed text at one cell size, for a tight-fit approval. */
 export async function fitKey(l: StudioLabel, layout: SheetLayout) {
   const g = geometry(layout);
-  const text = JSON.stringify([g.cellW, g.cellH, layout.fields, layout.showSlot, l.name, l.address, l.city, l.ref, l.phone1, l.phone2]);
+  const text = JSON.stringify([layout.design, g.cellW, g.cellH, layout.fields, layout.showSlot, l.name, l.address, l.city, l.ref, l.phone1, l.phone2]);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

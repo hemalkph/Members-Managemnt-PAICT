@@ -7,6 +7,7 @@ import { ArrowLeftIcon, PrinterIcon } from "lucide-react";
 import { toast } from "sonner";
 import { withCodes } from "@/components/post/label-sheet";
 import { LabelStudio } from "@/components/post/label-studio";
+import { ReceiverOrSender } from "@/components/post/sender-sheet";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -144,99 +145,101 @@ export function LabelPrintSetup({
         </p>
       </div>
 
-      {!packing ? (
-        <Alert>
-          <AlertTitle>This round is no longer packing</AlertTitle>
-          <AlertDescription>Labels can be printed while a round is packing. The post list is still available.</AlertDescription>
-        </Alert>
-      ) : (
-        <Card className="gap-3 py-4">
-          <CardContent className="space-y-3 px-4">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              value={scope}
-              onValueChange={(v) => v && setScope(v as Scope)}
-              className="flex w-full flex-wrap justify-start"
-              aria-label="What to print"
-            >
-              <ToggleGroupItem value="all" className="flex-none px-3">
-                All ready trays
-              </ToggleGroupItem>
-              <ToggleGroupItem value="tray" className="flex-none px-3">
-                One tray
-              </ToggleGroupItem>
-              <ToggleGroupItem value="specials" className="flex-none px-3">
-                Specials
-              </ToggleGroupItem>
-              <ToggleGroupItem value="selected" className="flex-none px-3">
-                Chosen labels
-              </ToggleGroupItem>
-            </ToggleGroup>
-            {scope === "tray" && (
-              <NativeSelect value={String(tray)} onChange={(e) => setTray(Number(e.target.value))} aria-label="Tray">
-                {[...trays.entries()].map(([n, t]) => (
-                  <NativeSelectOption key={n} value={String(n)}>
-                    Tray {t.letter} · {t.total} {t.special ? "special" : "parcels"} · {t.packed === t.total ? "packed" : `${t.total - t.packed} to pack`}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            )}
-            {scope === "selected" && (
-              <div className="space-y-1.5">
-                <Label htmlFor="codes">Label codes or ranges</Label>
-                <Input id="codes" value={codes} placeholder="A-012 to A-020, C-003" onChange={(e) => setCodes(e.target.value)} />
-                {chosen.unknown.length > 0 && <p className="text-destructive text-sm">Not found: {chosen.unknown.join(", ")}</p>}
-              </div>
-            )}
-            {reprints > 0 && (
-              <div className="space-y-1.5">
-                <Label htmlFor="reason">Reprint reason</Label>
-                <Input
-                  id="reason"
-                  value={reason}
-                  maxLength={200}
-                  placeholder="Printer jam, damaged label…"
-                  onChange={(e) => setReason(e.target.value)}
-                />
-                <p className="text-muted-foreground text-xs">
-                  {reprints} of these were printed before. A reprint keeps the parcel and its tracking number.
+      <ReceiverOrSender parcels={all.length} canEdit={canEdit}>
+        {!packing ? (
+          <Alert>
+            <AlertTitle>This round is no longer packing</AlertTitle>
+            <AlertDescription>Labels can be printed while a round is packing. The post list is still available.</AlertDescription>
+          </Alert>
+        ) : (
+          <Card className="gap-3 py-4">
+            <CardContent className="space-y-3 px-4">
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                value={scope}
+                onValueChange={(v) => v && setScope(v as Scope)}
+                className="flex w-full flex-wrap justify-start"
+                aria-label="What to print"
+              >
+                <ToggleGroupItem value="all" className="flex-none px-3">
+                  All ready trays
+                </ToggleGroupItem>
+                <ToggleGroupItem value="tray" className="flex-none px-3">
+                  One tray
+                </ToggleGroupItem>
+                <ToggleGroupItem value="specials" className="flex-none px-3">
+                  Specials
+                </ToggleGroupItem>
+                <ToggleGroupItem value="selected" className="flex-none px-3">
+                  Chosen labels
+                </ToggleGroupItem>
+              </ToggleGroup>
+              {scope === "tray" && (
+                <NativeSelect value={String(tray)} onChange={(e) => setTray(Number(e.target.value))} aria-label="Tray">
+                  {[...trays.entries()].map(([n, t]) => (
+                    <NativeSelectOption key={n} value={String(n)}>
+                      Tray {t.letter} · {t.total} {t.special ? "special" : "parcels"} · {t.packed === t.total ? "packed" : `${t.total - t.packed} to pack`}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+              {scope === "selected" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="codes">Label codes or ranges</Label>
+                  <Input id="codes" value={codes} placeholder="A-012 to A-020, C-003" onChange={(e) => setCodes(e.target.value)} />
+                  {chosen.unknown.length > 0 && <p className="text-destructive text-sm">Not found: {chosen.unknown.join(", ")}</p>}
+                </div>
+              )}
+              {reprints > 0 && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="reason">Reprint reason</Label>
+                  <Input
+                    id="reason"
+                    value={reason}
+                    maxLength={200}
+                    placeholder="Printer jam, damaged label…"
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                  <p className="text-muted-foreground text-xs">
+                    {reprints} of these were printed before. A reprint keeps the parcel and its tracking number.
+                  </p>
+                </div>
+              )}
+              {inScope.length === 0 && (
+                <p className="text-muted-foreground text-sm">
+                  {scope === "tray" ? "This tray is not fully packed yet." : "Nothing here is ready. Labels print once their tray is packed."}
                 </p>
-              </div>
-            )}
-            {inScope.length === 0 && (
-              <p className="text-muted-foreground text-sm">
-                {scope === "tray" ? "This tray is not fully packed yet." : "Nothing here is ready. Labels print once their tray is packed."}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      )}
+              )}
+            </CardContent>
+          </Card>
+        )}
 
-      {packing && inScope.length > 0 && (
-        <LabelStudio
-          key={`${scope}-${tray}-${chosen.ids.join(",")}`}
-          stage="round"
-          labels={inScope}
-          batchId={round.batch_id}
-          layouts={layouts}
-          fits={fits}
-          canEdit={canEdit}
-          initialLayout={layouts[0]?.layout ?? DEFAULT_LAYOUT}
-          initialOptions={DEFAULT_PRINT}
-          onChanged={() => router.refresh()}
-          actions={(ctx) => (
-            <Button
-              size="sm"
-              disabled={!canPrint || !ctx.ready || pending || (reprints > 0 && !reason.trim())}
-              onClick={() => prepare(ctx.pages.length, ctx.layout, ctx.options)}
-            >
-              <PrinterIcon /> Prepare {ctx.labels} label{ctx.labels === 1 ? "" : "s"}
-            </Button>
-          )}
-        />
-      )}
+        {packing && inScope.length > 0 && (
+          <LabelStudio
+            key={`${scope}-${tray}-${chosen.ids.join(",")}`}
+            stage="round"
+            labels={inScope}
+            batchId={round.batch_id}
+            layouts={layouts}
+            fits={fits}
+            canEdit={canEdit}
+            initialLayout={layouts[0]?.layout ?? DEFAULT_LAYOUT}
+            initialOptions={DEFAULT_PRINT}
+            onChanged={() => router.refresh()}
+            actions={(ctx) => (
+              <Button
+                size="sm"
+                disabled={!canPrint || !ctx.ready || pending || (reprints > 0 && !reason.trim())}
+                onClick={() => prepare(ctx.pages.length, ctx.layout, ctx.options)}
+              >
+                <PrinterIcon /> Prepare {ctx.labels} label{ctx.labels === 1 ? "" : "s"}
+              </Button>
+            )}
+          />
+        )}
+      </ReceiverOrSender>
     </div>
   );
 }

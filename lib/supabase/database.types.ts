@@ -3962,6 +3962,11 @@ export type Database = {
       post_label_job_get: { Args: { p_job: string }; Returns: Json };
       post_label_job_printed: { Args: { p_job: string }; Returns: number };
       post_label_job_applied: { Args: { p_job: string; p_ids?: string[] | null }; Returns: number };
+      post_sender_get: { Args: Record<string, never>; Returns: Json };
+      post_sender_save: {
+        Args: { p_name: string; p_address: string; p_city: string; p_phone1: string; p_phone2: string; p_layout: Json };
+        Returns: undefined;
+      };
       post_label_layouts_list: { Args: Record<string, never>; Returns: Json };
       post_label_layout_save: { Args: { p_name: string; p_layout: Json }; Returns: string };
       post_label_layout_delete: { Args: { p_id: string }; Returns: undefined };

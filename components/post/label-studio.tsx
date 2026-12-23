@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
-import { ChevronDownIcon, PrinterIcon, RulerIcon, SearchIcon, Trash2Icon } from "lucide-react";
-import { toast } from "sonner";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { PrinterIcon, RulerIcon, SearchIcon } from "lucide-react";
 import { StickyBanner } from "@/components/aceternity/sticky-banner";
 import { LabelEditor } from "@/components/post/label-editor";
 import {
@@ -18,8 +17,7 @@ import {
   type Fit,
   type StudioLabel,
 } from "@/components/post/label-sheet";
-import { PillSwitcher } from "@/components/rare-ui/pill-switcher";
-import { RubberSegment } from "@/components/reactbits/rubber-segment";
+import { LayoutControls } from "@/components/post/layout-controls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,18 +31,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
-import { deletePostLabelLayoutAction, savePostLabelLayoutAction } from "@/lib/actions/post";
 import type { PostDraftLabel, PostLabelLayout } from "@/lib/post/queries";
 import {
   geometry,
-  GRID_PRESETS,
-  LABEL_FIELDS,
   MODE_LABEL,
   paginate,
   type PrintMode,
@@ -52,14 +44,6 @@ import {
   type SheetCell,
   type SheetLayout,
 } from "@/lib/post/sheets";
-
-const FIELD_LABEL: Record<(typeof LABEL_FIELDS)[number], string> = {
-  name: "Name",
-  address: "Address",
-  city: "City",
-  ref: "Reference",
-  tel: "Phones",
-};
 
 export type StudioContext = {
   layout: SheetLayout;
@@ -111,8 +95,6 @@ export function LabelStudio({
   const [confirmPhone, setConfirmPhone] = useState(false);
   const [fitResult, setFitResult] = useState<{ sig: string; map: Map<string, Fit> } | null>(null);
   const [approvedIds, setApprovedIds] = useState<Set<string>>(new Set());
-  const [saveName, setSaveName] = useState("");
-  const [pending, startTransition] = useTransition();
   const { ref: previewRef, zoom } = useSheetZoom(layout);
 
   // Tray-Slot codes are required whenever trays share a sheet.
@@ -175,8 +157,6 @@ export function LabelStudio({
     }
   };
 
-  const gridKey = Object.entries(GRID_PRESETS).find(([, g]) => g.cols === layout.cols && g.rows === layout.rows)?.[0] ?? "custom";
-
   const startPrint = (what: "labels" | "test") => {
     if (what === "labels" && pages.length >= 10 && window.matchMedia("(pointer: coarse)").matches && !confirmPhone) {
       setConfirmPhone(true);
@@ -185,22 +165,6 @@ export function LabelStudio({
     setConfirmPhone(false);
     setPrinting(what);
   };
-
-  const saveLayout = () =>
-    startTransition(async () => {
-      const res = await savePostLabelLayoutAction({ name: saveName, layout });
-      if (!res.ok) return void toast.error(res.error);
-      toast.success(res.message);
-      setSaveName("");
-      onChanged();
-    });
-  const deleteLayout = (id: string) =>
-    startTransition(async () => {
-      const res = await deletePostLabelLayoutAction({ id });
-      if (!res.ok) return void toast.error(res.error);
-      toast.success(res.message);
-      onChanged();
-    });
 
   const results = search.trim()
     ? labels
@@ -272,159 +236,16 @@ export function LabelStudio({
                 </div>
               </div>
 
-              <Collapsible>
-                <CollapsibleTrigger asChild>
-                  <Button variant="outline" size="sm" className="w-full justify-between">
-                    Layout · {gridKey === "custom" ? `${layout.cols} × ${layout.rows}` : gridKey} {layout.orientation}
-                    <ChevronDownIcon />
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="space-y-3 pt-3">
-                  <fieldset className="space-y-3" disabled={locked}>
-                    {layouts.length > 0 && (
-                      <div className="space-y-1.5">
-                        <Label>Saved layouts</Label>
-                        <PillSwitcher
-                          label="Saved layout"
-                          value={layouts.find((l) => JSON.stringify(l.layout) === JSON.stringify(layout))?.id ?? ""}
-                          options={[
-                            { value: "", label: "Custom / default" },
-                            ...layouts.map((l) => ({
-                              value: l.id,
-                              label: l.name,
-                              hint: `${l.layout.cols}×${l.layout.rows}`,
-                            })),
-                          ]}
-                          onChange={(id) => {
-                            const found = layouts.find((l) => l.id === id);
-                            if (found) tryLayout(found.layout);
-                          }}
-                          className="w-full max-w-none justify-between"
-                        />
-                      </div>
-                    )}
-                    <div className="space-y-1.5">
-                      <Label>Orientation</Label>
-                      <RubberSegment<SheetLayout["orientation"]>
-                        label="Page orientation"
-                        value={layout.orientation}
-                        onChange={(orientation) => !locked && tryLayout({ ...layout, orientation })}
-                        options={[
-                          { value: "landscape", label: "Landscape" },
-                          { value: "portrait", label: "Portrait" },
-                        ]}
-                        className="w-full"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="col-span-2 space-y-1.5">
-                        <Label htmlFor="grid">Grid preset</Label>
-                        <NativeSelect
-                          id="grid"
-                          value={gridKey}
-                          onChange={(e) => {
-                            const g = GRID_PRESETS[e.target.value as keyof typeof GRID_PRESETS];
-                            if (g) tryLayout({ ...layout, ...g });
-                          }}
-                        >
-                          {Object.keys(GRID_PRESETS).map((k) => (
-                            <NativeSelectOption key={k} value={k}>
-                              {k}
-                            </NativeSelectOption>
-                          ))}
-                          <NativeSelectOption value="custom">Custom</NativeSelectOption>
-                        </NativeSelect>
-                      </div>
-                      {(
-                        [
-                          ["cols", "Columns", 1, 8, 1],
-                          ["rows", "Rows", 1, 12, 1],
-                          ["margin", "Margin mm", 0, 40, 0.5],
-                          ["gap", "Gap mm", 0, 20, 0.5],
-                          ["fontPt", "Text pt", 8, 14, 0.5],
-                        ] as const
-                      ).map(([key, text, min, max, step]) => (
-                        <div key={key} className="space-y-1.5">
-                          <Label htmlFor={`layout-${key}`}>{text}</Label>
-                          <Input
-                            id={`layout-${key}`}
-                            type="number"
-                            inputMode="decimal"
-                            min={min}
-                            max={max}
-                            step={step}
-                            value={layout[key]}
-                            onChange={(e) => {
-                              const n = Number(e.target.value);
-                              if (Number.isFinite(n) && n >= min && n <= max) tryLayout({ ...layout, [key]: step === 1 ? Math.round(n) : n });
-                            }}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                    {layoutError && <p className="text-destructive text-sm">{layoutError}</p>}
-                    <div className="space-y-2">
-                      <label className="flex items-center justify-between gap-2 text-sm">
-                        Cut lines
-                        <Switch checked={layout.cutLines} onCheckedChange={(c) => tryLayout({ ...layout, cutLines: c })} />
-                      </label>
-                      <label className="flex items-center justify-between gap-2 text-sm">
-                        Tray-Slot code
-                        <Switch
-                          checked={layout.showSlot || options.mode !== "separate"}
-                          disabled={options.mode !== "separate"}
-                          onCheckedChange={(c) => tryLayout({ ...layout, showSlot: c })}
-                        />
-                      </label>
-                      {options.mode !== "separate" && (
-                        <p className="text-muted-foreground text-xs">Always on when trays share a sheet.</p>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-2">
-                      {LABEL_FIELDS.map((f) => (
-                        <label key={f} className="flex items-center gap-2 text-sm">
-                          <Checkbox
-                            checked={layout.fields[f]}
-                            disabled={f === "name" || f === "address"}
-                            onCheckedChange={(c) => tryLayout({ ...layout, fields: { ...layout.fields, [f]: c === true } })}
-                          />
-                          {FIELD_LABEL[f]}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                  {canEdit && !locked && (
-                    <div className="space-y-2 border-t pt-3">
-                      <div className="flex gap-1.5">
-                        <Input
-                          value={saveName}
-                          maxLength={60}
-                          placeholder="Layout name"
-                          aria-label="Layout name"
-                          onChange={(e) => setSaveName(e.target.value)}
-                        />
-                        <Button variant="outline" disabled={pending || !saveName.trim()} onClick={saveLayout}>
-                          Save
-                        </Button>
-                      </div>
-                      {layouts.map((l) => (
-                        <div key={l.id} className="flex items-center justify-between text-sm">
-                          {l.name}
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Delete layout ${l.name}`}
-                            disabled={pending}
-                            onClick={() => deleteLayout(l.id)}
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CollapsibleContent>
-              </Collapsible>
+              <LayoutControls
+                layout={layout}
+                onChange={tryLayout}
+                error={layoutError}
+                layouts={layouts}
+                onLayoutsChanged={onChanged}
+                canEdit={canEdit}
+                locked={locked}
+                slotForced={options.mode !== "separate"}
+              />
             </CardContent>
           </Card>
 
