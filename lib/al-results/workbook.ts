@@ -3,7 +3,7 @@
 import { colomboDate, computeAlAnalytics, type GroupResultStat } from "@/lib/al-results/analytics";
 import { CALL_RESULTS, callResult, NO_CALLS, type CallResult } from "@/lib/al-results/calls";
 import { contactLinks, type AlContactLink } from "@/lib/al-results/contact";
-import { alColumn, type AlCalls, type AlColumnFormat } from "@/lib/al-results/export";
+import { alColumn, hasLimit, inRange, rangeInWords, type AlCalls, type AlColumnFormat, type AlRange } from "@/lib/al-results/export";
 import { byZ } from "@/lib/al-results/order";
 import { CHECK_STATUS_META, isResultRecorded, type AlStudent, type AlTeamMember } from "@/lib/al-results/types";
 import type { ExportColumn } from "@/lib/marks/export";
@@ -20,7 +20,7 @@ export type AlWorkbookSheets = {
   team: boolean;
   allResults: boolean;
   notCollected: boolean;
-  /** Ranks 1 to 100, with phone numbers. The caller allows these for A/L editors only. */
+  /** The ranks chosen for the file, or 1 to 100, with phone numbers. The caller allows these for A/L editors only. */
   callDistrict: boolean;
   callIsland: boolean;
 };
@@ -76,6 +76,8 @@ export type AlWorkbookInput = {
   sheets: AlWorkbookSheets;
   /** For the sheets that list students. The caller allows contact columns for A/L editors only. */
   columns: ExportColumn[];
+  /** The ranks the students were picked by, for the call lists. */
+  ranks?: Partial<Record<"districtRank" | "islandRank", AlRange>>;
   /** Needed only for a call column or a call list. */
   calls?: AlCalls;
   now: Date;
@@ -95,7 +97,7 @@ export function rankByZ(students: AlStudent[]): { student: AlStudent; rank: numb
 
 const pct = (n: number) => n / 100;
 
-const CALL_SHEET_RANKS = 100;
+const CALL_SHEET_RANKS: AlRange = { from: 1, to: 100 };
 const RESULT_TONES: Record<CallResult, AlSheetTone> = {
   "Need to call": "amber",
   Answered: "green",
@@ -151,18 +153,20 @@ export function buildAlWorkbook(input: AlWorkbookInput): AlSheet[] {
 
   /** Rank 1 first. Every district and stream has its own rank 1, so level students go by Z-score. */
   const callSheet = (what: "District rank" | "Island rank", rankKey: "districtRank" | "islandRank"): AlSheet => {
+    const typed = input.ranks?.[rankKey];
+    const ranks = typed && hasLimit(typed) ? typed : CALL_SHEET_RANKS;
     const listed = collected
-      .filter((s) => s[rankKey] !== null && s[rankKey] <= CALL_SHEET_RANKS)
+      .filter((s) => inRange(s[rankKey], ranks))
       .sort((x, y) => x[rankKey]! - y[rankKey]! || byZ(x, y));
     const own = new Set(["name", "mobile", "whatsapp", rankKey]);
     return {
       name: `${what} calls`,
-      title: titled(`${what} 1 to ${CALL_SHEET_RANKS}`),
+      title: titled(`${what} ${rangeInWords(ranks)}`),
       tone: "purple",
       intro: [
         listed.length > 0
           ? "Tap a number to call or open WhatsApp, then choose the call result. The arrow on Call result shows one group"
-          : `No student in this file has ${what.toLowerCase()} 1 to ${CALL_SHEET_RANKS}`,
+          : `No student in this file has ${what.toLowerCase()} ${rangeInWords(ranks)}`,
       ],
       columns: [
         { header: what, key: "rank", width: 14, format: "rank" },
