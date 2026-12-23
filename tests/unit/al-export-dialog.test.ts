@@ -38,6 +38,13 @@ describe("the A/L export window", () => {
     for (const secret of ["0771234567", "one@example.com", "200709805432"]) expect(editor).not.toContain(secret);
   });
 
+  it("offers the call sheets, which have phone numbers, to editors only", () => {
+    for (const name of ["District rank calls", "Island rank calls"]) {
+      expect(render()).toContain(name);
+      expect(render({ canIncludeContacts: false })).not.toContain(name);
+    }
+  });
+
   it("asks which students only when the list is filtered", () => {
     expect(render()).not.toContain("Current list");
     const html = render({ filteredStudents: students.slice(0, 4) });
