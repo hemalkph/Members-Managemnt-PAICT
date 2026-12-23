@@ -336,4 +336,25 @@ describe("tute cover images", () => {
     expect((await q("select public.tute_set_cover($1, null) as old", [tuteId]))[0].old).toBe(nextPath);
     expect((await q("select cover_path from public.class_tutes where id = $1", [tuteId]))[0].cover_path).toBeNull();
   });
+
+  test("editors upload a cover photo into that tute's own folder; nobody else can", async () => {
+    const upload = "insert into storage.objects (bucket_id, name) values ('tute-covers', $1)";
+    const photo = `${tuteId}/cover-3.webp`;
+
+    await actAs(db, viewer);
+    expect(await outcome(db, upload, [photo])).toBe("42501");
+    await actAs(db, nobody);
+    expect(await outcome(db, upload, [photo])).toBe("42501");
+
+    await actAs(db, editor);
+    expect(await outcome(db, upload, [photo])).toBe("ok");
+    expect(await outcome(db, upload, ["00000000-0000-4000-8000-000000000000/cover.webp"])).toBe("42501");
+    expect(await outcome(db, upload, ["cover.webp"])).toBe("42501");
+
+    // Viewers see the photo; people without the page don't.
+    await actAs(db, viewer);
+    expect(await q("select 1 from storage.objects where bucket_id = 'tute-covers' and name = $1", [photo])).toHaveLength(1);
+    await actAs(db, nobody);
+    expect(await q("select 1 from storage.objects where bucket_id = 'tute-covers'")).toEqual([]);
+  });
 });
