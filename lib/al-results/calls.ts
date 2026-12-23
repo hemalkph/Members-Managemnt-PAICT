@@ -235,6 +235,26 @@ export type CallSummary = {
 
 export const NO_CALLS: CallSummary = { status: "Not called", attempts: 0, lastCalled: "", lastCaller: "", publishOk: null, photoReceived: false };
 
+/** What someone picks for each student in an Excel call list. */
+export const CALL_RESULTS = ["Need to call", "Answered", "Not answered", "Do not call"] as const;
+export type CallResult = (typeof CALL_RESULTS)[number];
+
+/** Where an Excel call list starts from, so a student already reached is not called again. */
+export function callResult(status: string): CallResult {
+  switch (status) {
+    case OUTCOME_LABEL.answered:
+      return "Answered";
+    case OUTCOME_LABEL.no_answer:
+    case OUTCOME_LABEL.busy:
+      return "Not answered";
+    case OUTCOME_LABEL.wrong_number:
+    case OUTCOME_LABEL.do_not_call:
+      return "Do not call";
+    default:
+      return "Need to call";
+  }
+}
+
 /** Students who were never opened are left out: they read as NO_CALLS. */
 export function callSummaries({ rows, cards }: CallLog): Map<string, CallSummary> {
   const out = new Map<string, CallSummary>();

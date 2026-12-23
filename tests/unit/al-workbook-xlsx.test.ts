@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import type { AlSheet } from "@/lib/al-results/workbook";
 import { writeAlWorkbook } from "@/lib/al-results/workbook-xlsx";
@@ -91,5 +92,56 @@ describe("writeAlWorkbook", () => {
     // Stripes leave the coloured columns alone.
     const refs = (top as unknown as { conditionalFormattings: { ref: string }[] }).conditionalFormattings.map((c) => c.ref);
     expect(refs).toContain("B5:B6 D5:E6");
+  });
+
+  it("makes numbers open, and gives a counted dropdown that keeps its colours", async () => {
+    const choices = [{ value: "Need to call", tone: "amber" as const }, { value: "Answered", tone: "green" as const }];
+    const book = new ExcelJS.Workbook();
+    const bytes = await writeAlWorkbook([
+      {
+        name: "Calls",
+        title: "Calls",
+        tone: "purple",
+        intro: ["Tap a number"],
+        columns: [
+          { header: "Name", key: "name", width: 32 },
+          { header: "WhatsApp", key: "chat", width: 18 },
+          { header: "Call result", key: "result", width: 17, choices },
+        ],
+        rows: [
+          { name: "One", chat: { href: "https://chat.example.test/?phone=1&text=", text: '07"1' }, result: "Need to call" },
+          { name: "Two", chat: null, result: "Answered" },
+        ],
+      },
+    ]);
+    await book.xlsx.load(bytes as unknown as ExcelJS.Buffer);
+    const ws = book.getWorksheet("Calls")!;
+    expect(ws.getCell("A3").value).toEqual({
+      formula: '"Need to call: "&COUNTIF($C$6:$C$7,"Need to call")&"     "&"Answered: "&COUNTIF($C$6:$C$7,"Answered")',
+      result: "Need to call: 1     Answered: 1",
+    });
+    expect(ws.autoFilter).toBe("A5:C7");
+    // A quote in a typed number can't end the text and start a formula of its own.
+    expect(ws.getCell("B6").value).toEqual({ formula: 'HYPERLINK("https://chat.example.test/?phone=1&text=","07""1")', result: '07"1' });
+    expect(ws.getCell("B7").value).toBeNull();
+    expect(ws.getCell("C7").dataValidation).toMatchObject({ type: "list", formulae: ['"Need to call,Answered"'] });
+    const rules = (ws as unknown as { conditionalFormattings: { ref: string; rules: { formulae: string[] }[] }[] }).conditionalFormattings;
+    expect(rules.find((c) => c.ref === "C6:C7")?.rules.map((r) => r.formulae[0])).toEqual(['"Need to call"', '"Answered"']);
+    expect(rules.map((c) => c.ref)).toContain("A6:B7");
+  });
+
+  it("writes a long dropdown as one range, since Excel calls a file with overlapping ones damaged", async () => {
+    const bytes = await writeAlWorkbook([
+      {
+        name: "Calls",
+        title: "Calls",
+        tone: "purple",
+        intro: [],
+        columns: [{ header: "Call result", key: "result", width: 17, choices: [{ value: "Answered", tone: "green" }] }],
+        rows: Array.from({ length: 120 }, () => ({ result: "Answered" })),
+      },
+    ]);
+    const xml = await (await JSZip.loadAsync(bytes)).file("xl/worksheets/sheet1.xml")!.async("string");
+    expect([...xml.matchAll(/<dataValidation [^>]*sqref="([^"]+)"/g)].map((m) => m[1])).toEqual(["A5:A124"]);
   });
 });

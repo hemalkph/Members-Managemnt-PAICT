@@ -1,4 +1,4 @@
-import type { Fill, Font, Worksheet } from "exceljs";
+import type { DataValidation, Fill, Font, Worksheet } from "exceljs";
 import type { AlSheet, AlSheetColumn, AlSheetTone } from "@/lib/al-results/workbook";
 import { PAYSLIP_ORGANISATION } from "@/lib/core/config";
 
@@ -39,6 +39,8 @@ const RANKS: Record<number, [fill: string, text: string]> = {
 
 const argb = (hex: string) => `FF${hex}`;
 const solid = (hex: string): Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb: argb(hex) } });
+/** Text inside a formula. */
+const quoted = (text: string) => `"${text.replaceAll('"', '""')}"`;
 const font = (hex: string, more: Partial<Font> = {}): Partial<Font> => ({
   name: "Calibri",
   size: 11,
@@ -57,7 +59,9 @@ export async function writeAlWorkbook(sheets: AlSheet[]): Promise<Uint8Array<Arr
     const tone = TONES[sheet.tone];
     const width = Math.max(sheet.columns.length, sheet.tiles?.length ?? 0);
     const tilesRow = sheet.tiles ? sheet.intro.length + 3 : null;
-    const headerRow = sheet.intro.length + 3 + (tilesRow ? 3 : 0);
+    const picked = sheet.columns.findIndex((c) => c.choices);
+    const countsRow = picked >= 0 && sheet.rows.length > 0 ? sheet.intro.length + 2 : null;
+    const headerRow = sheet.intro.length + 3 + (tilesRow ? 3 : 0) + (countsRow ? 1 : 0);
     const lastRow = headerRow + sheet.rows.length;
     const ws = book.addWorksheet(sheet.name, {
       properties: { tabColor: { argb: argb(tone.main) } },
@@ -77,6 +81,22 @@ export async function writeAlWorkbook(sheets: AlSheet[]): Promise<Uint8Array<Arr
         cell.alignment = { vertical: "middle" };
       }
     });
+
+    if (countsRow) {
+      const { choices } = sheet.columns[picked];
+      const letter = ws.getColumn(picked + 1).letter;
+      const cells = `$${letter}$${headerRow + 1}:$${letter}$${lastRow}`;
+      for (let c = 1; c <= width; c++) ws.getCell(countsRow, c).fill = solid(BAND);
+      const cell = ws.getCell(countsRow, 1);
+      // Counted by Excel, so the numbers follow what is picked.
+      cell.value = {
+        formula: choices!.map((c) => `"${c.value}: "&COUNTIF(${cells},"${c.value}")`).join('&"     "&'),
+        result: choices!
+          .map((c) => `${c.value}: ${sheet.rows.filter((r) => r[sheet.columns[picked].key] === c.value).length}`)
+          .join("     "),
+      };
+      cell.font = font("FFFFFF", { bold: true });
+    }
 
     sheet.tiles?.forEach((tile, i) => {
       const colours = TONES[tile.tone];
@@ -117,6 +137,12 @@ export async function writeAlWorkbook(sheets: AlSheet[]): Promise<Uint8Array<Arr
         const value = r[c.key];
         if (value === null || value === undefined || value === "") return;
         const cell = line.getCell(j + 1);
+        if (typeof value === "object") {
+          // A formula, since links kept beside the cells can stay behind when the sheet is sorted.
+          cell.value = { formula: `HYPERLINK(${quoted(value.href)},${quoted(value.text)})`, result: value.text };
+          cell.font = font(TONES.blue.main, { underline: true });
+          return;
+        }
         // Text goes in as a text cell, never a formula, so a name such as "=1+1" is harmless.
         cell.value = value;
         const numFmt = c.format && FORMATS[c.format];
@@ -135,6 +161,7 @@ export async function writeAlWorkbook(sheets: AlSheet[]): Promise<Uint8Array<Arr
     if (sheet.rows.length > 0) {
       addBars(ws, sheet, headerRow + 1, lastRow, tone.bar);
       addStripes(ws, sheet, headerRow + 1, lastRow, tone.tint);
+      addChoices(ws, sheet, headerRow + 1, lastRow);
     }
   }
 
@@ -159,12 +186,44 @@ function addBars(ws: Worksheet, sheet: AlSheet, first: number, last: number, col
   });
 }
 
+/** The dropdown, with rules so a cell changes colour when another choice is picked. */
+function addChoices(ws: Worksheet, sheet: AlSheet, first: number, last: number) {
+  sheet.columns.forEach((c, i) => {
+    if (!c.choices) return;
+    const letter = ws.getColumn(i + 1).letter;
+    const ref = `${letter}${first}:${letter}${last}`;
+    // One range: set cell by cell, exceljs writes ranges that overlap, and Excel calls the file damaged.
+    // It leaves this out of its types.
+    (ws as unknown as { dataValidations: { add(ref: string, rule: DataValidation): void } }).dataValidations.add(ref, {
+      type: "list",
+      allowBlank: true,
+      formulae: [`"${c.choices.map((x) => x.value).join(",")}"`],
+      showErrorMessage: true,
+      errorTitle: c.header,
+      error: "Choose one from the list",
+    });
+    ws.addConditionalFormatting({
+      ref,
+      rules: c.choices.map((choice, n) => ({
+        type: "cellIs",
+        operator: "equal",
+        priority: 3 + n,
+        formulae: [`"${choice.value}"`],
+        style: {
+          font: { color: { argb: argb(TONES[choice.tone].main) } },
+          fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(TONES[choice.tone].tint) } },
+        },
+      })),
+    });
+  });
+}
+
 /** A rule rather than fixed colours, so the stripes stay even after the sheet is sorted. */
 function addStripes(ws: Worksheet, sheet: AlSheet, first: number, last: number, colour: string) {
   // Runs of columns without colours of their own, since a stripe would cover those.
   const runs: [number, number][] = [];
   sheet.columns.forEach((c, i) => {
-    if (c.format === "grade" || c.format === "rank") return;
+    if (c.format === "grade" || c.format === "rank" || c.choices) return;
     const run = runs.at(-1);
     if (run && run[1] === i) run[1] = i + 1;
     else runs.push([i + 1, i + 1]);

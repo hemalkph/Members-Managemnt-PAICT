@@ -35,6 +35,7 @@ import {
 import type { AlCampaign, AlStudent, AlTeamMember } from "@/lib/al-results/types";
 import {
   AL_TOP_SIZES,
+  alHasCallSheets,
   buildAlWorkbook,
   DEFAULT_AL_SHEETS,
   type AlTopSize,
@@ -46,7 +47,7 @@ import { cn } from "@/lib/utils";
 
 const SHOWN = 8;
 const GRADES = ["A", "B", "C", "S", "F", "AB"];
-const SHEETS: { key: Exclude<keyof AlWorkbookSheets, "tops">; label: string }[] = [
+const SHEETS: { key: Exclude<keyof AlWorkbookSheets, "tops">; label: string; contacts?: true }[] = [
   { key: "summary", label: "Summary" },
   { key: "ictAB", label: "ICT A and B" },
   { key: "streams", label: "Streams" },
@@ -54,6 +55,8 @@ const SHEETS: { key: Exclude<keyof AlWorkbookSheets, "tops">; label: string }[] 
   { key: "team", label: "Team" },
   { key: "allResults", label: "All results" },
   { key: "notCollected", label: "Not collected yet" },
+  { key: "callDistrict", label: "District rank calls", contacts: true },
+  { key: "callIsland", label: "Island rank calls", contacts: true },
 ];
 const MIME: Record<AlExportKind, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -110,7 +113,8 @@ export function ExportDialog({
     if (res?.ok && res.data) setCalls(callSummaries(res.data));
     setCallsFailed(!res?.ok);
   }, [campaign.id]);
-  const needsCalls = alHasCalls(columns[kind]);
+  const callSheets = kind === "xlsx" && alHasCallSheets(sheets);
+  const needsCalls = alHasCalls(columns[kind]) || callSheets;
   // Read once a call column is chosen, so the other exports never wait for it.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- set only once the server answers
@@ -128,7 +132,7 @@ export function ExportDialog({
   );
 
   const chosen = columns[kind];
-  const contacts = alHasContacts(chosen);
+  const contacts = alHasContacts(chosen) || callSheets;
   const { tops, ...others } = sheets;
   const problem =
     setupProblem({ kind: "excel", columns: chosen }) ??
@@ -220,7 +224,7 @@ export function ExportDialog({
           {kind === "xlsx" && (
             <Section title="Sheets">
               <div className="grid grid-cols-2 gap-x-3">
-                {SHEETS.map((s) => (
+                {SHEETS.filter((s) => canIncludeContacts || !s.contacts).map((s) => (
                   <label key={s.key} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm md:min-h-8">
                     <Checkbox
                       checked={sheets[s.key]}
@@ -244,6 +248,11 @@ export function ExportDialog({
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
+              {callSheets && (
+                <p className="text-muted-foreground text-xs">
+                  Call sheets list ranks 1 to 100, with numbers to tap and a call result to choose. Results chosen in Excel stay in that file
+                </p>
+              )}
             </Section>
           )}
 

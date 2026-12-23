@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeAlAnalytics } from "@/lib/al-results/analytics";
 import { AL_EVERYONE, alAllColumns, alUsualColumns, pickAlStudents } from "@/lib/al-results/export";
-import { NO_CALLS } from "@/lib/al-results/calls";
+import { callResult, NO_CALLS } from "@/lib/al-results/calls";
 import type { AlStudent, AlTeamMember } from "@/lib/al-results/types";
 import { buildAlWorkbook, DEFAULT_AL_SHEETS, rankByZ, type AlSheet, type AlWorkbookSheets } from "@/lib/al-results/workbook";
 import { makeStudent } from "./al-fixtures";
@@ -182,6 +182,43 @@ describe("the A/L workbook", () => {
       { rank: 1, callStatus: "Busy or switched off", callAttempts: 2 },
       { rank: 2, callStatus: "Not called", callAttempts: 0 },
     ]);
+  });
+
+  it("lists ranks 1 to 100 for calling, best rank first, with numbers to tap", () => {
+    const list = [
+      found({ id: "far", fullName: "Rank 101", districtRank: 101, islandRank: 100, zScore: 1 }),
+      found({ id: "low", fullName: "First, lower Z", districtRank: 1, islandRank: 900, zScore: 1.4 }),
+      found({ id: "two", fullName: "Second", districtRank: 2, islandRank: 7, zScore: 2.5 }),
+      found({ id: "high", fullName: "First, higher Z", districtRank: 1, islandRank: null, zScore: 1.9, mobile: "", whatsapp: "" }),
+      found({ id: "none", fullName: "No rank" }),
+      makeStudent({ id: "waiting", fullName: "Not collected", districtRank: 1 }),
+    ];
+    expect(build(list).map((s) => s.name)).not.toContain("District rank calls");
+
+    const calls = new Map([["two", { ...NO_CALLS, status: "Busy or switched off" }]]);
+    const all = buildAlWorkbook({
+      title: "2026 batch", examYear: 2026, exportedBy: "", studentsLabel: "", students: list, team,
+      sheets: { ...DEFAULT_AL_SHEETS, callDistrict: true, callIsland: true }, columns: alUsualColumns("xlsx"), calls, now: NOW,
+    });
+    const district = sheet(all, "District rank calls");
+    expect(headers(district).slice(0, 6)).toEqual(["District rank", "Name", "Mobile", "WhatsApp", "Call result", "Stream"]);
+    // The rank and the name are not there twice.
+    expect(new Set(headers(district)).size).toBe(headers(district).length);
+    expect(district.rows.map((r) => [r.rank, r.name, r.callResult])).toEqual([
+      [1, "First, higher Z", "Need to call"],
+      [1, "First, lower Z", "Need to call"],
+      [2, "Second", "Not answered"],
+    ]);
+    expect(district.rows[0].mobile).toBeNull();
+    expect(district.rows[1].mobile).toMatchObject({ href: "tel:+94771234567" });
+    expect(district.rows[1].whatsapp).toMatchObject({ href: expect.stringContaining("phone=94771234567") });
+    expect(sheet(all, "Island rank calls").rows.map((r) => [r.rank, r.name])).toEqual([[7, "Second"], [100, "Rank 101"]]);
+  });
+
+  it("starts each call result from the calls saved on the website", () => {
+    expect(["Not called", "WhatsApp opened", "No outcome yet", "Call back later"].map(callResult)).toEqual(Array(4).fill("Need to call"));
+    expect(["Answered", "No answer", "Busy or switched off"].map(callResult)).toEqual(["Answered", "Not answered", "Not answered"]);
+    expect(["Wrong number", "Do not call again"].map(callResult)).toEqual(["Do not call", "Do not call"]);
   });
 
   it("makes only the chosen sheets, with names Excel accepts", () => {
