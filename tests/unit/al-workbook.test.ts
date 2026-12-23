@@ -215,6 +215,21 @@ describe("the A/L workbook", () => {
     expect(sheet(all, "Island rank calls").rows.map((r) => [r.rank, r.name])).toEqual([[7, "Second"], [100, "Rank 101"]]);
   });
 
+  it("makes the call lists follow the ranks chosen for the file", () => {
+    const students = [100, 101, 250, 251].map((districtRank) => found({ districtRank }));
+    const make = (ranks?: Parameters<typeof buildAlWorkbook>[0]["ranks"]) =>
+      sheet(
+        buildAlWorkbook({
+          title: "2026 batch", examYear: 2026, exportedBy: "", studentsLabel: "", students, team, ranks,
+          sheets: { ...DEFAULT_AL_SHEETS, callDistrict: true }, columns: alUsualColumns("xlsx"), now: NOW,
+        }),
+        "District rank calls",
+      );
+    const wide = make({ districtRank: { from: 1, to: 250 } });
+    expect([wide.title, wide.rows.length]).toEqual(["District rank 1 to 250, 2026 batch", 3]);
+    for (const none of [undefined, AL_EVERYONE]) expect([make(none).title, make(none).rows.length]).toEqual(["District rank 1 to 100, 2026 batch", 1]);
+  });
+
   it("starts each call result from the calls saved on the website", () => {
     expect(["Not called", "WhatsApp opened", "No outcome yet", "Call back later"].map(callResult)).toEqual(Array(4).fill("Need to call"));
     expect(["Answered", "No answer", "Busy or switched off"].map(callResult)).toEqual(["Answered", "Not answered", "Not answered"]);

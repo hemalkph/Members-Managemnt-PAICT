@@ -1,6 +1,6 @@
 // The columns, students and order someone picks for an A/L export, for the Excel and the CSV file.
 
-import { byIsland, byName, byZ } from "@/lib/al-results/order";
+import { byDistrictRank, byIsland, byName, byZ } from "@/lib/al-results/order";
 import { NO_CALLS, type CallSummary } from "@/lib/al-results/calls";
 import { CHECK_STATUS_META, formatResultSummary, isResultRecorded, NIC_STATUS_META, SHY_META, type AlStudent } from "@/lib/al-results/types";
 import { toFile, type ExportColumn } from "@/lib/marks/export";
@@ -117,7 +117,17 @@ export function readAlColumns(saved: string | null, kind: AlExportKind, contacts
   return alUsualColumns(kind);
 }
 
-export type AlExportFilters = {
+/** Both ends count. Null is no limit. */
+export type AlRange = { from: number | null; to: number | null };
+export type AlRangeKey = "z" | "districtRank" | "islandRank";
+const ANY: AlRange = { from: null, to: null };
+export const hasLimit = (r: AlRange) => r.from !== null || r.to !== null;
+/** A student without the number is never in a range. */
+export const inRange = (n: number | null, r: AlRange) => n !== null && n >= (r.from ?? -Infinity) && n <= (r.to ?? Infinity);
+export const rangeInWords = ({ from, to }: AlRange) =>
+  from !== null && to !== null ? `${from} to ${to}` : from !== null ? `from ${from}` : `up to ${to}`;
+
+export type AlExportFilters = Record<AlRangeKey, AlRange> & {
   status: "any" | "collected" | "waiting";
   /** Empty is every ICT grade, and students without one. */
   grades: string[];
@@ -125,19 +135,19 @@ export type AlExportFilters = {
   streams: string[];
   /** Null is every district. */
   district: string | null;
-  from: number | null;
-  to: number | null;
 };
-export const AL_EVERYONE: AlExportFilters = { status: "any", grades: [], streams: [], district: null, from: null, to: null };
-export type AlExportSort = "z" | "island" | "name" | "district";
+export const AL_EVERYONE: AlExportFilters = { status: "any", grades: [], streams: [], district: null, z: ANY, districtRank: ANY, islandRank: ANY };
+export type AlExportSort = "z" | "districtRank" | "island" | "name" | "district";
 
 const ORDER: Record<AlExportSort, (a: AlStudent, b: AlStudent) => number> = {
   z: byZ,
+  // Every district and stream has its own rank 1, so level students go by Z-score.
+  districtRank: (a, b) => byDistrictRank(a, b) || byZ(a, b),
   island: (a, b) => byIsland(a, b) || byZ(a, b),
   name: byName,
-  // Students without a district come last.
+  // One district at a time, best rank first. Students without a district come last.
   district: (a, b) =>
-    Number(!a.district.trim()) - Number(!b.district.trim()) || a.district.trim().localeCompare(b.district.trim()) || byName(a, b),
+    Number(!a.district.trim()) - Number(!b.district.trim()) || a.district.trim().localeCompare(b.district.trim()) || byDistrictRank(a, b) || byZ(a, b),
 };
 
 export function pickAlStudents(students: AlStudent[], f: AlExportFilters, sort: AlExportSort): AlStudent[] {
@@ -148,8 +158,9 @@ export function pickAlStudents(students: AlStudent[], f: AlExportFilters, sort: 
         (f.grades.length === 0 || f.grades.includes(grade(s.ictGrade))) &&
         (f.streams.length === 0 || f.streams.includes(s.stream.trim())) &&
         (f.district === null || s.district.trim() === f.district) &&
-        (f.from === null || (s.zScore !== null && s.zScore >= f.from)) &&
-        (f.to === null || (s.zScore !== null && s.zScore <= f.to)),
+        (!hasLimit(f.z) || inRange(s.zScore, f.z)) &&
+        (!hasLimit(f.districtRank) || inRange(s.districtRank, f.districtRank)) &&
+        (!hasLimit(f.islandRank) || inRange(s.islandRank, f.islandRank)),
     )
     .sort(ORDER[sort]);
 }
@@ -161,9 +172,9 @@ export function alFiltersInWords(f: AlExportFilters): string {
     f.grades.length ? `ICT ${f.grades.join(" or ")}` : "",
     f.streams.join(" or "),
     f.district ?? "",
-    f.from !== null || f.to !== null
-      ? ["Z-score", f.from !== null && `from ${f.from}`, f.to !== null && `to ${f.to}`].filter(Boolean).join(" ")
-      : "",
+    hasLimit(f.z) ? `Z-score ${rangeInWords(f.z)}` : "",
+    hasLimit(f.districtRank) ? `district rank ${rangeInWords(f.districtRank)}` : "",
+    hasLimit(f.islandRank) ? `island rank ${rangeInWords(f.islandRank)}` : "",
   ]
     .filter(Boolean)
     .join(", ");

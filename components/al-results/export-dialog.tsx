@@ -31,6 +31,7 @@ import {
   type AlExportFilters,
   type AlExportKind,
   type AlExportSort,
+  type AlRangeKey,
 } from "@/lib/al-results/export";
 import type { AlCampaign, AlStudent, AlTeamMember } from "@/lib/al-results/types";
 import {
@@ -58,6 +59,12 @@ const SHEETS: { key: Exclude<keyof AlWorkbookSheets, "tops">; label: string; con
   { key: "callDistrict", label: "District rank calls", contacts: true },
   { key: "callIsland", label: "Island rank calls", contacts: true },
 ];
+const RANGES: { key: AlRangeKey; label: string }[] = [
+  { key: "districtRank", label: "District rank" },
+  { key: "islandRank", label: "Island rank" },
+  { key: "z", label: "Z-score" },
+];
+const NO_RANGES = Object.fromEntries(RANGES.map((r) => [r.key, { from: "", to: "" }])) as Record<AlRangeKey, { from: string; to: string }>;
 const MIME: Record<AlExportKind, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   csv: "text/csv;charset=utf-8",
@@ -103,7 +110,8 @@ export function ExportDialog({
   const [sheets, setSheets] = useState<AlWorkbookSheets>(DEFAULT_AL_SHEETS);
   const [scope, setScope] = useState<"all" | "filtered">("all");
   const [filters, setFilters] = useState<AlExportFilters>(AL_EVERYONE);
-  const [range, setRange] = useState({ from: "", to: "" });
+  /** The boxes as typed, such as "-" on the way to -1. */
+  const [ranges, setRanges] = useState(NO_RANGES);
   const [sort, setSort] = useState<AlExportSort>("z");
   const [error, setError] = useState<string | null>(null);
   const [calls, setCalls] = useState<AlCalls>();
@@ -171,6 +179,7 @@ export function ExportDialog({
                 team,
                 sheets,
                 columns: chosen,
+                ranks: filters,
                 calls,
                 now,
               }),
@@ -234,6 +243,7 @@ export function ExportDialog({
                   </label>
                 ))}
               </div>
+              <p className="text-muted-foreground text-xs">Highest Z-scores</p>
               <ToggleGroup
                 type="multiple"
                 variant="outline"
@@ -250,7 +260,7 @@ export function ExportDialog({
               </ToggleGroup>
               {callSheets && (
                 <p className="text-muted-foreground text-xs">
-                  Call sheets list ranks 1 to 100, with numbers to tap and a call result to choose. Results chosen in Excel stay in that file
+                  Call sheets list ranks 1 to 100, or the ranks you type under Students, with numbers to tap and a call result to choose. Results chosen in Excel stay in that file
                 </p>
               )}
             </Section>
@@ -282,7 +292,7 @@ export function ExportDialog({
                   size="sm"
                   onClick={() => {
                     setFilters(AL_EVERYONE);
-                    setRange({ from: "", to: "" });
+                    setRanges(NO_RANGES);
                   }}
                 >
                   Clear filters
@@ -325,6 +335,7 @@ export function ExportDialog({
                 onChange={setSort}
                 options={[
                   { value: "z", label: "By Z-score" },
+                  { value: "districtRank", label: "By district rank" },
                   { value: "island", label: "By island rank" },
                   { value: "name", label: "By name" },
                   { value: "district", label: "By district" },
@@ -345,26 +356,28 @@ export function ExportDialog({
                 onChange={(next) => filter({ streams: next })}
               />
             )}
-            <div className="flex items-center gap-2 text-sm">
-              <span className="w-14 shrink-0">Z-score</span>
-              {(["from", "to"] as const).map((end) => (
-                <SuffixNumberInput
-                  key={end}
-                  aria-label={`Z-score ${end}`}
-                  placeholder={end === "from" ? "From" : "To"}
-                  // The number keypad on iPhones has no minus, and Z-scores can be below 0.
-                  inputMode="text"
-                  groupClassName="h-10 w-24 md:h-9"
-                  value={range[end]}
-                  onChange={(e) => {
-                    const text = e.target.value.replace(",", ".").replace(/[^\d.-]/g, "");
-                    const n = Number(text);
-                    setRange((r) => ({ ...r, [end]: text }));
-                    filter({ [end]: text && Number.isFinite(n) ? n : null });
-                  }}
-                />
-              ))}
-            </div>
+            {RANGES.map(({ key, label }) => (
+              <div key={key} className="flex items-center gap-2 text-sm">
+                <span className="w-24 shrink-0">{label}</span>
+                {(["from", "to"] as const).map((end) => (
+                  <SuffixNumberInput
+                    key={end}
+                    aria-label={`${label} ${end}`}
+                    placeholder={end === "from" ? "From" : "To"}
+                    // The number keypad on iPhones has no minus, and Z-scores can be below 0.
+                    inputMode={key === "z" ? "text" : "numeric"}
+                    groupClassName="h-10 w-24 md:h-9"
+                    value={ranges[key][end]}
+                    onChange={(e) => {
+                      const text = key === "z" ? e.target.value.replace(",", ".").replace(/[^\d.-]/g, "") : e.target.value.replace(/\D/g, "");
+                      const n = Number(text);
+                      setRanges((r) => ({ ...r, [key]: { ...r[key], [end]: text } }));
+                      filter({ [key]: { ...filters[key], [end]: text && Number.isFinite(n) ? n : null } });
+                    }}
+                  />
+                ))}
+              </div>
+            ))}
           </Section>
         </div>
 

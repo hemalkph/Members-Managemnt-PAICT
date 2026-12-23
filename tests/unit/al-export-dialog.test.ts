@@ -45,6 +45,12 @@ describe("the A/L export window", () => {
     }
   });
 
+  it("filters by district and island rank as well as Z-score", () => {
+    for (const label of ["District rank", "Island rank", "Z-score"]) {
+      for (const end of ["from", "to"]) expect(render()).toContain(`aria-label="${label} ${end}"`);
+    }
+  });
+
   it("asks which students only when the list is filtered", () => {
     expect(render()).not.toContain("Current list");
     const html = render({ filteredStudents: students.slice(0, 4) });

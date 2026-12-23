@@ -62,8 +62,8 @@ describe("A/L export columns", () => {
 
 describe("students in the A/L export", () => {
   const list = [
-    found({ fullName: "Low", ictGrade: "B", zScore: -0.5, stream: "Commerce", district: "Galle", islandRank: 5 }),
-    found({ fullName: "High", ictGrade: "A", zScore: 2, stream: "Arts", district: "Kandy", islandRank: 900 }),
+    found({ fullName: "Low", ictGrade: "B", zScore: -0.5, stream: "Commerce", district: "Galle", islandRank: 5, districtRank: 100 }),
+    found({ fullName: "High", ictGrade: "A", zScore: 2, stream: "Arts", district: "Kandy", islandRank: 900, districtRank: 101 }),
     found({ fullName: "No Z", ictGrade: "A", zScore: null, stream: "Arts", district: "Colombo", islandRank: null }),
     makeStudent({ id: "w", fullName: "Waiting", ictGrade: "", district: "Badulla" }),
   ];
@@ -80,14 +80,32 @@ describe("students in the A/L export", () => {
     expect(pick({ grades: ["A"] })).toEqual(["High", "No Z"]);
     expect(pick({ streams: ["Commerce", "Arts"], grades: ["B"] })).toEqual(["Low"]);
     expect(pick({ district: "Kandy" })).toEqual(["High"]);
-    expect(pick({ from: -1, to: 1 })).toEqual(["Low"]);
-    expect(pick({ from: 0 })).toEqual(["High"]);
+    expect(pick({ z: { from: -1, to: 1 } })).toEqual(["Low"]);
+    expect(pick({ z: { from: 0, to: null } })).toEqual(["High"]);
+  });
+
+  it("filters by district and island rank, both ends included and students without one left out", () => {
+    expect(pick({ districtRank: { from: 1, to: 100 } })).toEqual(["Low"]);
+    expect(pick({ districtRank: { from: null, to: 101 } })).toEqual(["High", "Low"]);
+    expect(pick({ islandRank: { from: 6, to: null } })).toEqual(["High"]);
+    expect(pick({ districtRank: { from: 1, to: 200 }, islandRank: { from: 1, to: 100 } })).toEqual(["Low"]);
+  });
+
+  it("gives everyone in the ranks, however many share one", () => {
+    const many = [...Array(244)].map((_, i) => found({ fullName: `Rank ${i}`, districtRank: 1 + (i % 100), zScore: i / 100 }));
+    const picked = pickAlStudents([...many, found({ districtRank: 101 })], { ...AL_EVERYONE, districtRank: { from: 1, to: 100 } }, "districtRank");
+    expect(picked).toHaveLength(244);
+    expect(picked.slice(0, 4).map((s) => [s.districtRank, s.fullName])).toEqual([[1, "Rank 200"], [1, "Rank 100"], [1, "Rank 0"], [2, "Rank 201"]]);
   });
 
   it("orders by island rank, name or district", () => {
     expect(pick({}, "island")).toEqual(["Low", "High", "No Z", "Waiting"]);
     expect(pick({}, "name")).toEqual(["High", "Low", "No Z", "Waiting"]);
+    expect(pick({}, "districtRank")).toEqual(["Low", "High", "No Z", "Waiting"]);
     expect(pick({}, "district")).toEqual(["Waiting", "No Z", "Low", "High"]);
+    // Inside a district the best rank comes first.
+    const galle = [found({ fullName: "A", district: "Galle", districtRank: 9 }), found({ fullName: "B", district: "Galle", districtRank: 2 })];
+    expect(pickAlStudents(galle, AL_EVERYONE, "district").map((s) => s.fullName)).toEqual(["B", "A"]);
   });
 });
 
@@ -95,9 +113,11 @@ describe("the filters in words", () => {
   it("says which students were picked, for the Summary sheet", () => {
     expect(alFiltersInWords(AL_EVERYONE)).toBe("");
     expect(
-      alFiltersInWords({ status: "collected", grades: ["A", "B"], streams: ["Commerce"], district: "Kandy", from: -0.5, to: null }),
+      alFiltersInWords({ ...AL_EVERYONE, status: "collected", grades: ["A", "B"], streams: ["Commerce"], district: "Kandy", z: { from: -0.5, to: null } }),
     ).toBe("results collected, ICT A or B, Commerce, Kandy, Z-score from -0.5");
-    expect(alFiltersInWords({ ...AL_EVERYONE, from: 1, to: 2 })).toBe("Z-score from 1 to 2");
+    expect(alFiltersInWords({ ...AL_EVERYONE, z: { from: 1, to: 2 }, districtRank: { from: 1, to: 100 }, islandRank: { from: null, to: 50 } })).toBe(
+      "Z-score 1 to 2, district rank 1 to 100, island rank up to 50",
+    );
   });
 });
 
