@@ -2,7 +2,7 @@
 // round for packing. Stock moves, voids, cancellation and returns all count copies, not rows.
 // Made-up students from 990201.
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import type pg from "pg";
 import { actAs, asOwner, createPerson, outcome, session, type Actor } from "./helpers";
 import { labelAll, packAll, trackAll, MONTH, NOV, postScenario, type Preview } from "./post-fixtures";
@@ -10,6 +10,7 @@ import { labelAll, packAll, trackAll, MONTH, NOV, postScenario, type Preview } f
 let db: pg.Client;
 let db2: pg.Client;
 let poster: Actor;
+let mainAdmin: Actor;
 
 const q = async (sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows;
 const own = async (sql: string, params: unknown[] = []) => {
@@ -50,6 +51,7 @@ beforeAll(async () => {
   db = await session();
   db2 = await session();
   poster = { kind: "user", id: await createPerson(db, { pageAccess: { post: "edit", tutes: "edit", fee_reminders: "edit" } }), aal: "aal2" };
+  mainAdmin = { kind: "user", id: await createPerson(db, { mainAdmin: true }), aal: "aal2" };
   await actAs(db2, poster);
 });
 
@@ -224,5 +226,79 @@ describe("the released round", () => {
     await q("select public.post_draft_rows_confirm($1, $2::uuid[])", [topUp, ids]);
     const p = (await q("select public.post_draft_preview($1) as p", [topUp]))[0].p as Preview;
     expect([p.totals.parcels, p.totals.books]).toEqual([0, 0]);
+  });
+});
+
+describe("without Tute stock", () => {
+  const link = async (on: boolean) => {
+    await actAs(db, mainAdmin);
+    await q("select public.post_stock_link_set($1)", [on]);
+    await actAs(db, poster);
+  };
+  afterEach(() => link(true));
+
+  const traces = async (round: string, tute: string) =>
+    (
+      await own(
+        `select (select count(*) from public.tute_stock_reservations where round_id = $1)::int as holds,
+                (select count(*) from public.tute_stock_moves where tute_id = $2 and kind <> 'opening_stock')::int as moves,
+                (select uses_stock from public.post_rounds where id = $1) as linked`,
+        [round, tute],
+      )
+    )[0];
+
+  test("only a main admin with two-step sign-in changes the switch, and each change is logged once", async () => {
+    const set = "select public.post_stock_link_set($1)";
+    for (const who of [poster, { ...mainAdmin, aal: "aal1" } as Actor, { kind: "user", id: await createPerson(db, { admin: true }), aal: "aal2" } as Actor]) {
+      await actAs(db, who);
+      expect(await outcome(db, set, [false])).toBe("42501");
+    }
+    await actAs(db, { kind: "anon" });
+    expect(await outcome(db, "select public.post_stock_link()")).toBe("42501");
+    await actAs(db, mainAdmin);
+    expect(await outcome(db, set, [null])).toBe("P0001");
+    const logged = async () => (await own("select count(*)::int as n from public.activity_log where action = 'post.stock_link'"))[0].n;
+    const before = await logged();
+    await link(false);
+    await link(false);
+    expect((await q("select public.post_stock_link() as on"))[0].on).toBe(false);
+    expect(await logged()).toBe(before + 1);
+  });
+
+  test("an empty shelf stops nothing, and no copies are held, taken out or put back", async () => {
+    const s = await pilot(1);
+    await s.upload(s.card, [s.row(990261, { sets: 2 }), s.row(990262)]);
+    const p = await s.preview();
+    await expect(s.release(p)).rejects.toThrow(/Not enough stock/);
+    await link(false);
+    const round = await s.release(p);
+    // Linking again halfway doesn't change a round that is already out.
+    await link(true);
+    expect(await packAndHandOver(round)).toBe(2);
+    const [parcel] = await parcelsOf(round);
+    await q("select public.post_parcel_set_status($1, 'returned', true)", [parcel.id]);
+    expect(await traces(round, s.guide)).toEqual({ holds: 0, moves: 0, linked: false });
+    // The student whose parcel came back can still be sent it again; the other one can't.
+    const active = await own("select i.student_key from public.post_parcel_items i join public.post_parcels p on p.id = i.parcel_id where p.round_id = $1 and i.active", [round]);
+    expect(active).toHaveLength(1);
+  });
+
+  test("a round released while linked still takes its copies out after the switch goes off", async () => {
+    const s = await pilot(5);
+    await s.upload(s.card, [s.row(990263, { sets: 2 })]);
+    const round = await s.release(await s.preview());
+    await link(false);
+    await packAndHandOver(round);
+    expect([await sumMoves(s.guide, "post_out"), await held(round, s.guide)]).toEqual([-2, 0]);
+  });
+
+  test("taking a parcel out and cancelling work with nothing held", async () => {
+    const s = await pilot(0);
+    await s.upload(s.card, [s.row(990264), s.row(990265)]);
+    await link(false);
+    const round = await s.release(await s.preview());
+    await q("select public.post_parcel_void($1)", [(await parcelsOf(round))[0].id]);
+    await q("select public.post_round_cancel($1)", [round]);
+    expect(await traces(round, s.guide)).toEqual({ holds: 0, moves: 0, linked: false });
   });
 });

@@ -230,7 +230,7 @@ export function CardSets({
           draftId={draft.id}
           month={month}
           tutes={tutes}
-          free={new Map(overview.stock.map((t) => [t.tute_id, t.free]))}
+          free={overview.uses_stock ? new Map(overview.stock.map((t) => [t.tute_id, t.free])) : undefined}
           onClose={() => setEditingSet(null)}
         />
       )}
@@ -420,7 +420,7 @@ function SetEditor({
   draftId: string;
   month: string;
   tutes: PostTute[];
-  free: Map<string, number>;
+  free?: Map<string, number>;
   onClose: () => void;
 }) {
   const router = useRouter();

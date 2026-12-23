@@ -60,6 +60,8 @@ export type PostRound = PostRoundSummary & {
   month: string;
   /** Set for rounds released from Prepare post; older rounds have none. */
   draftId: string | null;
+  /** Off for a round released without Tute stock: nothing held, nothing taken out or put back. */
+  usesStock: boolean;
   parcelList: PostParcel[];
   stock: PostRoundStock[];
 };
@@ -173,6 +175,8 @@ export async function getPostRound(supabase: Client, id: string): Promise<PostRo
     packed: live.filter((p) => p.status !== "planned").length,
     tracked: live.filter((p) => p.trackingNo).length,
     draftId: round.draft_id,
+    // Missing until migration 127 is run; every round was linked before it.
+    usesStock: round.uses_stock ?? true,
     parcelList,
     stock: [...stock.values()].sort((a, b) => a.name.localeCompare(b.name)),
   };
@@ -249,6 +253,8 @@ export type PostOverview = {
   cards: PostCardSummary[];
   counts: Record<"rows" | "clean" | "overlaps" | "two_classes" | "homes" | "issues" | "new" | "specials" | "holds" | "removed", number> | null;
   stock: { tute_id: string; name: string; code: string; free: number }[];
+  /** Off while Speed Post works without Tute stock: no free counts, no shortages, nothing held. */
+  uses_stock: boolean;
 };
 
 export type PostChoice = { action: "only" | "add" | "exclude" | "final"; tute_id: string; month: string | null; qty: number | null };
@@ -289,9 +295,13 @@ export type PostDraftRow = {
 export type PostRowPage = { rows: PostDraftRow[]; next: string | null };
 
 export async function getPostOverview(supabase: Client, batchId: string, month: string): Promise<PostOverview> {
-  const { data, error } = await supabase.rpc("post_draft_overview", { p_batch: batchId, p_month: monthKeyToDate(month) });
+  const [{ data, error }, link] = await Promise.all([
+    supabase.rpc("post_draft_overview", { p_batch: batchId, p_month: monthKeyToDate(month) }),
+    supabase.rpc("post_stock_link"),
+  ]);
   if (error) throw new Error(error.message);
-  return data as unknown as PostOverview;
+  // Unreadable (migration 127 not run yet) means linked, as the database then still checks stock.
+  return { ...(data as unknown as PostOverview), uses_stock: link.data ?? true };
 }
 
 export async function getPostRows(

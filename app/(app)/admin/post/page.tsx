@@ -25,7 +25,7 @@ function param(value: string | string[] | undefined) {
 }
 
 export default async function PostPage({ searchParams }: PageProps<"/admin/post">) {
-  const { post, canPack, canLabel } = await requirePostAccess();
+  const { profile, post, canPack, canLabel } = await requirePostAccess();
   const sp = await searchParams;
   const supabase = await createClient();
 
@@ -122,7 +122,7 @@ export default async function PostPage({ searchParams }: PageProps<"/admin/post"
       <div className="space-y-4">
         {header}
         <Suspense key={`${batchId}-${month}`} fallback={<PageSkeleton cards={4} layout="list" />}>
-          <PrepareSection batchId={batchId} month={month} canEdit={canEdit} tab={tab} filter={filter} />
+          <PrepareSection batchId={batchId} month={month} canEdit={canEdit} canLinkStock={profile.is_main_admin} tab={tab} filter={filter} />
         </Suspense>
       </div>
     );
@@ -142,12 +142,14 @@ async function PrepareSection({
   batchId,
   month,
   canEdit,
+  canLinkStock,
   tab,
   filter,
 }: {
   batchId: string;
   month: string;
   canEdit: boolean;
+  canLinkStock: boolean;
   tab: PrepareTab;
   filter: PostRowFilter;
 }) {
@@ -166,6 +168,7 @@ async function PrepareSection({
       batchId={batchId}
       month={month}
       canEdit={canEdit}
+      canLinkStock={canLinkStock}
       tab={tab}
       filter={filter}
     />

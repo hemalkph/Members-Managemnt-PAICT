@@ -84,6 +84,7 @@ export function RoundWorkspace({
   const [receipt, setReceipt] = useState("");
   const [confirm, setConfirm] = useState<null | "cancel" | { void: PostParcel } | { returned: PostParcel }>(null);
 
+  const { usesStock } = round;
   const packing = round.status === "packing";
   const live = round.parcelList.filter((p) => p.status !== "void");
   const ready = live.length > 0 && round.packed === live.length && round.tracked === live.length;
@@ -209,8 +210,8 @@ export function RoundWorkspace({
             </div>
             {!ready && (
               <p className="text-muted-foreground text-xs lg:col-span-2">
-                Every parcel needs to be packed and have its Speed Post tracking number before handover. Copies leave stock
-                at handover.
+                Every parcel needs to be packed and have its Speed Post tracking number before handover.
+                {usesStock && " Copies leave stock at handover."}
               </p>
             )}
           </CardContent>
@@ -330,15 +331,17 @@ export function RoundWorkspace({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === "cancel"
-                ? "Its held copies become free again and its students can go in another round."
+                ? `${usesStock ? "Its held copies become free again and its" : "Its"} students can go in another round.`
                 : confirm && "void" in confirm
-                  ? `${confirm.void.name} won't get a parcel in this round. Their copies become free again.`
-                  : "Are the copies still usable? Usable copies go back into stock. The student can be sent the tutes again after their address is checked."}
+                  ? `${confirm.void.name} won't get a parcel in this round.${usesStock ? " Their copies become free again." : ""}`
+                  : !usesStock
+                    ? "This round isn't linked to Tute stock, so the shelf count stays the same. The address needs confirming before resending."
+                    : "Are the copies still usable? Usable copies go back into stock. The student can be sent the tutes again after their address is checked."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Close</AlertDialogCancel>
-            {confirm && confirm !== "cancel" && "returned" in confirm && (
+            {usesStock && confirm && confirm !== "cancel" && "returned" in confirm && (
               <Button
                 variant="outline"
                 onClick={() => run(() => setParcelStatusAction({ id: confirm.returned.id, status: "returned", copies_ok: false }))}
@@ -351,10 +354,10 @@ export function RoundWorkspace({
                 if (confirm === "cancel") run(() => cancelRoundAction(round.id));
                 else if (confirm && "void" in confirm) run(() => voidParcelAction(confirm.void.id));
                 else if (confirm && "returned" in confirm)
-                  run(() => setParcelStatusAction({ id: confirm.returned.id, status: "returned", copies_ok: true }));
+                  run(() => setParcelStatusAction({ id: confirm.returned.id, status: "returned", copies_ok: usesStock }));
               }}
             >
-              {confirm === "cancel" ? "Cancel round" : confirm && "void" in confirm ? "Take out" : "Usable — back in stock"}
+              {confirm === "cancel" ? "Cancel round" : confirm && "void" in confirm ? "Take out" : usesStock ? "Usable — back in stock" : "Mark returned"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

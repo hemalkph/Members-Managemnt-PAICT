@@ -31,6 +31,7 @@ export function PreparePost({
   batchId,
   month,
   canEdit,
+  canLinkStock,
   tab: initialTab,
   filter: initialFilter,
 }: {
@@ -41,6 +42,7 @@ export function PreparePost({
   batchId: string;
   month: string;
   canEdit: boolean;
+  canLinkStock: boolean;
   tab: PrepareTab;
   filter: PostRowFilter;
 }) {
@@ -77,7 +79,7 @@ export function PreparePost({
       <EmptyState
         icon={ClipboardListIcon}
         title={`Nothing prepared for ${monthLabel(month)} yet`}
-        description="Start a draft, then upload each class card's list. Nothing is reserved until you release."
+        description="Start a draft, then upload each class card's list. Nothing is final until you release."
         action={
           canEdit ? (
             <Button onClick={() => start(overview.has_main ? "top_up" : "main")} disabled={pending}>
@@ -193,7 +195,7 @@ export function PreparePost({
         </div>
 
         <div className="lg:sticky lg:top-4">
-          <ReleaseReview overview={overview} preview={preview} next={next} onNext={onNext} canEdit={canEdit} />
+          <ReleaseReview overview={overview} preview={preview} next={next} onNext={onNext} canEdit={canEdit} canLinkStock={canLinkStock} />
         </div>
       </div>
 

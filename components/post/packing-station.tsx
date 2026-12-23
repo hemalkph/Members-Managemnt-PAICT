@@ -172,6 +172,7 @@ export function PackingStation({
   const [staffOpen, setStaffOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [receipt, setReceipt] = useState("");
+  const usesStock = initialRound?.usesStock ?? true;
   const [confirm, setConfirm] = useState<null | "cancel" | { void: PostParcel } | { returned: PostParcel }>(null);
   const [trackSearch, setTrackSearch] = useState("");
   const [trackFilter, setTrackFilter] = useState<TrackFilter>("untracked");
@@ -771,7 +772,8 @@ export function PackingStation({
                 <CardHeader className="px-5">
                   <CardTitle className="text-base">Hand over at the post office</CardTitle>
                   <CardDescription>
-                    Every live parcel must be packed, carry its current applied label, and have a unique tracking number. Reserved stock leaves once on handover.
+                    Every live parcel must be packed, carry its current applied label, and have a unique tracking number.
+                    {usesStock && " Reserved stock leaves once on handover."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4 px-5">
@@ -1003,15 +1005,17 @@ export function PackingStation({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === "cancel"
-                ? "Its held copies become free again and its students can go in another round."
+                ? `${usesStock ? "Its held copies become free again and its" : "Its"} students can go in another round.`
                 : confirm && "void" in confirm
-                  ? `${confirm.void.name} won't get a parcel in this round. Their reserved copies become free again.`
-                  : "Are the copies still usable? Usable copies go back into stock by quantity (double sets restore two of each title). The address needs confirming before resending."}
+                  ? `${confirm.void.name} won't get a parcel in this round.${usesStock ? " Their reserved copies become free again." : ""}`
+                  : !usesStock
+                    ? "This round isn't linked to Tute stock, so the shelf count stays the same. The address needs confirming before resending."
+                    : "Are the copies still usable? Usable copies go back into stock by quantity (double sets restore two of each title). The address needs confirming before resending."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Close</AlertDialogCancel>
-            {confirm && confirm !== "cancel" && "returned" in confirm && (
+            {usesStock && confirm && confirm !== "cancel" && "returned" in confirm && (
               <Button
                 variant="outline"
                 onClick={() => run(() => setParcelStatusAction({ id: confirm.returned.id, status: "returned", copies_ok: false }))}
@@ -1024,10 +1028,10 @@ export function PackingStation({
                 if (confirm === "cancel") run(() => cancelRoundAction(summary.round.id));
                 else if (confirm && "void" in confirm) run(() => voidParcelAction(confirm.void.id));
                 else if (confirm && "returned" in confirm)
-                  run(() => setParcelStatusAction({ id: confirm.returned.id, status: "returned", copies_ok: true }));
+                  run(() => setParcelStatusAction({ id: confirm.returned.id, status: "returned", copies_ok: usesStock }));
               }}
             >
-              {confirm === "cancel" ? "Cancel round" : confirm && "void" in confirm ? "Take out" : "Usable — back in stock"}
+              {confirm === "cancel" ? "Cancel round" : confirm && "void" in confirm ? "Take out" : usesStock ? "Usable — back in stock" : "Mark returned"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
