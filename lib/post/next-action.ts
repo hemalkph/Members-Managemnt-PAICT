@@ -23,7 +23,7 @@ export function nextAction(s: DraftSummary): NextAction {
   if (s.state === "released") return { label: "Open the packing round", target: `/admin/post/${s.roundId}` };
   if (s.rows === 0) return { label: "Upload a class list", target: "tab:lists" };
   const b = (k: PostBlocker) => s.blockers[k] ?? 0;
-  if (s.overlaps) return { label: `Review ${plural(s.overlaps, "cross-card overlap")}`, target: "tab:review:matches" };
+  if (s.overlaps) return { label: `Check ${plural(s.overlaps, "row")} in two classes`, target: "tab:review:matches" };
   if (s.cleanAddresses) return { label: `Confirm ${plural(s.cleanAddresses, "clean address", "clean addresses")}`, target: "action:confirm-clean" };
   if (b("address")) return { label: `Fix ${plural(b("address"), "address", "addresses")}`, target: "tab:review:issues" };
   if (b("month")) return { label: `Choose the month for ${plural(b("month"), "row")}`, target: "tab:review:issues" };

@@ -16,7 +16,8 @@ export function ApprovalCard<T extends string>({
 }: {
   question: string;
   options: { value: T; label: string; body: ReactNode }[];
-  value: T;
+  /** Null until someone chooses. */
+  value: T | null;
   onChange: (value: T) => void;
   footer: ReactNode;
 }) {

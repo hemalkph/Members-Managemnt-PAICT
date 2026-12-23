@@ -3918,6 +3918,8 @@ export type Database = {
       post_draft_extras_decide: { Args: { p_draft: string; p_rows: string[]; p_apply: boolean }; Returns: number };
       post_draft_same_learner: { Args: { p_draft: string; p_rows: string[]; p_same: boolean }; Returns: number };
       post_draft_household: { Args: { p_draft: string; p_rows: string[]; p_combine: boolean }; Returns: number };
+      post_draft_rows_remove: { Args: { p_draft: string; p_rows: string[] }; Returns: number };
+      post_draft_rows_restore: { Args: { p_draft: string; p_rows: string[] }; Returns: number };
       post_draft_grouping: { Args: { p_draft: string; p_grouping: "contents" | "card" }; Returns: number };
       post_lists: {
         Args: { p_batch: string; p_month: string };

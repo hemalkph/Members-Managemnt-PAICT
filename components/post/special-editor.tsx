@@ -12,6 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { removePostOneOffAction, savePostChoicesAction, savePostDraftRowAction } from "@/lib/actions/post";
 import type { PostChoicesInput } from "@/lib/core/validation";
 import { monthLabel } from "@/lib/core/month";
+import { adjustedChoices } from "@/lib/post/contents";
 import type { PostCardSummary, PostDraftRow } from "@/lib/post/queries";
 
 type Mode = "class" | "adjust" | "only";
@@ -52,10 +53,8 @@ export function SpecialEditor({
     if (mode === "class") return [];
     if (mode === "only") return [...only.map((t) => ({ action: "only" as const, tute_id: t.tute_id, month: onlyMonth, qty: t.qty })), ...adds];
     return [
-      ...removed.map((id) => ({ action: "exclude" as const, tute_id: id })),
-      ...Object.entries(finals)
-        .filter(([id]) => !removed.includes(id))
-        .map(([id, qty]) => ({ action: "final" as const, tute_id: id, qty })),
+      // Another month's set is not listed here, so choices made for it are kept as they are.
+      ...adjustedChoices(cm === month ? base : null, sets, removed, finals),
       ...adds,
     ];
   };
@@ -70,7 +69,7 @@ export function SpecialEditor({
         const r2 = await savePostDraftRowAction({ id: row.id, values: { sets } });
         if (!r2.ok) return void toast.error(r2.error);
       }
-      toast.success(res.message);
+      toast.success(list.length > 0 || sets > 1 ? "Contents saved. This student is now under Specials" : "Back to the class set");
       onSaved();
       onClose();
     });
