@@ -229,6 +229,46 @@ describe("the released round", () => {
   });
 });
 
+describe("removing a top-up", () => {
+  const remove = "select public.post_top_up_remove($1)";
+  const shown = async (batch: string) =>
+    (await q(`select public.post_draft_overview($1, ${MONTH}) -> 'draft' as d`, [batch]))[0].d as { id: string; state: string };
+
+  test("an empty top-up goes, the released round shows again and another top-up can start", async () => {
+    const s = await pilot(10);
+    await s.upload(s.card, [s.row(990261)]);
+    expect(await outcome(db, remove, [s.draft])).toBe("P0001");
+    const round = await s.release(await s.preview());
+    expect(await outcome(db, remove, [s.draft])).toBe("P0001");
+
+    const open = async () => (await q(`select public.post_draft_open($1, ${MONTH}, 'top_up') as id`, [s.batch]))[0].id as string;
+    const topUp = await open();
+    expect((await shown(s.batch)).id).toBe(topUp);
+    await q(remove, [topUp]);
+    expect(await shown(s.batch)).toMatchObject({ id: s.draft, state: "released" });
+    expect((await parcelsOf(round)).map((p) => p.status)).toEqual(["planned"]);
+    expect(await outcome(db, remove, [topUp])).toBe("P0001");
+    const stage = "select public.post_draft_stage($1, $2, 'list.csv', $3::jsonb) as id";
+    expect(await outcome(db, stage, [topUp, s.card, JSON.stringify([s.row(990262)])])).toBe("P0001");
+    const [log] = await own("select count(*)::int as n from public.activity_log where action = 'post.top_up_removed' and entity_id = $1", [topUp]);
+    expect(log.n).toBe(1);
+
+    // One with students stays, and so does one opened by someone who can only look.
+    const next = await open();
+    expect(next).not.toBe(topUp);
+    await asOwner(db);
+    const viewerId = await createPerson(db, { pageAccess: { post: "view" } });
+    const viewer: Actor = { kind: "user", id: viewerId, aal: "aal2" };
+    await actAs(db, viewer);
+    expect(await outcome(db, remove, [next])).toBe("42501");
+    await actAs(db, poster);
+    const up = (await q(stage, [next, s.card, JSON.stringify([s.row(990262)])]))[0].id;
+    await q("select public.post_draft_apply($1, $2, 0)", [next, up]);
+    expect(await outcome(db, remove, [next])).toBe("P0001");
+    expect(await shown(s.batch)).toMatchObject({ id: next, state: "open" });
+  });
+});
+
 describe("without Tute stock", () => {
   const link = async (on: boolean) => {
     await actAs(db, mainAdmin);

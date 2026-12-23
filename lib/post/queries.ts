@@ -255,6 +255,8 @@ export type PostOverview = {
   stock: { tute_id: string; name: string; code: string; free: number }[];
   /** Off while Speed Post works without Tute stock: no free counts, no shortages, nothing held. */
   uses_stock: boolean;
+  /** The month's rounds that were not cancelled, oldest first. */
+  rounds: { id: string; kind: "main" | "top_up"; status: PostRoundStatus }[];
 };
 
 export type PostChoice = { action: "only" | "add" | "exclude" | "final"; tute_id: string; month: string | null; qty: number | null };
@@ -295,13 +297,21 @@ export type PostDraftRow = {
 export type PostRowPage = { rows: PostDraftRow[]; next: string | null };
 
 export async function getPostOverview(supabase: Client, batchId: string, month: string): Promise<PostOverview> {
-  const [{ data, error }, link] = await Promise.all([
+  const [{ data, error }, link, rounds] = await Promise.all([
     supabase.rpc("post_draft_overview", { p_batch: batchId, p_month: monthKeyToDate(month) }),
     supabase.rpc("post_stock_link"),
+    supabase
+      .from("post_rounds")
+      .select("id, kind, status")
+      .eq("batch_id", batchId)
+      .eq("month", monthKeyToDate(month))
+      .neq("status", "cancelled")
+      .order("created_at"),
   ]);
   if (error) throw new Error(error.message);
+  if (rounds.error) throw new Error(rounds.error.message);
   // Unreadable (migration 127 not run yet) means linked, as the database then still checks stock.
-  return { ...(data as unknown as PostOverview), uses_stock: link.data ?? true };
+  return { ...(data as unknown as PostOverview), uses_stock: link.data ?? true, rounds: rounds.data };
 }
 
 export async function getPostRows(
