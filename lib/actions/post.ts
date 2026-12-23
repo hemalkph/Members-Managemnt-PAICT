@@ -209,7 +209,7 @@ export async function cancelRoundAction(id: string): Promise<ActionResult> {
   const parsed = idSchema.safeParse({ id });
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const { error } = await ctx.supabase.rpc("post_round_cancel", { p_round: parsed.data.id });
-  return done(error, "Round cancelled; its copies are free again");
+  return done(error, "Round cancelled");
 }
 
 export async function handOverRoundAction(input: PostHandoverInput): Promise<ActionResult> {
@@ -498,7 +498,21 @@ export async function setPostGroupingAction(input: { draft_id: string; grouping:
   return revised(error, data, parsed.data.grouping === "card" ? "Cards kept separate" : "Identical parcels packed together");
 }
 
-/** Release to packing: reserves copies and freezes the parcels. A retry with the same request opens the same round. */
+/** Link or unlink Tute stock for every batch. Rounds already released keep the setting they were released with. */
+export async function setPostStockLinkAction(on: boolean): Promise<ActionResult> {
+  const ctx = await getActionContext({ mainAdmin: true });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = z.boolean().safeParse(on);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("post_stock_link_set", { p_on: parsed.data });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return {
+    ok: true,
+    message: parsed.data ? "Tute stock linked. Count the shelf before you release" : "Tute stock unlinked",
+  };
+}
+
+/** Release to packing: reserves copies (while linked to Tute stock) and freezes the parcels. A retry with the same request opens the same round. */
 export async function releasePostAction(input: PostReleaseInput): Promise<ActionResult<{ roundId: string }>> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };

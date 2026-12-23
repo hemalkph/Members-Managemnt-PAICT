@@ -13,7 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { releasePostAction, setPostGroupingAction } from "@/lib/actions/post";
+import { Switch } from "@/components/ui/switch";
+import { releasePostAction, setPostGroupingAction, setPostStockLinkAction } from "@/lib/actions/post";
 import { estimateSharedSpecialsSheets, trayLetter, type PostBlocker, type PostPreview } from "@/lib/post/contents";
 import type { NextAction } from "@/lib/post/next-action";
 import type { PostOverview } from "@/lib/post/queries";
@@ -39,6 +40,7 @@ export function blockerCounts(preview: PostPreview | null) {
 }
 
 export function shortagesOf(preview: PostPreview | null, overview: PostOverview) {
+  if (!overview.uses_stock) return [];
   const free = new Map(overview.stock.map((t) => [t.tute_id, t.free]));
   return (preview?.pick ?? [])
     .map((t) => ({ name: t.name, short: t.qty - (free.get(t.tute_id) ?? 0) }))
@@ -52,12 +54,15 @@ export function ReleaseReview({
   next,
   onNext,
   canEdit,
+  canLinkStock,
 }: {
   overview: PostOverview;
   preview: PostPreview | null;
   next: NextAction;
   onNext: (target: string) => void;
   canEdit: boolean;
+  /** Main admins only: the switch is shared by every batch. */
+  canLinkStock: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -80,6 +85,15 @@ export function ReleaseReview({
       router.refresh();
     });
   };
+
+  const linked = overview.uses_stock;
+  const setLink = (on: boolean) =>
+    startTransition(async () => {
+      const res = await setPostStockLinkAction(on);
+      if (!res.ok) return void toast.error(res.error);
+      toast.success(res.message);
+      router.refresh();
+    });
 
   const release = async () => {
     if (!draft || !preview) return false;
@@ -184,13 +198,38 @@ export function ReleaseReview({
           </div>
         )}
 
+        {draft?.state === "open" && (canLinkStock || !linked) && (
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <p id="post-stock-link" className="text-sm">
+                {canLinkStock ? "Use Tute stock" : "Tute stock is not linked"}
+              </p>
+              <p id="post-stock-link-hint" className="text-muted-foreground text-xs">
+                {linked
+                  ? "Checks for shortages and takes posted copies off the shelf count."
+                  : "Speed Post won't check or change the shelf count. Count your copies by hand."}
+              </p>
+            </div>
+            {canLinkStock && (
+              <Switch
+                checked={linked}
+                onCheckedChange={setLink}
+                disabled={pending}
+                aria-labelledby="post-stock-link"
+                aria-describedby="post-stock-link-hint"
+                className="mt-0.5"
+              />
+            )}
+          </div>
+        )}
+
         {draft?.state === "open" && totals && totals.rows > 0 && (
           <Checklist
             items={[
               { label: "Addresses confirmed", done: !blockerMap.address && (overview.counts?.overlaps ?? 0) === 0 },
               { label: "New-student extras decided", done: !blockerMap["extras-pending"] },
               { label: "Sets & specials valid", done: !blockerMap["empty-set"] && !blockerMap["choice-stale"] && !blockerMap.month },
-              { label: "Stock available to reserve", done: shortages.length === 0 },
+              ...(linked ? [{ label: "Stock available to reserve", done: shortages.length === 0 }] : []),
             ]}
           />
         )}
@@ -221,7 +260,7 @@ export function ReleaseReview({
                   <tr>
                     <th className="py-1 text-left font-normal">Title</th>
                     <th className="py-1 text-right font-normal">Collect</th>
-                    <th className="py-1 text-right font-normal">Free</th>
+                    {linked && <th className="py-1 text-right font-normal">Free</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -231,7 +270,9 @@ export function ReleaseReview({
                       <tr key={t.tute_id} className="border-t">
                         <td className="py-1 pr-2">{t.name}</td>
                         <td className="py-1 text-right">{t.qty}</td>
-                        <td className={have < t.qty ? "text-destructive py-1 text-right" : "py-1 text-right"}>{have}</td>
+                        {linked && (
+                          <td className={have < t.qty ? "text-destructive py-1 text-right" : "py-1 text-right"}>{have}</td>
+                        )}
                       </tr>
                     );
                   })}

@@ -206,4 +206,25 @@ describe("rounds", () => {
     const resend = (await q(`select public.post_round_build($1, ${MONTH}, 'top_up') as id`, [batch]))[0].id;
     expect((await q("select count(*)::int as n from public.post_parcels where round_id = $1", [resend]))[0].n).toBe(2);
   });
+
+  test("with Tute stock unlinked, an older-style round builds from an empty shelf", async () => {
+    const admin: Actor = { kind: "user", id: await createPerson(db, { mainAdmin: true }), aal: "aal2" };
+    await actAs(db, stocker);
+    await createTute(db, classId, `Unit 13 ${stamp}`, [MONTH]);
+    await actAs(db, poster);
+    const build = `select public.post_round_build($1, ${MONTH}, 'top_up') as id`;
+    expect(await outcome(db, build, [batch])).toBe("P0001");
+    await actAs(db, admin);
+    await q("select public.post_stock_link_set(false)");
+    try {
+      await actAs(db, poster);
+      const round = (await q(build, [batch]))[0].id;
+      await asOwner(db);
+      expect(await q("select uses_stock from public.post_rounds where id = $1", [round])).toEqual([{ uses_stock: false }]);
+      expect(await q("select 1 from public.tute_stock_reservations where round_id = $1", [round])).toEqual([]);
+    } finally {
+      await actAs(db, admin);
+      await q("select public.post_stock_link_set(true)");
+    }
+  });
 });

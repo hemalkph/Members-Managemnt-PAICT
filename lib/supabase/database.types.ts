@@ -2549,6 +2549,8 @@ export type Database = {
           draft_id: string | null;
           request_id: string | null;
           grouping: "contents" | "card" | null;
+          /** Whether the round was released while linked to Tute stock; never changes afterwards. */
+          uses_stock: boolean;
         };
         Insert: never;
         Update: never;
@@ -3851,6 +3853,8 @@ export type Database = {
           tutes_sent: number;
         }[];
       };
+      post_stock_link: { Args: Record<string, never>; Returns: boolean };
+      post_stock_link_set: { Args: { p_on: boolean }; Returns: undefined };
       post_round_build: { Args: { p_batch: string; p_month: string; p_kind: "main" | "top_up" }; Returns: string };
       post_list_replace: {
         Args: {
