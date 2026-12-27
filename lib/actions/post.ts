@@ -672,29 +672,6 @@ export async function createPostLabelJobAction(input: PostLabelJobInput): Promis
   return { ok: true, message: "Labels ready to print", data: { id } };
 }
 
-export async function confirmPostLabelsPrintedAction(input: { job_id: string }): Promise<ActionResult> {
-  const ctx = await labeler();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = z.object({ job_id: uuid }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { error } = await ctx.supabase.rpc("post_label_job_printed", { p_job: parsed.data.job_id });
-  if (error) return { ok: false, error: draftError(error) };
-  return { ok: true, message: "Sheets marked printed" };
-}
-
-export async function confirmPostLabelsAppliedAction(input: { job_id: string; ids?: string[] | null }): Promise<ActionResult> {
-  const ctx = await labeler();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = z.object({ job_id: uuid, ids: z.array(uuid).min(1).max(5000).nullable().default(null) }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { data: n, error } = await ctx.supabase.rpc("post_label_job_applied", {
-    p_job: parsed.data.job_id,
-    p_ids: parsed.data.ids,
-  });
-  if (error) return { ok: false, error: draftError(error) };
-  return { ok: true, message: `${n ?? 0} label${n === 1 ? "" : "s"} marked applied` };
-}
-
 /** One press for a line of the posting sheet: its labels came out and are stuck on. Off takes that back. */
 export async function postLabelsOnAction(input: PostLabelsOnInput): Promise<ActionResult> {
   const ctx = await labeler();

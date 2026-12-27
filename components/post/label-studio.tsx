@@ -1,121 +1,140 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { PrinterIcon, RulerIcon, SearchIcon } from "lucide-react";
-import { StickyBanner } from "@/components/aceternity/sticky-banner";
-import { LabelEditor } from "@/components/post/label-editor";
-import {
-  FitProbe,
-  fitKey,
-  groupsOf,
-  PreviewPage,
-  PrintPortal,
-  SheetPage,
-  signature,
-  TestSheet,
-  useSheetZoom,
-  type Fit,
-  type StudioLabel,
-} from "@/components/post/label-sheet";
-import { LayoutControls } from "@/components/post/layout-controls";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftIcon } from "lucide-react";
+import { toast } from "sonner";
+import { LabelForm } from "@/components/post/label-editor";
+import { FitProbe, fitKey, groupsOf, PrintPortal, SAMPLE_LABELS, signature, TestSheet, type Fit, type StudioLabel } from "@/components/post/label-sheet";
+import { SheetStage } from "@/components/post/label-stage";
+import { DesignPicker, PaperPanel } from "@/components/post/layout-controls";
+import { Bench, BenchTray } from "@/components/post/sheet/bench";
+import { FindParcel } from "@/components/post/sheet/parcel";
 import type { PostDraftLabel, PostLabelLayout } from "@/lib/post/queries";
-import {
-  geometry,
-  MODE_LABEL,
-  paginate,
-  type PrintMode,
-  type PrintOptions,
-  type SheetCell,
-  type SheetLayout,
-} from "@/lib/post/sheets";
+import { DEFAULT_PRINT, geometry, MODE_LABEL, paginate, type PrintMode, type PrintOptions, type SheetCell, type SheetLayout } from "@/lib/post/sheets";
+
+/** Side by side from this width of the page itself; below it the bench comes up from the bottom. */
+const WIDE = 860;
+
+/** True while `ref` has room for the sheet and the bench beside each other. */
+export function useRoom() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // A hidden tab has no width, which says nothing about the room it has.
+    const ro = new ResizeObserver(() => el.clientWidth && setWide(el.clientWidth >= WIDE));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { ref, wide };
+}
+
+/** The sheet on one side, the bench on the other. A panel takes the bench's place, or comes up on a phone. */
+export function Desk({ stage, panel, onClose, children }: { stage: ReactNode; panel: { key: string; title: string; body: ReactNode } | null; onClose: () => void; children: ReactNode }) {
+  const { ref, wide } = useRoom();
+  const body = panel && (
+    <div className="ls-panel">
+      <button type="button" className="ps-link ls-back" onClick={onClose}>
+        <ArrowLeftIcon className="size-4" /> Back
+      </button>
+      <h2>{panel.title}</h2>
+      {panel.body}
+    </div>
+  );
+  return (
+    <div className="ls" ref={ref}>
+      <div className="ls-desk">
+        {stage}
+        <section className="ls-bench" aria-label="Choose and print">
+          <Bench id={wide && panel ? panel.key : "home"} wide={wide}>
+            {wide && body ? body : children}
+          </Bench>
+        </section>
+      </div>
+      {!wide && (
+        <BenchTray open={panel !== null} title={panel?.title} onClose={onClose}>
+          {body}
+        </BenchTray>
+      )}
+    </div>
+  );
+}
 
 export type StudioContext = {
+  /** As it prints: the parcel code is always on while piles share a sheet. */
   layout: SheetLayout;
   options: PrintOptions;
-  pages: SheetCell[][];
-  labels: number;
+  sheets: number;
+  /** Labels that are too long or squeezed and not looked at yet, in sheet order. */
+  problems: StudioLabel[];
   /** Fonts loaded, every label checked, nothing too long and every tight fit approved. */
   ready: boolean;
-  print: () => void;
+  /** The three designs to choose from. */
+  designs: ReactNode;
+  openLabel: (label: StudioLabel) => void;
+  openPaper: () => void;
+  printTest: () => void;
 };
 
-type Props = {
-  stage: "draft" | "round";
-  labels: (StudioLabel & Partial<Pick<PostDraftLabel, "row_id" | "learners">>)[];
-  batchId: string;
-  layouts: PostLabelLayout[];
-  fits: string[];
-  canEdit: boolean;
-  initialLayout: SheetLayout;
-  initialOptions: PrintOptions;
-  /** A saved print job: layout and order are fixed, editing is off. */
-  locked?: boolean;
-  onChanged: () => void;
-  onPrinted?: () => void;
-  actions?: (ctx: StudioContext) => ReactNode;
-};
+type Panel = { kind: "paper" } | { kind: "label"; id: string } | null;
 
-/** Label Studio: layout, print order, the fit check, the sheet preview and the label editor in one place. */
+/** The label sheets, their design and paper, the fit check and fixing a label. What to print is up to the page around it. */
 export function LabelStudio({
   stage,
   labels,
+  choice = "",
   batchId,
   layouts,
   fits,
   canEdit,
   initialLayout,
-  initialOptions,
-  locked = false,
   onChanged,
-  onPrinted,
-  actions,
-}: Props) {
+  children,
+}: {
+  stage: "draft" | "round";
+  labels: (StudioLabel & Partial<Pick<PostDraftLabel, "row_id" | "learners">>)[];
+  /** What was chosen to print. A new choice starts at its first sheet and keeps the design and paper. */
+  choice?: string;
+  batchId: string;
+  layouts: PostLabelLayout[];
+  fits: string[];
+  canEdit: boolean;
+  initialLayout: SheetLayout;
+  onChanged: () => void;
+  children: (ctx: StudioContext) => ReactNode;
+}) {
   const [layout, setLayout] = useState(initialLayout);
-  const [options, setOptions] = useState(initialOptions);
+  const [options, setOptions] = useState(DEFAULT_PRINT);
   const [layoutError, setLayoutError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [printing, setPrinting] = useState<"labels" | "test" | null>(null);
-  const [confirmPhone, setConfirmPhone] = useState(false);
+  const [turn, setTurn] = useState({ page: 0, dir: 1, choice });
+  const [panel, setPanel] = useState<Panel>(null);
+  const [testing, setTesting] = useState(false);
   const [fitResult, setFitResult] = useState<{ sig: string; map: Map<string, Fit> } | null>(null);
   const [approvedIds, setApprovedIds] = useState<Set<string>>(new Set());
-  const { ref: previewRef, zoom } = useSheetZoom(layout);
+  const [unsaved, setUnsaved] = useState(false);
 
-  // Tray-Slot codes are required whenever trays share a sheet.
   const printed = useMemo(() => ({ ...layout, showSlot: layout.showSlot || options.mode !== "separate" }), [layout, options.mode]);
   const byId = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
   const groups = useMemo(() => groupsOf(labels), [labels]);
-  const pages = useMemo(() => paginate(groups, layout, options), [groups, layout, options]);
   const per = layout.cols * layout.rows;
-  const empty = pages.length * per - labels.length - pages.flat().filter((c) => c?.type === "divider").length;
+  const sheets = useMemo(() => paginate(groups, layout, options), [groups, layout, options]);
+  // Nothing chosen still shows the paper and its grid.
+  const pages = sheets.length ? sheets : [Array<SheetCell>(per).fill(null)];
+  const empty = sheets.flat().filter((c) => c === null).length;
   const counts = useMemo(
-    () =>
-      Object.fromEntries(
-        (Object.keys(MODE_LABEL) as PrintMode[]).map((m) => [m, paginate(groups, layout, { ...options, mode: m }).length]),
-      ) as Record<PrintMode, number>,
+    () => Object.fromEntries((Object.keys(MODE_LABEL) as PrintMode[]).map((m) => [m, paginate(groups, layout, { ...options, mode: m }).length])) as Record<PrintMode, number>,
     [groups, layout, options],
   );
   const pageOf = useMemo(() => {
     const m = new Map<string, number>();
-    pages.forEach((p, i) => p.forEach((c) => c?.type === "label" && m.set(c.parcelId, i)));
+    sheets.forEach((p, i) => p.forEach((c) => c?.type === "label" && m.set(c.parcelId, i)));
     return m;
-  }, [pages]);
+  }, [sheets]);
+
+  if (turn.choice !== choice) setTurn({ page: 0, dir: 1, choice });
+  const page = Math.min(turn.page, pages.length - 1);
+  const goTo = (next: number) => setTurn({ page: next, dir: next >= page ? 1 : -1, choice });
 
   // The fit check reruns whenever a label or the layout changes.
   const sig = useMemo(() => signature(labels, printed), [labels, printed]);
@@ -135,15 +154,17 @@ export function LabelStudio({
     };
   }, [tightIds, fits, byId, printed]);
 
-  const overflow = labels.filter((l) => fitMap?.get(l.id)?.state === "overflow");
-  const unapproved = labels.filter((l) => tightIds.has(l.id) && !approvedIds.has(l.id));
-  const problems = [...overflow, ...unapproved].sort((a, b) => (pageOf.get(a.id) ?? 0) - (pageOf.get(b.id) ?? 0));
-  const flagged = useMemo(() => new Set(problems.map((l) => l.id)), [problems]);
-  const ready = !checking && problems.length === 0 && labels.length > 0;
+  const problems = labels
+    .filter((l) => fitMap?.get(l.id)?.state === "overflow" || (tightIds.has(l.id) && !approvedIds.has(l.id)))
+    .sort((a, b) => (pageOf.get(a.id) ?? 0) - (pageOf.get(b.id) ?? 0));
 
-  const jump = (l: StudioLabel) => {
-    document.getElementById(`sheet-${pageOf.get(l.id) ?? 0}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    setPicked(l.id);
+  const show = (next: Panel) => {
+    if (unsaved) return void toast.error("Save or cancel the label you are changing first.");
+    setPanel(next);
+  };
+  const openLabel = (l: StudioLabel) => {
+    if (!unsaved) goTo(pageOf.get(l.id) ?? page);
+    show({ kind: "label", id: l.id });
   };
 
   const tryLayout = (next: SheetLayout) => {
@@ -157,267 +178,140 @@ export function LabelStudio({
     }
   };
 
-  const startPrint = (what: "labels" | "test") => {
-    if (what === "labels" && pages.length >= 10 && window.matchMedia("(pointer: coarse)").matches && !confirmPhone) {
-      setConfirmPhone(true);
-      return;
-    }
-    setConfirmPhone(false);
-    setPrinting(what);
+  const picked = panel?.kind === "label" ? byId.get(panel.id) : undefined;
+  const sample = labels[0] ?? SAMPLE_LABELS[0];
+  const printTest = () => setTesting(true);
+  const ctx: StudioContext = {
+    layout: printed,
+    options,
+    sheets: sheets.length,
+    problems,
+    ready: !checking && problems.length === 0 && labels.length > 0,
+    designs: (
+      <DesignPicker
+        layout={printed}
+        label={sample}
+        pt={fitMap?.get(sample.id)?.pt}
+        tight={tightIds.has(sample.id)}
+        onChange={(design) => tryLayout({ ...layout, design })}
+      />
+    ),
+    openLabel,
+    openPaper: () => show({ kind: "paper" }),
+    printTest,
   };
 
-  const results = search.trim()
-    ? labels
-        .filter((l) =>
-          [l.name, l.ref, l.code, l.phone1 ?? "", l.phone2 ?? ""].some((x) => x.toLowerCase().includes(search.trim().toLowerCase())),
-        )
-        .slice(0, 8)
-    : [];
-  const pickedLabel = picked ? byId.get(picked) : undefined;
-  const ctx: StudioContext = { layout: printed, options, pages, labels: labels.length, ready, print: () => startPrint("labels") };
-
   return (
-    <div className="space-y-4">
-      <div className="grid items-start gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
-        <div className="space-y-3 xl:sticky xl:top-4">
-          <Card className="gap-3 py-4">
-            <CardHeader className="px-4">
-              <CardTitle className="text-base">
-                {labels.length} label{labels.length === 1 ? "" : "s"} · {pages.length} sheet{pages.length === 1 ? "" : "s"}
-              </CardTitle>
-              <p className="text-muted-foreground text-xs tabular-nums">
-                {empty} empty position{empty === 1 ? "" : "s"} · {geometry(layout).cellW.toFixed(1)} × {geometry(layout).cellH.toFixed(1)} mm cells
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-4 px-4">
-              <fieldset className="space-y-2" disabled={locked}>
-                <legend className="mb-1 text-sm font-medium">Print order</legend>
-                {(Object.keys(MODE_LABEL) as PrintMode[]).map((m) => (
-                  <label key={m} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="flex items-center gap-2">
-                      <input
-                        type="radio"
-                        name="mode"
-                        className="accent-primary size-4"
-                        checked={options.mode === m}
-                        onChange={() => setOptions((o) => ({ ...o, mode: m }))}
-                      />
-                      {MODE_LABEL[m]}
-                      {m === "shared-specials" && <Badge variant="secondary">Recommended</Badge>}
-                    </span>
-                    <span className="text-muted-foreground tabular-nums">{counts[m]}</span>
-                  </label>
-                ))}
-              </fieldset>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="first-slot">First free slot</Label>
-                  <Input
-                    id="first-slot"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={per}
-                    disabled={locked}
-                    value={options.firstSlot}
-                    onChange={(e) => setOptions((o) => ({ ...o, firstSlot: Math.min(per, Math.max(1, Number(e.target.value) || 1)) }))}
+    <>
+      <Desk
+        onClose={() => show(null)}
+        panel={
+          picked
+            ? {
+                key: picked.id,
+                title: `Label ${picked.code}`,
+                body: (
+                  <LabelForm
+                    key={`${picked.id}-${picked.label_rev}`}
+                    label={picked}
+                    stage={stage}
+                    layout={printed}
+                    fit={fitMap?.get(picked.id)}
+                    approved={approvedIds.has(picked.id)}
+                    fitKeyFor={(l) => fitKey(l, printed)}
+                    batchId={batchId}
+                    canEdit={canEdit}
+                    others={labels}
+                    onClose={() => setPanel(null)}
+                    onSaved={onChanged}
+                    onDirty={setUnsaved}
                   />
-                </div>
-                <div className="space-y-2 pt-1">
-                  <label className="flex items-center justify-between gap-2 text-sm">
-                    Dividers
-                    <Switch checked={options.dividers} disabled={locked} onCheckedChange={(c) => setOptions((o) => ({ ...o, dividers: c }))} />
-                  </label>
-                  <label className="flex items-center justify-between gap-2 text-sm">
-                    Reverse order
-                    <Switch checked={options.reverse} disabled={locked} onCheckedChange={(c) => setOptions((o) => ({ ...o, reverse: c }))} />
-                  </label>
-                </div>
-              </div>
-
-              <LayoutControls
-                layout={layout}
-                onChange={tryLayout}
-                error={layoutError}
-                layouts={layouts}
-                onLayoutsChanged={onChanged}
-                canEdit={canEdit}
-                locked={locked}
-                slotForced={options.mode !== "separate"}
-              />
-            </CardContent>
-          </Card>
-
-          <Card className="gap-2 py-4">
-            <CardContent className="space-y-3 px-4">
-              {checking ? (
-                <p className="text-muted-foreground text-sm">Checking every label fits…</p>
-              ) : problems.length === 0 ? (
-                <p className="text-sm">Every label fits.</p>
-              ) : (
-                <div className="space-y-2 text-sm">
-                  {overflow.length > 0 && (
-                    <p>
-                      <span className="text-destructive">{overflow.length} too long</span> for this cell. Shorten the text, add a line
-                      break or choose a roomier grid.
-                    </p>
-                  )}
-                  {unapproved.length > 0 && (
-                    <p>{unapproved.length} fit only as a tight fit. Check each one and approve it.</p>
-                  )}
-                  <div className="flex flex-wrap gap-1.5">
-                    {problems.slice(0, 12).map((l) => (
-                      <Button key={l.id} size="sm" variant="outline" className="font-mono" onClick={() => jump(l)}>
-                        {l.code} · sheet {(pageOf.get(l.id) ?? 0) + 1}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <StickyBanner icon={RulerIcon}>
-                Print at 100% scale · {layout.orientation === "landscape" ? "Landscape" : "Portrait"} · Margins: None · Headers &amp; footers: Off
-              </StickyBanner>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={() => startPrint("test")}>
-                  <RulerIcon /> Print test sheet
-                </Button>
-                {actions?.(ctx)}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="min-w-0 space-y-3">
-          <div className="relative">
-            <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Find a label by name, reference, phone or code"
-              aria-label="Find a label"
-              className="pl-9"
-            />
-            {results.length > 0 && (
-              <ul className="bg-popover absolute inset-x-0 top-full z-10 mt-1 divide-y rounded-md border shadow-sm">
-                {results.map((l) => (
-                  <li key={l.id}>
-                    <button
-                      type="button"
-                      className="hover:bg-accent flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm"
-                      onClick={() => {
-                        setSearch("");
-                        jump(l);
-                      }}
-                    >
-                      <span className="truncate">{l.name}</span>
-                      <span className="text-muted-foreground font-mono text-xs">{l.code}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div ref={previewRef} className="space-y-3">
-            {pages.map((cells, i) => (
-              <section
-                key={i}
-                id={`sheet-${i}`}
-                style={
-                  i >= 2
-                    ? { contentVisibility: "auto", containIntrinsicSize: "auto none auto 620px" }
-                    : undefined
+                ),
+              }
+            : panel?.kind === "paper"
+              ? {
+                  key: "paper",
+                  title: "Paper and order",
+                  body: (
+                    <PaperPanel
+                      layout={layout}
+                      onChange={tryLayout}
+                      error={layoutError}
+                      layouts={layouts}
+                      onLayoutsChanged={onChanged}
+                      canEdit={canEdit}
+                      order={{ options, onChange: setOptions, counts }}
+                      empty={empty}
+                      onTest={printTest}
+                    />
+                  ),
                 }
-                className="scroll-mt-4 space-y-1"
-              >
-                <p className="text-muted-foreground text-xs tabular-nums">
-                  Sheet {i + 1} of {pages.length}
-                  {(() => {
-                    const trays = [...new Set(cells.flatMap((c) => (c?.type === "label" ? [c.tray] : [])))];
-                    return trays.length ? ` · Tray ${trays.join(", ")}` : "";
-                  })()}
-                </p>
-                <PreviewPage
-                  zoom={zoom}
-                  cells={cells}
-                  byId={byId}
-                  layout={printed}
-                  fits={fitMap}
-                  tight={tightIds}
-                  flagged={flagged}
-                  picked={picked}
-                  onPick={(l) => setPicked(l.id)}
-                  pageLabel={`Sheet ${i + 1}`}
+              : null
+        }
+        stage={
+          <SheetStage
+            pages={pages}
+            page={page}
+            dir={turn.dir}
+            onPage={goTo}
+            byId={byId}
+            layout={printed}
+            fits={fitMap}
+            tight={tightIds}
+            flagged={new Set(problems.map((l) => l.id))}
+            picked={picked?.id}
+            onPick={openLabel}
+            find={
+              labels.length > per ? (
+                <FindParcel
+                  parcels={labels}
+                  placeholder="Find a label"
+                  onPick={(id) => openLabel(byId.get(id)!)}
                 />
-              </section>
-            ))}
-          </div>
-        </div>
-      </div>
+              ) : undefined
+            }
+          />
+        }
+      >
+        {children(ctx)}
+      </Desk>
 
-      {checking && <FitProbe key={sig} labels={labels} layout={printed} onDone={onFits} />}
-
-      {pickedLabel && (
-        <LabelEditor
-          key={`${pickedLabel.id}-${pickedLabel.label_rev}`}
-          label={pickedLabel}
-          stage={stage}
-          layout={printed}
-          fit={fitMap?.get(pickedLabel.id)}
-          approved={approvedIds.has(pickedLabel.id)}
-          fitKeyFor={(l) => fitKey(l, printed)}
-          batchId={batchId}
-          canEdit={canEdit && !locked}
-          others={labels}
-          onClose={() => setPicked(null)}
-          onSaved={onChanged}
-        />
-      )}
-
-      <AlertDialog open={confirmPhone} onOpenChange={setConfirmPhone}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Print {pages.length} sheets from a phone?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Phone browsers often change the scale or drop pages on long jobs. A desktop browser is safer for 10 or more sheets.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Not now</AlertDialogCancel>
-            <AlertDialogAction onClick={() => setPrinting("labels")}>
-              <PrinterIcon /> Print anyway
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {printing && (
-        <PrintPortal
-          orientation={layout.orientation}
-          onDone={() => {
-            const was = printing;
-            setPrinting(null);
-            if (was === "labels") onPrinted?.();
-          }}
-        >
-          {printing === "test" ? (
-            <TestSheet layout={layout} />
-          ) : (
-            pages.map((cells, i) => (
-              <SheetPage
-                key={i}
-                cells={cells}
-                byId={byId}
-                layout={printed}
-                fits={fitMap}
-                tight={tightIds}
-              />
-            ))
-          )}
+      {checking && labels.length > 0 && <FitProbe key={sig} labels={labels} layout={printed} onDone={onFits} />}
+      {testing && (
+        <PrintPortal orientation={layout.orientation} onDone={() => setTesting(false)}>
+          <TestSheet layout={layout} />
         </PrintPortal>
       )}
+    </>
+  );
+}
+
+/** Which labels don't fit, each one a press away. Quiet while everything does. */
+export function FitNote({ ctx, canEdit }: { ctx: StudioContext; canEdit: boolean }) {
+  const n = ctx.problems.length;
+  if (!n) return null;
+  return (
+    <div className="ls-misfits" role="status">
+      <p>
+        {n === 1 ? "1 label is" : `${n} labels are`} too long for the space.{" "}
+        <span className="ps-q">{canEdit ? `Shorten ${n === 1 ? "it" : "them"}, or put fewer labels on a sheet.` : `Someone who can edit Speed Post has to fix ${n === 1 ? "it" : "them"} first.`}</span>
+      </p>
+      {ctx.problems.slice(0, 12).map((l) => (
+        <button key={l.id} type="button" onClick={() => ctx.openLabel(l)}>
+          {l.code}
+        </button>
+      ))}
+      {n > 12 && <span className="ps-q">and {n - 12} more</span>}
     </div>
+  );
+}
+
+/** What the print window must be set to, or the labels come out the wrong size. */
+export function PrintTip({ layout, copies }: { layout: SheetLayout; copies?: number }) {
+  return (
+    <p className="ps-q ls-tip">
+      In the print window choose {copies !== undefined ? `${copies} ${copies === 1 ? "copy" : "copies"}, ` : ""}
+      {layout.orientation}, 100% size, no margins, and no headers or footers.
+    </p>
   );
 }

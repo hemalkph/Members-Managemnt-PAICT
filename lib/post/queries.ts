@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { monthKeyToDate, monthLabel } from "@/lib/core/month";
-import { DEFAULT_LAYOUT, sheetLayoutSchema, type PrintMode, type SheetLayout } from "@/lib/post/sheets";
+import { DEFAULT_LAYOUT, sheetLayoutSchema, type SheetLayout } from "@/lib/post/sheets";
 import type { Database, PostParcelStatus, PostRoundStatus } from "@/lib/supabase/database.types";
 
 type Client = SupabaseClient<Database>;
@@ -378,27 +378,6 @@ export type PostRoundLabels = {
   layout: SheetLayout | null;
   parcels: PostRoundLabel[];
 };
-export type PostLabelJob = {
-  job: {
-    id: string;
-    round_id: string;
-    scope: "all" | "tray" | "specials" | "selected";
-    tray: number | null;
-    mode: PrintMode;
-    layout: SheetLayout;
-    first_slot: number;
-    dividers: boolean;
-    reverse: boolean;
-    sheets: number;
-    reprint: boolean;
-    reason: string | null;
-    created_at: string;
-    printed_at: string | null;
-  };
-  stale: boolean;
-  stale_count: number;
-  parcels: (PostLabelData & { number: number; status: PostParcelStatus; current: boolean })[];
-};
 export type PostSender = { name: string; address: string; city: string; phone1: string | null; phone2: string | null; layout: SheetLayout };
 export type PostLabelLayout = { id: string; name: string; layout: SheetLayout };
 
@@ -420,17 +399,6 @@ export async function getPostRoundLabels(supabase: Client, roundId: string): Pro
   if (out.parcels.length !== out.count) throw new Error("Not every label loaded. Reload the page.");
   const layout = sheetLayoutSchema.safeParse({ ...DEFAULT_LAYOUT, ...out.layout });
   return { ...out, layout: out.layout && layout.success ? layout.data : null };
-}
-
-export async function getPostLabelJob(supabase: Client, jobId: string): Promise<PostLabelJob | null> {
-  const { data, error } = await supabase.rpc("post_label_job_get", { p_job: jobId });
-  if (error) {
-    if (error.code === "P0001") return null;
-    throw new Error(error.message);
-  }
-  const job = data as unknown as PostLabelJob;
-  // A job made before a layout setting existed prints with that setting's default.
-  return { ...job, job: { ...job.job, layout: { ...DEFAULT_LAYOUT, ...job.job.layout } } };
 }
 
 export async function getPostLabelLayouts(supabase: Client): Promise<PostLabelLayout[]> {

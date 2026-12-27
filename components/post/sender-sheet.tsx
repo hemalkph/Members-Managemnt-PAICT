@@ -1,44 +1,38 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
-import { PrinterIcon, RulerIcon } from "lucide-react";
+import { PrinterIcon } from "lucide-react";
+import { Tabs as TabsPrimitive } from "radix-ui";
 import { toast } from "sonner";
-import { StickyBanner } from "@/components/aceternity/sticky-banner";
 import { EmptyState } from "@/components/empty-state";
-import { FitProbe, PreviewPage, PrintPortal, SheetPage, signature, useSheetZoom, type Fit, type StudioLabel } from "@/components/post/label-sheet";
-import { LayoutControls } from "@/components/post/layout-controls";
-import { RubberSegment } from "@/components/reactbits/rubber-segment";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FitProbe, PrintPortal, SheetPage, signature, TestSheet, type Fit, type StudioLabel } from "@/components/post/label-sheet";
+import { SheetStage } from "@/components/post/label-stage";
+import { Desk, PrintTip } from "@/components/post/label-studio";
+import { DesignPicker, PaperPanel } from "@/components/post/layout-controls";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { loadPostSenderAction, savePostSenderAction } from "@/lib/actions/post";
 import type { PostLabelLayout, PostSender } from "@/lib/post/queries";
 import { DEFAULT_LAYOUT, geometry, type SheetCell, type SheetLayout } from "@/lib/post/sheets";
+import "@/components/post/sheet/sheet.css";
+import "./label-desk.css";
 
-/** Receiver labels or the sender sheet. Both stay in the same place, one at a time. */
+/** Receiver labels or the sender sheet, as two paper tabs on one desk. */
 export function ReceiverOrSender({ parcels, canEdit, children }: { parcels: number; canEdit: boolean; children: ReactNode }) {
-  const [kind, setKind] = useState<"receiver" | "sender">("receiver");
+  const [seen, setSeen] = useState(false);
   return (
-    <div className="space-y-4">
-      <RubberSegment
-        label="Which labels"
-        value={kind}
-        onChange={setKind}
-        options={[
-          { value: "receiver", label: "Receiver" },
-          { value: "sender", label: "Sender" },
-        ]}
-        className="w-full sm:w-64"
-      />
-      {/* Kept mounted, so looking at the sender sheet never loses the receiver layout or choices. */}
-      <div hidden={kind !== "receiver"} className="space-y-4">
+    <TabsPrimitive.Root defaultValue="receiver" onValueChange={(v) => v === "sender" && setSeen(true)}>
+      <TabsPrimitive.List className="ps-tabs ls-tabs" aria-label="Which labels">
+        <TabsPrimitive.Trigger value="receiver">Receiver</TabsPrimitive.Trigger>
+        <TabsPrimitive.Trigger value="sender">Sender</TabsPrimitive.Trigger>
+      </TabsPrimitive.List>
+      {/* Both stay mounted once opened, so looking at one never loses the choices made in the other. */}
+      <TabsPrimitive.Content value="receiver" forceMount className="outline-none data-[state=inactive]:hidden">
         {children}
-      </div>
-      {kind === "sender" && <SenderSheet parcels={parcels} canEdit={canEdit} />}
-    </div>
+      </TabsPrimitive.Content>
+      <TabsPrimitive.Content value="sender" forceMount className="outline-none data-[state=inactive]:hidden">
+        {seen && <SenderSheet parcels={parcels} canEdit={canEdit} />}
+      </TabsPrimitive.Content>
+    </TabsPrimitive.Root>
   );
 }
 
@@ -77,19 +71,18 @@ function SenderEditor({ sender, layouts, parcels, canEdit, onChanged }: Loaded &
     phone1: sender?.phone1 ?? "",
     phone2: sender?.phone2 ?? "",
   };
+  const savedLayout = sender?.layout ?? layouts[0]?.layout ?? DEFAULT_LAYOUT;
   const [v, setV] = useState(saved);
-  const [layout, setLayout] = useState(sender?.layout ?? layouts[0]?.layout ?? DEFAULT_LAYOUT);
+  const [layout, setLayout] = useState(savedLayout);
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const [needed, setNeeded] = useState(parcels || 1);
+  const [paper, setPaper] = useState(false);
   const [fitResult, setFitResult] = useState<{ sig: string; fits: Map<string, Fit> } | null>(null);
-  const [printing, setPrinting] = useState(false);
+  const [printing, setPrinting] = useState<"labels" | "test" | null>(null);
   const [pending, startTransition] = useTransition();
-  const { ref: previewRef, zoom } = useSheetZoom(layout);
 
   const labels = useMemo<StudioLabel[]>(
-    () => [
-      { ...v, id: "sender", tray: 1, slot: 1, special: false, ref: "", label_rev: 1, letter: "", code: "", sender: true },
-    ],
+    () => [{ ...v, id: "sender", tray: 1, slot: 1, special: false, ref: "", label_rev: 1, letter: "", code: "", sender: true }],
     [v],
   );
   const byId = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
@@ -106,7 +99,7 @@ function SenderEditor({ sender, layouts, parcels, canEdit, onChanged }: Loaded &
   const tight = new Set(state === "tight" || state === "overflow" ? ["sender"] : []);
 
   const filled = Boolean(v.name.trim() && v.address.trim());
-  const dirty = JSON.stringify([v, layout]) !== JSON.stringify([saved, sender?.layout]);
+  const dirty = JSON.stringify([v, layout]) !== JSON.stringify([saved, savedLayout]);
   const set = (k: keyof Values, value: string) => setV((p) => ({ ...p, [k]: value }));
 
   const tryLayout = (next: SheetLayout) => {
@@ -128,11 +121,10 @@ function SenderEditor({ sender, layouts, parcels, canEdit, onChanged }: Loaded &
       onChanged();
     });
 
-  const text = (k: Exclude<keyof Values, "address">, label: string, max: number, tel = false) => (
-    <div className="space-y-1.5">
-      <Label htmlFor={`sender-${k}`}>{label}</Label>
-      <Input
-        id={`sender-${k}`}
+  const line = (k: Exclude<keyof Values, "address">, text: string, max: number, tel = false) => (
+    <label>
+      <span>{text}</span>
+      <input
         value={v[k]}
         maxLength={max}
         disabled={!canEdit}
@@ -140,104 +132,111 @@ function SenderEditor({ sender, layouts, parcels, canEdit, onChanged }: Loaded &
         placeholder={tel ? "0XXXXXXXXX" : undefined}
         onChange={(e) => set(k, e.target.value)}
       />
-    </div>
+    </label>
   );
 
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
-      <div className="space-y-3 xl:sticky xl:top-4">
-        <Card className="gap-3 py-4">
-          <CardHeader className="px-4">
-            <CardTitle className="text-base">Sender details</CardTitle>
-            <p className="text-muted-foreground text-xs">Saved for the whole team. Type them once.</p>
-          </CardHeader>
-          <CardContent className="space-y-4 px-4">
-            {text("name", "Name", 150)}
-            <div className="space-y-1.5">
-              <Label htmlFor="sender-address">Address</Label>
-              <Textarea
-                id="sender-address"
-                rows={3}
-                maxLength={500}
-                value={v.address}
-                disabled={!canEdit}
-                onChange={(e) => set("address", e.target.value)}
-              />
+    <>
+      <Desk
+        onClose={() => setPaper(false)}
+        panel={
+          paper
+            ? {
+                key: "paper",
+                title: "Paper",
+                body: (
+                  <PaperPanel
+                    layout={layout}
+                    onChange={tryLayout}
+                    error={layoutError}
+                    layouts={layouts}
+                    onLayoutsChanged={onChanged}
+                    canEdit={canEdit}
+                    onTest={() => setPrinting("test")}
+                  />
+                ),
+              }
+            : null
+        }
+        stage={<SheetStage pages={[cells]} page={0} byId={byId} layout={layout} fits={fits} tight={tight} />}
+      >
+        <form
+          className="ls-home ls-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (dirty && filled && !pending) save();
+          }}
+        >
+          <div className="ls-words">
+            {line("name", "From", 150)}
+            <label>
+              <span>Address</span>
+              <textarea rows={3} maxLength={500} value={v.address} disabled={!canEdit} onChange={(e) => set("address", e.target.value)} />
+            </label>
+            {line("city", "City", 100)}
+            {line("phone1", "Phone 1", 10, true)}
+            {line("phone2", "Phone 2", 10, true)}
+          </div>
+          {canEdit && dirty && (
+            <div className="ls-act">
+              <button type="submit" className="ps-pill" disabled={pending || !filled}>
+                Save for the team
+              </button>
+              <button
+                type="button"
+                className="ps-link"
+                onClick={() => {
+                  setV(saved);
+                  setLayout(savedLayout);
+                }}
+              >
+                Undo changes
+              </button>
             </div>
-            {text("city", "City", 100)}
-            <div className="grid grid-cols-2 gap-3">
-              {text("phone1", "Phone 1", 10, true)}
-              {text("phone2", "Phone 2", 10, true)}
-            </div>
-            <LayoutControls
-              layout={layout}
-              onChange={tryLayout}
-              error={layoutError}
-              layouts={layouts}
-              onLayoutsChanged={onChanged}
-              canEdit={canEdit}
-              sender
+          )}
+
+          <DesignPicker layout={layout} label={labels[0]} pt={fits?.get("sender")?.pt} tight={tight.size > 0} onChange={(design) => tryLayout({ ...layout, design })} />
+
+          <label className="ls-pair">
+            <span>How many labels do you need?</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              className="ps-field ps-n"
+              min={1}
+              max={9999}
+              value={needed || ""}
+              onChange={(e) => setNeeded(Math.min(9999, Math.max(0, Math.floor(Number(e.target.value) || 0))))}
             />
-            {canEdit && (
-              <Button className="w-full" onClick={save} disabled={pending || !filled || !dirty}>
-                Save sender details
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="gap-2 py-4">
-          <CardContent className="space-y-3 px-4">
-            <div className="flex items-end justify-between gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="sender-needed">Labels needed</Label>
-                <Input
-                  id="sender-needed"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={9999}
-                  className="w-28"
-                  value={needed || ""}
-                  onChange={(e) => setNeeded(Math.min(9999, Math.max(0, Math.floor(Number(e.target.value) || 0))))}
-                />
-              </div>
-              <p className="text-sm tabular-nums">
-                {sheets} sheet{sheets === 1 ? "" : "s"} of {per}
-              </p>
-            </div>
-            {!filled ? (
-              <p className="text-muted-foreground text-sm">Enter the name and address to print.</p>
-            ) : checking ? (
-              <p className="text-muted-foreground text-sm">Checking the label fits…</p>
-            ) : state === "overflow" ? (
-              <p className="text-destructive text-sm">Too long for this cell. Shorten the text or choose a roomier grid.</p>
-            ) : state === "tight" ? (
-              <p className="text-sm">Fits, but only just. Check the preview before printing.</p>
-            ) : (
-              <p className="text-sm">The label fits.</p>
-            )}
-            <StickyBanner icon={RulerIcon}>
-              Set Copies to {Math.max(1, sheets)} · 100% scale · {layout.orientation === "landscape" ? "Landscape" : "Portrait"} · Margins: None ·
-              Headers &amp; footers: Off
-            </StickyBanner>
-            <Button size="sm" disabled={!filled || checking || state === "overflow"} onClick={() => setPrinting(true)}>
-              <PrinterIcon /> Print sender sheet
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div ref={previewRef} className="min-w-0">
-        <PreviewPage zoom={zoom} cells={cells} byId={byId} layout={layout} fits={fits} tight={tight} pageLabel="Sender sheet" />
-      </div>
+          </label>
+          {!filled ? (
+            <p className="ps-q">Type the name and address to print.</p>
+          ) : state === "overflow" ? (
+            <p className="ps-bad">Too long for the space. Shorten the text, or put fewer labels on a sheet.</p>
+          ) : (
+            state === "tight" && <p>It only just fits. Look at the sheet before you print.</p>
+          )}
+          <div className="ls-act">
+            <button type="button" className="ps-pill" disabled={!filled || checking || state === "overflow" || printing !== null} onClick={() => setPrinting("labels")}>
+              Print the sender sheet
+            </button>
+            <button type="button" className="ps-link" onClick={() => setPaper(true)}>
+              Paper
+            </button>
+          </div>
+          <p className="ls-tip">
+            {Math.max(1, sheets)} {sheets > 1 ? "sheets" : "sheet"} with {per} labels on each.
+          </p>
+          <PrintTip layout={layout} copies={Math.max(1, sheets)} />
+        </form>
+      </Desk>
 
       {checking && <FitProbe key={sig} labels={labels} layout={layout} onDone={onFits} />}
       {printing && (
-        <PrintPortal orientation={layout.orientation} onDone={() => setPrinting(false)}>
-          <SheetPage cells={cells} byId={byId} layout={layout} fits={fits} tight={tight} />
+        <PrintPortal orientation={layout.orientation} onDone={() => setPrinting(null)}>
+          {printing === "test" ? <TestSheet layout={layout} /> : <SheetPage cells={cells} byId={byId} layout={layout} fits={fits} tight={tight} />}
         </PrintPortal>
       )}
-    </div>
+    </>
   );
 }

@@ -62,8 +62,20 @@ export function linesOf(trays: PackingTray[]): SheetLine[] {
 }
 
 /** Labels that still have to come out of the printer: never printed, or changed since. */
-export const toPrint = (labels: PostRoundLabel[]) =>
+export const toPrint = <T extends PostRoundLabel>(labels: T[]) =>
   labels.filter((l) => l.status === "packed" && l.applied_rev !== l.label_rev && !l.sent);
+
+/** Labels print once their whole pile is packed. */
+export function printable<T extends Pick<PostRoundLabel, "tray" | "status">>(labels: T[]): T[] {
+  const packing = new Set(labels.filter((l) => l.status === "planned").map((l) => l.tray));
+  return labels.filter((l) => l.status === "packed" && !packing.has(l.tray));
+}
+
+/** True while every label on the screen still reads as it does in the database and its parcel is still packed. */
+export function sameLabels(shown: Pick<PostRoundLabel, "id" | "label_rev">[], now: Pick<PostRoundLabel, "id" | "label_rev" | "status">[]): boolean {
+  const rev = new Map(now.filter((l) => l.status === "packed").map((l) => [l.id, l.label_rev]));
+  return shown.every((l) => rev.get(l.id) === l.label_rev);
+}
 
 /** What this line needs now. `unprinted` is null for people who can't see labels. */
 export function stageOf(line: Pick<SheetLine, "total" | "packed" | "labelled">, unprinted: number | null): LineStage {

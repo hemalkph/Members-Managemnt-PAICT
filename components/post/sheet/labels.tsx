@@ -11,6 +11,33 @@ import { parseCodes, type SheetLayout } from "@/lib/post/sheets";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** Labels waiting inside, coming out, or flown away to the parcels. `fresh` plays the printing when it appears. */
+export function Printer({ labels, state, fresh }: { labels: StudioLabel[]; state: "in" | "out" | "gone"; fresh?: boolean }) {
+  return (
+    <div className="ps-printer" aria-hidden>
+      <div className="ps-slot" />
+      <motion.div
+        className="ps-roll"
+        initial={fresh ? { y: -206 } : false}
+        animate={state === "gone" ? { y: 150, x: 150, opacity: 0, scale: 0.5, rotate: 14 } : { y: state === "out" ? 0 : -206 }}
+        transition={state === "gone" ? { duration: 0.55, ease: [0.4, 0, 0.2, 1] } : { duration: 1.4, ease: [0.3, 0.1, 0.3, 1] }}
+      >
+        {labels
+          .slice(0, 3)
+          .reverse()
+          .map((l) => (
+            <span key={l.id} className="ps-mini">
+              <b>{l.code}</b>
+              <i />
+              <i />
+              <i />
+            </span>
+          ))}
+      </motion.div>
+    </div>
+  );
+}
+
 /** Print, then stick. One button that changes: "Print labels", then "Labels are on". */
 export function Labels({
   row,
@@ -58,27 +85,7 @@ export function Labels({
   return (
     <div className="ps-b">
       <div className="ps-obj ps-labels">
-        <div className="ps-printer" aria-hidden>
-          <div className="ps-slot" />
-          <motion.div
-            className="ps-roll"
-            initial={false}
-            animate={stuck ? { y: 150, x: 150, opacity: 0, scale: 0.5, rotate: 14 } : { y: printed || printing ? 0 : -206 }}
-            transition={stuck ? { duration: 0.55, ease: [0.4, 0, 0.2, 1] } : { duration: 1.4, ease: [0.3, 0.1, 0.3, 1] }}
-          >
-            {labels
-              .slice(0, 3)
-              .reverse()
-              .map((l) => (
-                <span key={l.id} className="ps-mini">
-                  <b>{l.code}</b>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              ))}
-          </motion.div>
-        </div>
+        <Printer labels={labels} state={stuck ? "gone" : printed || printing ? "out" : "in"} />
         <Pile count={row.total} label={stuck} letter={row.special ? "" : row.letter} width={78} />
       </div>
       <h2>{printed ? "Stick them on" : again ? `Print ${plural(unprinted.length, "label")} for ${spoken(row)}` : `${plural(row.total, "label")} for ${spoken(row)}`}</h2>
@@ -138,7 +145,7 @@ export function Labels({
   );
 }
 
-const REASONS = ["Smudged or torn", "Printer jam", "Nothing came out"];
+export const REASONS = ["Smudged or torn", "Printer jam", "Nothing came out"];
 
 /** Prints chosen labels again and records why. */
 export function Reprint({

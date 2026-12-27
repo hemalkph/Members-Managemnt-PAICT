@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
-import { LabelPrintJob, LabelPrintSetup } from "@/components/post/label-print";
+import { LabelPrintSetup } from "@/components/post/label-print";
 import { PrintButton } from "@/components/students/print-button";
 import { Button } from "@/components/ui/button";
 import { requirePostAccess } from "@/lib/auth";
 import { monthLabel } from "@/lib/core/month";
 import { uuid } from "@/lib/core/validation";
 import {
+  getPackingSummary,
   getPostLabelFits,
-  getPostLabelJob,
   getPostLabelLayouts,
   getPostRound,
   getPostRoundAccess,
@@ -50,26 +50,22 @@ export default async function PostPrintPage({ params, searchParams }: PageProps<
         </div>
       );
     }
-    const jobId = typeof sp.job === "string" && uuid.safeParse(sp.job).success ? sp.job : null;
-    if (jobId) {
-      const job = await getPostLabelJob(supabase, jobId);
-      if (!job || job.job.round_id !== id) notFound();
-      const roundLabels = await getPostRoundLabels(supabase, id);
-      if (!roundLabels) notFound();
-      const fits = await getPostLabelFits(supabase, roundLabels.round.batch_id);
-      return <LabelPrintJob job={job} batchId={roundLabels.round.batch_id} fits={fits} canPrint={access.label} canEdit={access.edit} />;
-    }
-    const labels = await getPostRoundLabels(supabase, id);
-    if (!labels) notFound();
-    const [layouts, fits] = await Promise.all([getPostLabelLayouts(supabase), getPostLabelFits(supabase, labels.round.batch_id)]);
+    const [labels, summary] = await Promise.all([getPostRoundLabels(supabase, id), getPackingSummary(supabase, id)]);
+    if (!labels || !summary) notFound();
+    // Layouts and approved tight fits are only open to label staff while the round is packing.
+    const [layouts, fits] =
+      labels.round.status === "packing"
+        ? await Promise.all([getPostLabelLayouts(supabase), getPostLabelFits(supabase, labels.round.batch_id)])
+        : [[], []];
     const rawTray = typeof sp.tray === "string" ? Number(sp.tray) : NaN;
     const initialTray = Number.isInteger(rawTray) && rawTray > 0 ? rawTray : undefined;
     return (
       <LabelPrintSetup
         data={labels}
+        trays={summary.trays}
+        batch={summary.round.batch}
         layouts={layouts}
         fits={fits}
-        canPrint={access.label}
         canEdit={access.edit}
         canViewList={access.view}
         initialTray={initialTray}

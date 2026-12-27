@@ -73,9 +73,9 @@ export const GRID_PRESETS = {
 } as const;
 
 export const MODE_LABEL: Record<PrintMode, string> = {
-  separate: "Separate every tray",
-  "shared-specials": "Separate trays, specials share a sheet",
-  mixed: "Combine all trays",
+  separate: "Each pile on its own sheets",
+  "shared-specials": "Each pile on its own, specials together",
+  mixed: "All piles together",
 };
 
 /** The smallest text a label may shrink to before it needs a person to look at it. */
@@ -188,6 +188,20 @@ export function parseCodes(input: string, labels: { id: string; code: string }[]
     else found.forEach((id) => ids.add(id));
   }
   return { ids: [...ids].sort((x, y) => order.get(x)! - order.get(y)!), unknown };
+}
+
+/** "A-001 to A-009", or "A-148, B-001 to B-008" where piles share a sheet. */
+export function sheetRange(cells: SheetCell[]): string {
+  const runs: string[][] = [];
+  for (const cell of cells) {
+    if (cell?.type !== "label") continue;
+    const code = cell.code;
+    const last = runs.at(-1);
+    if (last && last[0].split("-")[0] === code.split("-")[0]) last.push(code);
+    else runs.push([code]);
+  }
+  const text = runs.map((r) => (r.length > 1 ? `${r[0]} to ${r.at(-1)}` : r[0]));
+  return text.length > 2 ? `${text[0]} and ${text.length - 1} more piles` : text.join(", ");
 }
 
 /** Same rule as post_address_key in SQL: letters and digits only, lower case. */

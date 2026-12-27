@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cleanNumber, lineName, linesOf, nextLine, numberQueue, stageOf, toPrint, trackingMessage } from "@/lib/post/posting-sheet";
+import { cleanNumber, lineName, linesOf, nextLine, numberQueue, printable, sameLabels, stageOf, toPrint, trackingMessage } from "@/lib/post/posting-sheet";
 import type { PackingTray, PostRoundLabel } from "@/lib/post/queries";
 
 const tray = (n: number, o: Partial<PackingTray> = {}): PackingTray => ({
@@ -52,6 +52,28 @@ describe("lines", () => {
     const shared = [{ k: 1, stage: "pack" as const, busy: "Sample Packer" }, { k: 2, stage: "pack" as const }];
     expect(nextLine(shared, { pack: true, label: true })?.k).toBe(2);
     expect(linesOf([tray(1, { owner: "Sample Packer" }), tray(2, { owner: "Me", mine: true })]).map((l) => l.busy)).toEqual(["Sample Packer", null]);
+  });
+});
+
+describe("printing", () => {
+  test("a pile prints only once all of it is packed", () => {
+    const list = [
+      label("a", { tray: 1, status: "packed" }),
+      label("b", { tray: 1, status: "packed" }),
+      label("c", { tray: 2, status: "packed" }),
+      label("d", { tray: 2, status: "planned" }),
+      label("e", { tray: 3, status: "void" }),
+    ];
+    expect(printable(list).map((l) => l.id)).toEqual(["a", "b"]);
+  });
+
+  test("nothing prints after an address changed, or a parcel left the round", () => {
+    const shown = [label("a", { status: "packed", label_rev: 1 }), label("b", { status: "packed", label_rev: 2 })];
+    expect(sameLabels(shown, shown)).toBe(true);
+    expect(sameLabels([shown[0]], shown)).toBe(true);
+    expect(sameLabels(shown, [shown[0], { ...shown[1], label_rev: 3 }])).toBe(false);
+    expect(sameLabels(shown, [shown[0], { ...shown[1], status: "void" }])).toBe(false);
+    expect(sameLabels(shown, [shown[0]])).toBe(false);
   });
 });
 
