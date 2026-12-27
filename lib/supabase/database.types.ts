@@ -3987,6 +3987,8 @@ export type Database = {
       post_tray_undo: { Args: { p_round: string; p_tray: number; p_version: number; p_request: string }; Returns: Json };
       post_round_cancel: { Args: { p_round: string }; Returns: undefined };
       post_round_handover: { Args: { p_round: string; p_receipt_total?: number | null }; Returns: number };
+      post_round_handover_undo: { Args: { p_round: string }; Returns: number };
+      post_labels_on: { Args: { p_round: string; p_trays: number[]; p_on?: boolean }; Returns: number };
       post_parcel_set_status: {
         Args: { p_parcel: string; p_status: "delivered" | "returned" | "lost"; p_copies_ok?: boolean };
         Returns: undefined;

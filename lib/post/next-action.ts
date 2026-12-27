@@ -39,16 +39,3 @@ export function nextAction(s: DraftSummary): NextAction {
   if (!s.parcels) return { label: "Nothing to post yet", target: "tab:review" };
   return { label: "Release to packing", target: "action:release" };
 }
-
-/**
- * Where a packing round stands, from its parcel counts. The stored round status stays "packing";
- * this is only what the header shows. Pack-only staff have no label counts, so they see Packed.
- */
-export function packingStage(c: { total: number; packed: number; applied: number | null; tracked: number | null }): string {
-  if (c.total === 0) return "Packing";
-  if (c.packed < c.total) return "Packing";
-  if (c.applied === null || c.tracked === null) return "Packed";
-  if (c.applied < c.total) return "Labelling";
-  if (c.tracked < c.total) return "Tracking";
-  return "Ready to hand over";
-}

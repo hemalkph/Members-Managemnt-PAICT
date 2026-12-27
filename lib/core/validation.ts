@@ -1371,6 +1371,8 @@ export type PostListDeleteInput = z.input<typeof postListDeleteSchema>;
 export const postRoundBuildSchema = z.object({ batch_id: uuid, month: monthKey, kind: z.enum(["main", "top_up"]) });
 export type PostRoundBuildInput = z.input<typeof postRoundBuildSchema>;
 
+/** What the post office prints: 13 characters, or the 6 digit reference on the receipt. */
+export const TRACKING_NUMBER = /^([A-Z]{2}\d{9}[A-Z]{2}|\d{6})$/;
 export const postTrackingSchema = z.object({ id: uuid, tracking: optionalText(60, "Tracking number") });
 export type PostTrackingInput = z.input<typeof postTrackingSchema>;
 
@@ -1851,6 +1853,9 @@ export const postLabelJobSchema = z
   .refine((v) => v.scope !== "tray" || v.tray !== null, "Choose a tray.")
   .refine((v) => v.scope !== "selected" || (v.ids?.length ?? 0) > 0, "Choose at least one parcel.");
 export type PostLabelJobInput = z.input<typeof postLabelJobSchema>;
+
+export const postLabelsOnSchema = z.object({ round_id: uuid, trays: z.array(z.number().int().min(1)).min(1).max(5000), on: z.boolean() });
+export type PostLabelsOnInput = z.input<typeof postLabelsOnSchema>;
 
 export const postLabelLayoutSchema = z.object({ name: z.string().trim().min(1, "Name the layout.").max(60), layout: sheetLayoutSchema });
 export const postSenderSchema = z.object({

@@ -177,8 +177,8 @@ describe("rounds", () => {
     expect(await outcome(db, "select public.post_round_handover($1, 450)", [mainRound])).toBe("P0001");
     await q("select public.post_parcel_pack($1, true)", [p.id]);
     expect(await outcome(db, "select public.post_parcel_set_tracking($1, 'ab 12')", [p.id])).toBe("P0001");
-    await q("select public.post_parcel_set_tracking($1, $2)", [p.id, `ee${stamp}lk`]);
-    expect((await q("select tracking_no from public.post_parcels where id = $1", [p.id]))[0].tracking_no).toBe(`EE${stamp}LK`);
+    await q("select public.post_parcel_set_tracking($1, $2)", [p.id, `ee${String(stamp).slice(-9)}lk`]);
+    expect((await q("select tracking_no from public.post_parcels where id = $1", [p.id]))[0].tracking_no).toBe(`EE${String(stamp).slice(-9)}LK`);
 
     expect((await q("select public.post_round_handover($1, 450) as n", [mainRound]))[0].n).toBe(1);
     expect((await q("select public.post_round_handover($1, 450) as n", [mainRound]))[0].n).toBe(0);

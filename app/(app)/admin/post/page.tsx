@@ -32,7 +32,7 @@ export default async function PostPage({ searchParams }: PageProps<"/admin/post"
   // Packing or label-only staff land straight on the rounds assigned to them — never on Prepare post.
   if (post === "none") {
     const assigned = await getMyPostRounds(supabase);
-    const dutyLabel = (d: "pack" | "label") => (d === "pack" ? "Packing" : "Labels & tracking");
+    const dutyLabel = (d: "pack" | "label") => (d === "pack" ? "Packing" : "Labels and numbers");
     return (
       <div className="space-y-4">
         <PageHeader
@@ -60,7 +60,7 @@ export default async function PostPage({ searchParams }: PageProps<"/admin/post"
                     <CardTitle className="text-base">
                       {r.batch} · {monthLabel(r.month)} {r.kind === "main" ? "main round" : "top-up"}
                     </CardTitle>
-                    <Badge variant="warning">Packing</Badge>
+                    <Badge variant="warning">{r.status === "handed_over" ? "Add numbers" : "Packing"}</Badge>
                   </CardHeader>
                   <CardContent className="text-muted-foreground flex items-center justify-between gap-3 text-sm">
                     <div className="flex flex-wrap gap-1.5">

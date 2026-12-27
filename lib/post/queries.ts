@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { monthKeyToDate } from "@/lib/core/month";
+import { monthKeyToDate, monthLabel } from "@/lib/core/month";
 import { DEFAULT_LAYOUT, sheetLayoutSchema, type PrintMode, type SheetLayout } from "@/lib/post/sheets";
 import type { Database, PostParcelStatus, PostRoundStatus } from "@/lib/supabase/database.types";
 
@@ -363,6 +363,8 @@ export type PostLabelData = {
 };
 export type PostDraftLabel = PostLabelData & { row_id: string; learners: number };
 export type PostRoundLabel = PostLabelData & {
+  /** Sent to the printer as the label reads now. */
+  sent: boolean;
   number: number;
   status: PostParcelStatus;
   tracking_no: string | null;
@@ -372,6 +374,8 @@ export type PostRoundLabel = PostLabelData & {
 export type PostRoundLabels = {
   round: { id: string; batch_id: string; month: string; kind: "main" | "top_up"; status: PostRoundStatus; pilot: boolean };
   count: number;
+  /** How this round's labels were last printed; null before the first print. */
+  layout: SheetLayout | null;
   parcels: PostRoundLabel[];
 };
 export type PostLabelJob = {
@@ -414,7 +418,8 @@ export async function getPostRoundLabels(supabase: Client, roundId: string): Pro
   const out = data as unknown as PostRoundLabels;
   // One jsonb value has no row limit, but check the count anyway so a short list can never print.
   if (out.parcels.length !== out.count) throw new Error("Not every label loaded. Reload the page.");
-  return out;
+  const layout = sheetLayoutSchema.safeParse({ ...DEFAULT_LAYOUT, ...out.layout });
+  return { ...out, layout: out.layout && layout.success ? layout.data : null };
 }
 
 export async function getPostLabelJob(supabase: Client, jobId: string): Promise<PostLabelJob | null> {
@@ -479,6 +484,7 @@ export type MyPostRound = {
 export type PackingTrayItem = {
   tute_id: string;
   name: string;
+  code: string;
   qty: number;
   rack_shelf: number | null;
   rack_slot: number | null;
@@ -495,6 +501,11 @@ export type PackingTray = {
   mine: boolean;
   items: PackingTrayItem[];
   undo: number | null;
+  /** Parcels with their current label on, and with a tracking number. */
+  labelled: number;
+  numbers: number;
+  /** The classes these parcels are for, most parcels first. */
+  classes: { name: string; parcels: number }[];
 };
 
 export type PackingPickItem = {
@@ -514,6 +525,7 @@ export type PackingSummary = {
     status: PostRoundStatus;
     pilot: boolean;
     batch: string;
+    handed_over_at: string | null;
   };
   trays: PackingTray[];
   pick: PackingPickItem[];
@@ -545,7 +557,30 @@ export async function getMyPostRounds(supabase: Client): Promise<MyPostRound[]> 
   return (data as unknown as MyPostRound[]) ?? [];
 }
 
-/** Safe packing view: trays, books, rack locations and counts only. Never includes names, addresses or phones. */
+/** This month's sheets of the same batch: the main round, then its top-ups. */
+export async function getSheetTabs(supabase: Client, round: PackingSummary["round"]): Promise<{ id: string; label: string }[]> {
+  const month = monthLabel(round.month).split(" ")[0];
+  const here = { id: round.id, label: round.kind === "main" ? month : "Top-up" };
+  const { data: own } = await supabase.from("post_rounds").select("batch_id, month").eq("id", round.id).maybeSingle();
+  if (!own) return [here];
+  const { data, error } = await supabase
+    .from("post_rounds")
+    .select("id, kind")
+    .eq("batch_id", own.batch_id)
+    .eq("month", own.month)
+    .not("draft_id", "is", null)
+    .neq("status", "cancelled")
+    .order("created_at");
+  if (error) throw new Error(error.message);
+  const tops = data.filter((r) => r.kind === "top_up");
+  const tabs = [
+    ...data.filter((r) => r.kind === "main").map((r) => ({ id: r.id, label: month })),
+    ...tops.map((r, i) => ({ id: r.id, label: tops.length > 1 ? `Top-up ${i + 1}` : "Top-up" })),
+  ];
+  return tabs.some((t) => t.id === round.id) ? tabs : [...tabs, here];
+}
+
+/** Safe packing view: trays, classes, books, rack locations and counts only. Never includes names, addresses or phones. */
 export async function getPackingSummary(supabase: Client, roundId: string): Promise<PackingSummary | null> {
   const { data, error } = await supabase.rpc("post_packing_summary", { p_round: roundId });
   if (error) {
