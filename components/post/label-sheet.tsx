@@ -203,7 +203,7 @@ export function SheetPage({ cells, byId, layout, fits, tight, flagged, picked, o
             className={cls}
             role="button"
             tabIndex={0}
-            aria-label={`Edit label ${l.code}`}
+            aria-label={`Open label ${l.code}`}
             data-label={l.id}
             onClick={() => onPick(l)}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(l))}
@@ -220,7 +220,7 @@ export function SheetPage({ cells, byId, layout, fits, tight, flagged, picked, o
   );
 }
 
-/** The scaled on-screen copy of a sheet. Off-screen sheets are skipped by the browser until scrolled to. */
+/** The scaled on-screen copy of a sheet. */
 export function PreviewPage({ zoom, ...props }: PageProps & { zoom: number }) {
   return (
     <div className={styles.preview} style={{ "--zoom": zoom } as CSSProperties}>

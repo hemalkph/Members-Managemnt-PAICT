@@ -13,7 +13,17 @@ import { parseCodes } from "@/lib/post/sheets";
 export type SheetParcel = PostRoundLabel & StudioLabel & { info?: PostParcel; sent_wa: boolean };
 
 /** Where is a parcel? By name, code, phone or number. "/" goes to it from anywhere on the page. */
-export function FindParcel({ parcels, takenOut, onPick }: { parcels: SheetParcel[]; takenOut: PostParcel[]; onPick: (id: string) => void }) {
+export function FindParcel({
+  parcels,
+  takenOut = [],
+  placeholder = "Where is a parcel?",
+  onPick,
+}: {
+  parcels: (StudioLabel & { tracking_no?: string | null })[];
+  takenOut?: PostParcel[];
+  placeholder?: string;
+  onPick: (id: string) => void;
+}) {
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -31,7 +41,7 @@ export function FindParcel({ parcels, takenOut, onPick }: { parcels: SheetParcel
   const q = text.trim().toLowerCase();
   // "a3", "A-3" and "A-003" all name the same parcel.
   const byCode = q ? new Set(parseCodes(q, parcels).ids) : null;
-  const has = (...fields: (string | null)[]) => fields.some((f) => f?.toLowerCase().includes(q));
+  const has = (...fields: (string | null | undefined)[]) => fields.some((f) => f?.toLowerCase().includes(q));
   const found = q ? parcels.filter((p) => byCode?.has(p.id) || has(p.name, p.code, p.phone1, p.phone2, p.tracking_no, p.ref)).slice(0, 8) : [];
   const out = q ? takenOut.filter((p) => has(p.name)).slice(0, 3) : [];
   const pick = (id: string) => {
@@ -46,8 +56,8 @@ export function FindParcel({ parcels, takenOut, onPick }: { parcels: SheetParcel
         <input
           ref={input}
           value={text}
-          placeholder="Where is a parcel?"
-          aria-label="Find a parcel by name, code, phone or tracking number"
+          placeholder={placeholder}
+          aria-label={`${placeholder} Search by name, code, phone or number`}
           aria-keyshortcuts="/"
           autoComplete="off"
           onChange={(e) => setText(e.target.value)}

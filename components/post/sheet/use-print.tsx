@@ -1,14 +1,15 @@
 "use client";
 
-// Printing from the sheet: check that every label fits, record the print job, then open the print window.
-// It uses the Label Studio's own fit check and pages, so labels come out the same from both places.
+// Printing: check that every label fits and still reads as shown, record the print job, then open the print window.
+// The posting sheet and the labels page both print through here, so labels come out the same from both.
 
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { FitProbe, fitKey, groupsOf, PrintPortal, SheetPage, type Fit, type StudioLabel } from "@/components/post/label-sheet";
-import { createPostLabelJobAction } from "@/lib/actions/post";
+import { createPostLabelJobAction, loadPostRoundLabelsAction } from "@/lib/actions/post";
 import type { ActionResult } from "@/lib/core/action-result";
-import { DEFAULT_PRINT, paginate, type SheetCell, type SheetLayout } from "@/lib/post/sheets";
+import { sameLabels } from "@/lib/post/posting-sheet";
+import { DEFAULT_PRINT, paginate, type PrintOptions, type SheetCell, type SheetLayout } from "@/lib/post/sheets";
 
 /** A lost connection is an answer too: say so and let the person press again. */
 export async function attempt<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
@@ -19,29 +20,36 @@ export async function attempt<T>(fn: () => Promise<ActionResult<T>>): Promise<Ac
   }
 }
 
-type Job = { labels: StudioLabel[]; reason: string | null };
+export type PrintJob = {
+  labels: StudioLabel[];
+  /** The layout as it prints. */
+  layout: SheetLayout;
+  options?: PrintOptions;
+  /** Why labels that came out before are printed again. */
+  reason?: string | null;
+};
 type Ready = { pages: SheetCell[][]; fits: Map<string, Fit> };
 
 export function usePrintLabels({
   roundId,
-  layout,
   approved,
   onPrinted,
+  onStale,
 }: {
   roundId: string;
-  /** The layout as it prints. */
-  layout: SheetLayout;
   /** Keys of labels a coordinator allowed to print with less air. */
   approved: string[];
   onPrinted: (ids: string[]) => void;
-}): { print: (labels: StudioLabel[], reason?: string) => void; busy: boolean; misfits: number; node: ReactNode } {
-  const [job, setJob] = useState<Job | null>(null);
+  /** An address changed or a parcel left since the page loaded: read the labels again. */
+  onStale: () => void;
+}): { print: (job: PrintJob) => void; busy: boolean; misfits: number; node: ReactNode } {
+  const [job, setJob] = useState<PrintJob | null>(null);
   const [ready, setReady] = useState<Ready | null>(null);
   const [misfits, setMisfits] = useState(0);
   // The same request ID for the same labels, so a retry after a lost answer makes one print job.
   const request = useRef<{ key: string; id: string } | null>(null);
 
-  const checked = async ({ labels, reason }: Job, fits: Map<string, Fit>) => {
+  const checked = async ({ labels, layout, options = DEFAULT_PRINT, reason = null }: PrintJob, fits: Map<string, Fit>) => {
     const bad = await Promise.all(
       labels.map(async (l) => {
         const state = fits.get(l.id)?.state;
@@ -53,9 +61,20 @@ export function usePrintLabels({
       setMisfits(count);
       return setJob(null);
     }
-    const pages = paginate(groupsOf(labels), layout, DEFAULT_PRINT);
+    // The job records the addresses as they are in the database now, so an older copy here must not print.
+    const now = await attempt(() => loadPostRoundLabelsAction({ round_id: roundId }));
+    if (!now.ok) {
+      toast.error(now.error);
+      return setJob(null);
+    }
+    if (!sameLabels(labels, now.data!.parcels)) {
+      toast.error("Some of these labels just changed, so nothing was printed. Look at them again, then print.");
+      onStale();
+      return setJob(null);
+    }
+    const pages = paginate(groupsOf(labels), layout, options);
     const ids = labels.map((l) => l.id);
-    const key = JSON.stringify([ids, labels.map((l) => l.label_rev), layout, reason]);
+    const key = JSON.stringify([ids, labels.map((l) => l.label_rev), layout, options, reason]);
     if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
     const requestId = request.current.id;
     const res = await attempt(() =>
@@ -64,11 +83,11 @@ export function usePrintLabels({
         scope: "selected",
         tray: null,
         ids,
-        mode: DEFAULT_PRINT.mode,
+        mode: options.mode,
         layout,
-        first_slot: DEFAULT_PRINT.firstSlot,
-        dividers: DEFAULT_PRINT.dividers,
-        reverse: DEFAULT_PRINT.reverse,
+        first_slot: options.firstSlot,
+        dividers: options.dividers,
+        reverse: options.reverse,
         sheets: pages.length,
         reason,
         request_id: requestId,
@@ -84,10 +103,10 @@ export function usePrintLabels({
 
   const node = job && (
     <>
-      {!ready && <FitProbe labels={job.labels} layout={layout} onDone={(fits) => void checked(job, fits)} />}
+      {!ready && <FitProbe labels={job.labels} layout={job.layout} onDone={(fits) => void checked(job, fits)} />}
       {ready && (
         <PrintPortal
-          orientation={layout.orientation}
+          orientation={job.layout.orientation}
           onDone={() => {
             setReady(null);
             setJob(null);
@@ -99,7 +118,7 @@ export function usePrintLabels({
               key={i}
               cells={cells}
               byId={new Map(job.labels.map((l) => [l.id, l]))}
-              layout={layout}
+              layout={job.layout}
               fits={ready.fits}
               tight={new Set(job.labels.filter((l) => ready.fits.get(l.id)?.state === "tight").map((l) => l.id))}
             />
@@ -110,9 +129,9 @@ export function usePrintLabels({
   );
 
   return {
-    print: (labels, reason) => {
+    print: (next) => {
       setMisfits(0);
-      setJob({ labels, reason: reason ?? null });
+      setJob(next);
     },
     busy: job !== null,
     misfits,

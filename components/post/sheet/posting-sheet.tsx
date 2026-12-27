@@ -4,14 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { ArrowLeftIcon } from "lucide-react";
-import { AnimatePresence, motion, useDragControls } from "motion/react";
-import { Dialog as DialogPrimitive } from "radix-ui";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
-import { SOFT, undoToast } from "@/components/paper/kit";
+import { undoToast } from "@/components/paper/kit";
 import { LabelEditor } from "@/components/post/label-editor";
 import { fitKey, PrintPortal, withCodes, type StudioLabel } from "@/components/post/label-sheet";
 import { PickSheet } from "@/components/post/post-pick-list";
+import { Bench, BenchTray } from "@/components/post/sheet/bench";
 import { Labels, Reprint } from "@/components/post/sheet/labels";
 import { Numbers } from "@/components/post/sheet/numbers";
 import { Pack } from "@/components/post/sheet/pack";
@@ -223,13 +222,14 @@ export function PostingSheet({
 
   const printing = usePrintLabels({
     roundId: id,
-    layout,
     approved: fits,
     onPrinted: (ids) => {
       patchLabels(new Set(ids), () => ({ sent: true }));
       router.refresh();
     },
+    onStale: () => router.refresh(),
   });
+  const print = (list: StudioLabel[], reason?: string) => printing.print({ labels: list, layout, reason });
 
   const labelsOn = async (row: Row, on: boolean) => {
     const res = await attempt(() => postLabelsOnAction({ round_id: id, trays: row.trays.map((t) => t.tray), on }));
@@ -426,7 +426,7 @@ export function PostingSheet({
             <button type="button" className="ps-link" onClick={() => setView({ kind: "numbers" })}>
               Add tracking numbers now
             </button>
-            <Reprint labels={inLine(current)} disabled={printing.busy} onPrint={printing.print}>
+            <Reprint labels={inLine(current)} disabled={printing.busy} onPrint={print}>
               Print some again
             </Reprint>
             {current.numbers === 0 && (
@@ -451,7 +451,7 @@ export function PostingSheet({
         printing={printing.busy}
         misfits={printing.misfits}
         studio={studio(current)}
-        onPrint={printing.print}
+        onPrint={print}
         onStuck={() => labelsOn(current, true)}
       />
     );
@@ -668,84 +668,5 @@ function Say({ pile, labelled, letter, title, text, children }: { pile: number; 
       <p className="ps-q">{text}</p>
       {children && <div className="ps-act">{children}</div>}
     </div>
-  );
-}
-
-/** One job slides out and the next slides in. Keyboard and screen reader users land on the new one. */
-function Bench({ id, wide, children }: { id: string; wide: boolean; children: ReactNode }) {
-  const region = useRef<HTMLDivElement>(null);
-  const before = useRef(id);
-  useEffect(() => {
-    if (before.current === id) return;
-    before.current = id;
-    // Only when the pressed button went away with the old job.
-    if (document.activeElement === document.body) region.current?.focus({ preventScroll: true });
-  }, [id]);
-  return (
-    <div ref={region} tabIndex={-1} className="relative min-w-0 !outline-none">
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.div
-          key={id}
-          className="w-full"
-          initial={{ opacity: 0, x: wide ? 40 : 24 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: wide ? -40 : -24, transition: { duration: 0.14 } }}
-          transition={SOFT}
-        >
-          {children}
-        </motion.div>
-      </AnimatePresence>
-    </div>
-  );
-}
-
-/** The bench on a phone: it comes up from the bottom and a swipe on its handle sends it away. */
-function BenchTray({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
-  const drag = useDragControls();
-  // Letting go after a pull also counts as a click on the handle.
-  const pulled = useRef(false);
-  return (
-    // Not modal, so the Undo message above it can still be pressed.
-    <DialogPrimitive.Root open={open} onOpenChange={(v) => !v && onClose()} modal={false}>
-      <AnimatePresence>
-        {open && (
-          <DialogPrimitive.Portal forceMount>
-            <motion.div className="ps-shade" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-            <DialogPrimitive.Content asChild forceMount aria-describedby={undefined} onInteractOutside={(e) => e.preventDefault()}>
-              <motion.div
-                className="ps-tray"
-                initial={{ y: "100%" }}
-                animate={{ y: 0 }}
-                exit={{ y: "100%" }}
-                transition={{ type: "spring", stiffness: 380, damping: 38 }}
-                drag="y"
-                dragListener={false}
-                onDragStart={() => {
-                  pulled.current = true;
-                }}
-                dragControls={drag}
-                dragConstraints={{ top: 0, bottom: 0 }}
-                dragElastic={{ top: 0, bottom: 0.7 }}
-                onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && onClose()}
-              >
-                <DialogPrimitive.Title className="sr-only">What to do now</DialogPrimitive.Title>
-                <button
-                  type="button"
-                  className="ps-grab"
-                  aria-label="Close"
-                  onPointerDown={(e) => {
-                    pulled.current = false;
-                    drag.start(e);
-                  }}
-                  // detail is 0 when a keyboard pressed it.
-                  onClick={(e) => (e.detail === 0 || !pulled.current) && onClose()}
-                />
-                <div className="ps-scroll">{children}</div>
-              </motion.div>
-            </DialogPrimitive.Content>
-          </DialogPrimitive.Portal>
-        )}
-      </AnimatePresence>
-    </DialogPrimitive.Root>
   );
 }

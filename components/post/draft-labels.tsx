@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import { PrinterIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { withCodes } from "@/components/post/label-sheet";
-import { LabelStudio } from "@/components/post/label-studio";
+import { FitNote, LabelStudio } from "@/components/post/label-studio";
 import { ReceiverOrSender } from "@/components/post/sender-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { loadPostLabelStudioAction } from "@/lib/actions/post";
 import type { PostDraftLabel, PostLabelLayout } from "@/lib/post/queries";
-import { DEFAULT_LAYOUT, DEFAULT_PRINT } from "@/lib/post/sheets";
+import { DEFAULT_LAYOUT } from "@/lib/post/sheets";
 
 type Loaded = { labels: PostDraftLabel[]; layouts: PostLabelLayout[]; fits: string[] };
 
@@ -61,12 +61,31 @@ function ReceiverLabels({ draftId, batchId, revision, canEdit }: Props) {
       fits={data.loaded.fits}
       canEdit={canEdit}
       initialLayout={data.loaded.layouts[0]?.layout ?? DEFAULT_LAYOUT}
-      initialOptions={DEFAULT_PRINT}
       onChanged={() => {
         setTick((t) => t + 1);
         router.refresh();
       }}
-      actions={() => <p className="text-muted-foreground w-full text-xs">Real labels print from the packing round once a tray is packed.</p>}
-    />
+    >
+      {(ctx) => (
+        <div className="ls-home">
+          <div>
+            <h2>
+              {ctx.sheets} sheet{ctx.sheets === 1 ? "" : "s"} for {data.loaded.labels.length} label{data.loaded.labels.length === 1 ? "" : "s"}
+            </h2>
+            <p className="ps-q">Tap a label to read or change it. The real labels print from the posting sheet, once their parcels are packed.</p>
+          </div>
+          {ctx.designs}
+          <FitNote ctx={ctx} canEdit={canEdit} />
+          <div className="ls-act">
+            <button type="button" className="ps-ghost" onClick={ctx.printTest}>
+              Print a test sheet
+            </button>
+            <button type="button" className="ps-link" onClick={ctx.openPaper}>
+              Paper and order
+            </button>
+          </div>
+        </div>
+      )}
+    </LabelStudio>
   );
 }

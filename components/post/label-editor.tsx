@@ -1,18 +1,17 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { motion } from "motion/react";
 import { toast } from "sonner";
-import { LabelFace, type Fit, type StudioLabel } from "@/components/post/label-sheet";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { SOFT, undoToast } from "@/components/paper/kit";
+import type { Fit, StudioLabel } from "@/components/post/label-sheet";
+import { Sticker } from "@/components/post/label-stage";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { approvePostTightFitAction, correctPostLabelAction, savePostDraftRowAction } from "@/lib/actions/post";
 import type { PostDraftLabel } from "@/lib/post/queries";
-import { geometry, sameDestination, shorterName, type SheetLayout } from "@/lib/post/sheets";
+import { sameDestination, shorterName, type SheetLayout } from "@/lib/post/sheets";
+import "@/components/post/sheet/sheet.css";
 
 type Values = { name: string; address: string; city: string; phone1: string; phone2: string; ref: string };
 const valuesOf = (l: StudioLabel): Values => ({
@@ -24,31 +23,15 @@ const valuesOf = (l: StudioLabel): Values => ({
   ref: l.ref,
 });
 
-const FIT_TEXT: Record<Fit["state"], string> = {
-  ok: "Fits",
-  small: "Fits at a smaller size",
-  tight: "Fits only as a tight fit",
-  overflow: "Too long for this cell",
-};
+const fitText = (fit: Fit, approved: boolean) =>
+  ({
+    ok: `Fits at ${fit.pt} pt.`,
+    small: `Fits, with smaller text at ${fit.pt} pt.`,
+    tight: approved ? "Fits when squeezed. Someone checked it and said yes." : "Fits only when squeezed. Check that it reads well.",
+    overflow: "Too long for the space. Shorten it, or put fewer labels on a sheet.",
+  })[fit.state];
 
-/**
- * Edit one label in a side panel. Before release the change goes to the draft row (this parcel only).
- * After release it corrects the frozen label, which then has to be printed and applied again; the
- * address book changes only when that box is ticked.
- */
-export function LabelEditor({
-  label,
-  stage,
-  layout,
-  fit,
-  approved,
-  fitKeyFor,
-  batchId,
-  canEdit,
-  others = [],
-  onClose,
-  onSaved,
-}: {
+type Props = {
   label: StudioLabel & Partial<Pick<PostDraftLabel, "row_id" | "learners">>;
   stage: "draft" | "round";
   layout: SheetLayout;
@@ -61,7 +44,15 @@ export function LabelEditor({
   others?: StudioLabel[];
   onClose: () => void;
   onSaved: () => void;
-}) {
+  onDirty?: (dirty: boolean) => void;
+};
+
+/**
+ * One label picked up from the sheet, with its words beside it. Before release the change goes to the draft row
+ * (this parcel only). After release it corrects the frozen label, which then has to be printed and stuck on again;
+ * the address book changes only when that box is ticked.
+ */
+export function LabelForm({ label, stage, layout, fit, approved, fitKeyFor, batchId, canEdit, others = [], onClose, onSaved, onDirty }: Props) {
   const start = valuesOf(label);
   const [v, setV] = useState<Values>(start);
   const [book, setBook] = useState(false);
@@ -102,16 +93,12 @@ export function LabelEditor({
         return;
       }
       const nextRev = stage === "round" && res.data && "rev" in res.data ? res.data.rev : label.label_rev;
-      toast.success(res.message || "Label saved", {
-        action: {
-          label: "Undo",
-          onClick: () =>
-            void save(start, nextRev).then((r) => {
-              if (r.ok) onSaved();
-              else toast.error(r.error);
-            }),
-        },
-      });
+      undoToast(res.message || "Label saved", () =>
+        void save(start, nextRev).then((r) => {
+          if (r.ok) onSaved();
+          else toast.error(r.error);
+        }),
+      );
       onSaved();
       onClose();
     });
@@ -129,134 +116,109 @@ export function LabelEditor({
 
   const preview: StudioLabel = { ...label, ...v, phone1: v.phone1 || null, phone2: v.phone2 || null };
 
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty, onDirty]);
+
+  const tight = fit?.state === "tight";
+  const oneName = !(stage === "draft" && shared);
+  const line = (k: Exclude<keyof Values, "address">, text: string, extra: { max: number; tel?: boolean; off?: boolean }) => (
+    <label>
+      <span>{text}</span>
+      <input
+        value={v[k]}
+        maxLength={extra.max}
+        inputMode={extra.tel ? "tel" : undefined}
+        placeholder={extra.tel ? "07XXXXXXXX" : undefined}
+        autoComplete="off"
+        disabled={!canEdit || extra.off}
+        onChange={(e) => set(k, e.target.value)}
+      />
+    </label>
+  );
+
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>Label {label.code}</SheetTitle>
-          <SheetDescription>
-            {stage === "draft" ? "Changes apply to this parcel only." : "A correction keeps the parcel and its tracking number."}
-          </SheetDescription>
-        </SheetHeader>
+    <form
+      className="ls-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (dirty && !pending && v.name.trim() && v.address.trim()) submit();
+      }}
+    >
+      <motion.div className="ls-held" initial={{ x: -70, rotate: -7, opacity: 0 }} animate={{ x: 0, rotate: 0, opacity: 1 }} transition={SOFT}>
+        <Sticker label={preview} layout={layout} pt={fit?.pt} tight={tight} width={310} height={220} />
+      </motion.div>
+      {fit && <p className={fit.state === "overflow" ? "ps-bad" : "ps-q"}>{fitText(fit, approved)}</p>}
 
-        <div className="space-y-4 px-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {fit && (
-              <Badge variant={fit.state === "overflow" || (fit.state === "tight" && !approved) ? "destructive" : "outline"}>
-                {FIT_TEXT[fit.state]}
-                {fit.state !== "overflow" && ` · ${fit.pt} pt`}
-              </Badge>
-            )}
-            {approved && fit?.state === "tight" && <Badge variant="success">Tight fit approved</Badge>}
-          </div>
-          <div className="overflow-hidden rounded-md border bg-white text-black">
-            <div className="mx-auto" style={{ width: `${geometry(layout).cellW}mm`, height: `${geometry(layout).cellH}mm`, maxWidth: "100%" }}>
-              <LabelFace label={preview} layout={layout} pt={fit?.pt} />
-            </div>
-          </div>
+      <div className="ls-words">
+        {line("name", "Name", { max: 300, off: !oneName })}
+        <label>
+          <span>Address</span>
+          <textarea rows={3} maxLength={500} value={v.address} disabled={!canEdit} onChange={(e) => set("address", e.target.value)} />
+        </label>
+        {line("city", "City", { max: 100 })}
+        {line("phone1", "Mobile 1", { max: 20, tel: true })}
+        {line("phone2", "Mobile 2", { max: 20, tel: true })}
+        {line("ref", "Reference", { max: 300, off: stage === "draft" })}
+      </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="label-name">Name</Label>
-            <Input
-              id="label-name"
-              value={v.name}
-              maxLength={300}
-              disabled={!canEdit || (stage === "draft" && shared)}
-              onChange={(e) => set("name", e.target.value)}
-            />
-            {stage === "draft" && shared && (
-              <p className="text-muted-foreground text-xs">This parcel joins {label.learners} learners. Change each name in Review.</p>
-            )}
-            {canEdit && suggestion && !(stage === "draft" && shared) && (
-              <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => set("name", suggestion)}>
-                Use the shorter name {suggestion}
-              </Button>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="label-address">Address</Label>
-            <Textarea
-              id="label-address"
-              rows={4}
-              maxLength={500}
-              value={v.address}
-              disabled={!canEdit}
-              onChange={(e) => set("address", e.target.value)}
-            />
-            <p className="text-muted-foreground text-xs">Press Enter to start a new line on the label.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="label-city">City</Label>
-            <Input id="label-city" value={v.city} maxLength={100} disabled={!canEdit} onChange={(e) => set("city", e.target.value)} />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="label-phone1">Mobile 1</Label>
-              <Input
-                id="label-phone1"
-                inputMode="tel"
-                placeholder="07XXXXXXXX"
-                value={v.phone1}
-                disabled={!canEdit}
-                onChange={(e) => set("phone1", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="label-phone2">Mobile 2</Label>
-              <Input
-                id="label-phone2"
-                inputMode="tel"
-                placeholder="07XXXXXXXX"
-                value={v.phone2}
-                disabled={!canEdit}
-                onChange={(e) => set("phone2", e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="label-ref">Reference</Label>
-            <Input
-              id="label-ref"
-              value={v.ref}
-              maxLength={300}
-              disabled={!canEdit || stage === "draft"}
-              onChange={(e) => set("ref", e.target.value)}
-            />
-            {stage === "draft" && <p className="text-muted-foreground text-xs">From the list file&apos;s Description.</p>}
-          </div>
-          {stage === "round" && canEdit && (
-            <label className="flex items-start gap-2 text-sm">
-              <Checkbox className="mt-0.5" checked={book} onCheckedChange={(c) => setBook(c === true)} />
-              <span>
-                Also update the address book
-                <span className="text-muted-foreground block text-xs">Future lists start from this address.</span>
-              </span>
-            </label>
-          )}
-          {matches.length > 0 && (
-            <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-sm">
-              Now the same address or mobile as {matches.slice(0, 3).map((m) => `${m.code} (${m.name})`).join(", ")}
-              {matches.length > 3 ? ` and ${matches.length - 3} more` : ""}. Each parcel keeps its own label. If they should go
-              together, void one of them on the round.
-            </p>
+      {!oneName && <p className="ps-q">This parcel joins {label.learners} learners. Change each name in Review.</p>}
+      {canEdit && oneName && suggestion && (
+        <button type="button" className="ps-link" onClick={() => set("name", suggestion)}>
+          Use the shorter name {suggestion}
+        </button>
+      )}
+      {stage === "round" && canEdit && dirty && (
+        <label className="ls-book">
+          <Checkbox checked={book} onCheckedChange={(c) => setBook(c === true)} />
+          Change it in the address book too, for future lists
+        </label>
+      )}
+      {matches.length > 0 && (
+        <p role="status" className="ls-note">
+          Now the same address or mobile as {matches.slice(0, 3).map((m) => `${m.code} (${m.name})`).join(", ")}
+          {matches.length > 3 ? ` and ${matches.length - 3} more` : ""}. Each parcel keeps its own label. If they should go together, take one
+          of them out on the posting sheet.
+        </p>
+      )}
+
+      {canEdit && (dirty || (tight && !approved)) && (
+        <div className="ls-act">
+          {dirty ? (
+            <>
+              <button type="submit" className="ps-pill" disabled={pending || !v.name.trim() || !v.address.trim()}>
+                Save label
+              </button>
+              <button type="button" className="ps-link" onClick={onClose}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button type="button" className="ps-pill" onClick={approve} disabled={pending}>
+              It reads well, print it
+            </button>
           )}
         </div>
+      )}
+    </form>
+  );
+}
 
-        <SheetFooter className="flex-row flex-wrap justify-end gap-2">
-          {canEdit && fit?.state === "tight" && !approved && !dirty && (
-            <Button variant="outline" className="sm:mr-auto" onClick={approve} disabled={pending}>
-              Approve tight fit
-            </Button>
-          )}
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-          {canEdit && (
-            <Button onClick={submit} disabled={pending || !dirty || !v.name.trim() || !v.address.trim()}>
-              {stage === "draft" ? "Save label" : "Save correction"}
-            </Button>
-          )}
-        </SheetFooter>
+/** The same form in a side panel, for pages without a label sheet beside it. */
+export function LabelEditor(props: Props) {
+  return (
+    <Sheet open onOpenChange={(o) => !o && props.onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>Label {props.label.code}</SheetTitle>
+          <SheetDescription>
+            {props.stage === "draft" ? "Changes apply to this parcel only." : "The parcel keeps its place and its tracking number."}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="px-4 pb-6">
+          <LabelForm {...props} />
+        </div>
       </SheetContent>
     </Sheet>
   );

@@ -1,0 +1,630 @@
+/* The labels page: a pile of label sheets and the bench beside it. Plain CSS, every class starts with ls-.
+   Buttons, tabs, the yellow mark and the phone tray come from sheet.css. */
+.ls {
+  container-type: inline-size;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ls-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 372px);
+  gap: clamp(28px, 4cqi, 64px);
+  align-items: start;
+}
+.ls-tabs {
+  padding: 0 14px;
+}
+.ls-tabs > [data-state="active"] {
+  height: 36px;
+  margin-top: 0;
+  background: #fff;
+  color: var(--paper-ink);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px oklch(0.3 0.03 258 / 0.1);
+  clip-path: inset(-1px -1px 0);
+}
+.dark .ls-tabs > [data-state="inactive"]:hover,
+.ls-tabs > [data-state="inactive"]:hover {
+  color: var(--foreground);
+}
+.ls-panel h2,
+.ls-home h2,
+.ls-blank h2,
+.ls .ps-b h2 {
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+:where(.ls, .ls-panel, .ls-tabs, .ls-form) :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.ls-tabs > :focus-visible {
+  outline-offset: -3px;
+}
+
+/* The pile of sheets. It never grows taller than the window. */
+.ls-stage {
+  position: sticky;
+  top: 72px;
+  min-width: 0;
+}
+.ls-pages {
+  position: relative;
+  width: min(100%, max(440px, (100dvh - 270px) * var(--ratio)));
+  isolation: isolate;
+}
+.ls-sheet {
+  position: relative;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: 0 14px 34px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.1);
+  overflow: hidden;
+}
+.ls-under {
+  position: absolute;
+  z-index: -1;
+  inset: 5px -5px -5px 5px;
+  background: #f1f2f5;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px oklch(0.3 0.03 258 / 0.14);
+}
+.ls-under[data-deep] {
+  z-index: -2;
+  inset: 10px -10px -10px 10px;
+  background: #e4e6ec;
+}
+.ls-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  margin-top: 20px;
+}
+.ls-bar p {
+  flex: 1;
+  min-width: 0;
+  margin-left: 8px;
+  line-height: 1.3;
+  font-size: 14px;
+}
+.ls-bar p > * {
+  margin-right: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ls-bar p > span {
+  font-weight: 400;
+}
+.ls-bar .ps-find {
+  width: 200px;
+}
+.ls-strip {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ls-strip > button {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  padding: 9px;
+}
+.ls-strip .ps-mark {
+  inset: 2px;
+  opacity: 1;
+}
+
+/* A sheet drawn small. Each pile has its own colour. */
+.ls-mini {
+  display: grid;
+  gap: 2px;
+  width: 50px;
+  aspect-ratio: 1.414;
+  padding: 3px;
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px oklch(0.3 0.03 258 / 0.16), 0 2px 5px var(--lift);
+}
+.ls-mini[data-tall] {
+  width: 36px;
+  aspect-ratio: 0.707;
+}
+.ls-mini > i {
+  border-radius: 1px;
+  background: oklch(0.66 0.15 var(--h, 258));
+}
+.ls-mini > [data-kind="empty"] {
+  background: none;
+  box-shadow: inset 0 0 0 1px #dfe3ec;
+}
+.ls-mini > [data-kind="divider"] {
+  background: #1b2140;
+}
+.ls-mini > [data-bad] {
+  background: #fff;
+  box-shadow: inset 0 0 0 2px #d4242c;
+}
+
+/* The bench */
+.ls-bench {
+  min-width: 0;
+}
+.ls-home,
+.ls-panel,
+.ls-paper {
+  display: grid;
+  gap: 22px;
+}
+.ls-panel {
+  gap: 14px;
+}
+.ls-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+}
+.ls-card {
+  isolation: isolate;
+  padding: 4px 16px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: 6px;
+  box-shadow: 0 8px 22px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.08);
+}
+.ls-card > li + li {
+  border-top: 1px solid var(--paper-line);
+}
+.ls-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.ls-row > :not(.ps-mark, .sr-only) {
+  position: relative;
+}
+.ls-row .ps-mark {
+  inset: 4px -8px;
+}
+.ls-row[data-off] {
+  cursor: default;
+  color: var(--paper-soft);
+}
+.ls-row[data-off] .ls-pile {
+  opacity: 0.45;
+}
+.ls-row:not([data-off]):hover {
+  background: linear-gradient(90deg, #0000, #eef1f8 5% 95%, #0000);
+}
+.ls-row:has(:checked):hover {
+  background: none;
+}
+.ls-row:has(:focus-visible),
+.ls-designs label:has(:focus-visible),
+.ls-grids label:has(:focus-visible),
+.ls-why label:has(:focus-visible),
+.ls-used label:has(:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.ls-card .ls-row:has(:focus-visible) {
+  outline-color: var(--pen);
+}
+.ls-pile {
+  width: 34px;
+  height: 26px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: oklch(0.54 0.15 var(--h));
+  font: 500 12.5px var(--font-geist-mono), monospace;
+}
+.ls-some {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  width: 34px;
+  height: 26px;
+}
+.ls-some > i {
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #c3cbdc;
+}
+.ls-some > [data-on] {
+  background: oklch(0.62 0.15 var(--h));
+  box-shadow: none;
+}
+.ls-who {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.ls-who b {
+  font-weight: 500;
+}
+.ls-who span {
+  font-size: 13px;
+  color: var(--paper-soft);
+}
+.ls-row:has(:checked) .ls-who span {
+  color: #4b5270;
+}
+.ls-codes {
+  padding: 0 0 12px;
+  border: 0 !important;
+}
+.ls-card .ps-field {
+  background: #eceff6;
+}
+.ls-card .ps-field::placeholder {
+  color: #69739a;
+}
+
+/* Choosing from pictures of the real thing */
+.ls-designs,
+.ls-grids {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ls-designs > legend,
+.ls-paper legend,
+.ls-why legend {
+  font-weight: 500;
+  margin-bottom: 10px;
+}
+.ls-designs label,
+.ls-grids label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.ls-grids {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.ls-lift {
+  transition: translate 0.18s, rotate 0.18s;
+}
+label:hover > .ls-lift {
+  translate: 0 -3px;
+  rotate: -1.2deg;
+}
+.ls-name {
+  position: relative;
+  isolation: isolate;
+  padding: 1px 7px;
+}
+.ls-name .ps-mark {
+  inset: 0;
+  opacity: 1;
+}
+.ls-name:has(.ps-mark) {
+  color: var(--paper-ink);
+  font-weight: 500;
+}
+.ls-sticker {
+  width: calc(var(--cell-w) * 1mm);
+  background: #fff;
+  color: #000;
+  border-radius: 1.5mm;
+  box-shadow: 0 0 0 0.25mm oklch(0.3 0.03 258 / 0.14), 0 2mm 5mm var(--lift);
+}
+.ls-held {
+  justify-self: center;
+  margin: 6px 0 4px;
+}
+
+/* A label's words, on ruled lines */
+.ls-form {
+  display: grid;
+  gap: 14px;
+}
+.ls-form.ls-home {
+  gap: 22px;
+}
+.ls-words {
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: 6px;
+  padding: 4px 16px 8px;
+  box-shadow: 0 8px 22px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.08);
+}
+.ls-words label {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: baseline;
+  border-bottom: 1px solid var(--paper-line);
+  font-size: 14px;
+}
+.ls-words label:last-child {
+  border-bottom: 0;
+}
+.ls-words label > span {
+  color: var(--paper-soft);
+}
+.ls-words input,
+.ls-words textarea {
+  width: 100%;
+  padding: 9px 0;
+  background: none;
+  outline: 0;
+  font-weight: 500;
+  resize: none;
+  field-sizing: content;
+  line-height: 1.45;
+}
+.ls-words input {
+  field-sizing: fixed;
+}
+.ls-words :disabled {
+  color: var(--paper-soft);
+}
+.ls-words ::placeholder {
+  color: #7a84a3;
+  font-weight: 400;
+}
+.ls-words label:focus-within {
+  border-color: var(--pen);
+  box-shadow: 0 1px 0 var(--pen);
+}
+.ls-book,
+.ls-ticks label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+  font-size: 14px;
+}
+.ls-note {
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: #fff3b0;
+  color: var(--paper-ink);
+  font-size: 14px;
+}
+.ls-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.ls-tip {
+  font-size: 13px;
+  margin-top: -12px;
+}
+
+.ls-misfits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+.ls-misfits p {
+  flex-basis: 100%;
+}
+.ls-misfits button {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 5px;
+  background: #fff;
+  color: #b3262e;
+  box-shadow: inset 0 0 0 1.5px #d4242c;
+  font: 500 12.5px var(--font-geist-mono), monospace;
+}
+.ls-misfits button:hover {
+  background: #fdeaea;
+}
+.ls-why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.ls-why label {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.ls-why label:hover {
+  background: var(--muted);
+}
+.ls-why label:has(:checked) {
+  background: #ffe45c;
+  color: var(--paper-ink);
+  box-shadow: none;
+}
+
+/* Paper and order */
+.ls-paper {
+  gap: 28px;
+  font-size: 14px;
+}
+.ls-paper legend {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.ls-paper fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ls-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.ls-pair > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.ls-pair input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+.ls-pair .ps-field {
+  width: 84px;
+}
+.ls-pair output {
+  min-width: 46px;
+  text-align: center;
+  font-weight: 500;
+}
+.ls-ticks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 12px;
+}
+.ls-paper details > * + * {
+  margin-top: 4px;
+}
+.ls-paper summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.ls-grids .ls-mini > i {
+  background: oklch(0.86 0.03 258);
+}
+.ls-grids label:has(:checked) .ls-mini > i {
+  background: oklch(0.66 0.15 258);
+}
+.ls-used {
+  display: grid;
+  gap: 3px;
+  width: 190px;
+  aspect-ratio: 1.414;
+  padding: 7px;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px oklch(0.3 0.03 258 / 0.14), 0 6px 16px var(--lift);
+}
+.ls-used[data-tall] {
+  width: 140px;
+  aspect-ratio: 0.707;
+}
+.ls-used label {
+  position: relative;
+  border-radius: 2px;
+  background: oklch(0.93 0.03 258);
+  cursor: pointer;
+}
+.ls-used label:hover {
+  background: #fff1a8;
+}
+.ls-used label:has(:checked) {
+  background: #ffe45c;
+}
+.ls-used [data-used] {
+  background: repeating-linear-gradient(-45deg, #dfe3ec 0 2px, #0000 2px 6px);
+}
+.ls-saved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.ls-saved > span {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.ls-saved > [data-on] {
+  background: #ffe45c;
+  color: var(--paper-ink);
+  box-shadow: none;
+}
+.ls-saved button {
+  height: 100%;
+  padding: 0 12px;
+}
+.ls-saved button + button {
+  padding: 0 10px 0 2px;
+  opacity: 0.6;
+}
+.ls-saved button + button:hover {
+  opacity: 1;
+}
+.ls-blank {
+  max-width: 620px;
+  padding: 44px 28px;
+  background: #fff;
+  color: var(--paper-ink);
+  --muted-foreground: var(--paper-soft);
+  --primary: var(--pen);
+  border-radius: 4px;
+  box-shadow: 0 14px 34px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.08);
+}
+.ls-blank p {
+  margin: 4px 0 14px;
+}
+
+@container (max-width: 859px) {
+  .ls-desk {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .ls-stage {
+    position: static;
+  }
+  .ls-bench {
+    max-width: 560px;
+  }
+}
+@media (max-width: 767px) {
+  .ls input,
+  .ls textarea,
+  .ls-panel input,
+  .ls-panel textarea,
+  .ls-form input,
+  .ls-form textarea {
+    font-size: 16px;
+  }
+  .ls-tabs {
+    padding: 0 4px;
+  }
+  .ls-bar {
+    flex-wrap: wrap;
+  }
+  .ls-bar .ps-find {
+    width: 100%;
+    margin-top: 8px;
+  }
+  .ls-pair,
+  .ls-why label,
+  .ls-saved > span,
+  .ls-ticks label {
+    min-height: 40px;
+  }
+  .ls-why label,
+  .ls-saved > span {
+    border-radius: 20px;
+  }
+  .ls-misfits button {
+    height: 38px;
+  }
+}

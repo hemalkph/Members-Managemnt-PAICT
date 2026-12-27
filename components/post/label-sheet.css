@@ -247,30 +247,30 @@
   -webkit-print-color-adjust: exact;
 }
 
-/* Screen preview: the real sheet, zoomed to fit, skipped by the browser while off screen. */
-.pl-preview {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
-}
+/* Screen preview: the real sheet, zoomed to fit. */
 .pl-preview .pl-sheet {
   zoom: var(--zoom);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
 }
 .pl-hit {
   cursor: pointer;
+  outline-offset: -0.8mm;
 }
-.pl-hit:hover,
+.pl-hit:hover {
+  background: #fff1a8;
+}
 .pl-hit:focus-visible {
-  outline: 0.6mm solid var(--primary);
-  outline-offset: -0.6mm;
+  outline: 0.8mm solid #2446b8;
+  outline-offset: -0.8mm;
 }
 .pl-flag {
-  outline: 0.8mm solid var(--destructive);
-  outline-offset: -0.8mm;
+  outline: 0.8mm solid #d4242c;
 }
+/* Picked up: its place on the sheet stays, the label itself is on the bench. */
 .pl-picked {
-  outline: 0.8mm solid var(--primary);
-  outline-offset: -0.8mm;
+  background: #ffe45c;
+}
+.pl-picked .pl-label {
+  opacity: 0.16;
 }
 
 /* Hidden measuring room for the fit check. */

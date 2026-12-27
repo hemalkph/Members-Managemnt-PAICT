@@ -6,6 +6,7 @@ import {
   geometry,
   paginate,
   parseCodes,
+  sheetRange,
   shorterName,
   slotCode,
   type LabelGroup,
@@ -207,4 +208,15 @@ describe("sameDestination", () => {
     expect(sameDestination("a", { address: "No 5, Sample Lane", phone1: "0710000001", phone2: "" }, others)).toEqual([]);
     expect(sameDestination("c", { address: " ", phone1: "", phone2: "" }, others)).toEqual([]);
   });
+});
+
+test("a sheet is named by the codes on it, pile by pile", () => {
+  const nine = { ...DEFAULT_LAYOUT, cols: 3, rows: 3 };
+  const [first] = paginate([group("A", 20)], nine, opts());
+  expect(sheetRange(first)).toBe("A-001 to A-009");
+  const mixed = paginate([group("A", 11), group("B", 20)], nine, opts({ mode: "mixed" }));
+  expect(sheetRange(mixed[1])).toBe("A-010 to A-011, B-001 to B-007");
+  const specials = paginate([group("C", 1, "special"), group("D", 1, "special"), group("E", 1, "special")], nine, opts());
+  expect(sheetRange(specials[0])).toBe("C-001 and 2 more piles");
+  expect(sheetRange([null, null])).toBe("");
 });

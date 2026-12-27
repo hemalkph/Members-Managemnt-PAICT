@@ -2,61 +2,53 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
-import { ArrowLeftIcon, PrinterIcon } from "lucide-react";
-import { toast } from "sonner";
-import { withCodes } from "@/components/post/label-sheet";
-import { LabelStudio } from "@/components/post/label-studio";
+import { useMemo, useState, type CSSProperties } from "react";
+import { ArrowLeftIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { PageHeader } from "@/components/page-header";
+import { withCodes, type StudioLabel } from "@/components/post/label-sheet";
+import { pileHue } from "@/components/post/label-stage";
+import { FitNote, LabelStudio, PrintTip } from "@/components/post/label-studio";
 import { ReceiverOrSender } from "@/components/post/sender-sheet";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Printer, REASONS } from "@/components/post/sheet/labels";
+import { usePrintLabels } from "@/components/post/sheet/use-print";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { confirmPostLabelsAppliedAction, confirmPostLabelsPrintedAction, createPostLabelJobAction } from "@/lib/actions/post";
 import { monthLabel } from "@/lib/core/month";
-import type { PostLabelJob, PostLabelLayout, PostRoundLabels } from "@/lib/post/queries";
-import { DEFAULT_LAYOUT, DEFAULT_PRINT, parseCodes } from "@/lib/post/sheets";
+import { linesOf, printable, stageOf, toPrint, type SheetLine } from "@/lib/post/posting-sheet";
+import type { PackingSummary, PostLabelLayout, PostRoundLabel, PostRoundLabels } from "@/lib/post/queries";
+import { DEFAULT_LAYOUT, parseCodes } from "@/lib/post/sheets";
 
-type Scope = "all" | "tray" | "specials" | "selected";
+type RoundLabel = PostRoundLabel & StudioLabel;
 
-function Back({ roundId }: { roundId: string }) {
-  return (
-    <Button asChild variant="ghost">
-      <Link href={`/admin/post/${roundId}`}>
-        <ArrowLeftIcon /> Back to the round
-      </Link>
-    </Button>
-  );
-}
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** Phones often change the size or drop pages of a long print. */
+const LONG = 10;
 
-/** Choose what to print from a released round, check it in the studio, then freeze it as a print job. */
+const statusOf = (line: SheetLine, own: RoundLabel[]) => {
+  const left = toPrint(own).length;
+  const stage = stageOf(line, left);
+  if (stage === "pack") return `${line.total - line.packed} left to pack`;
+  if (stage === "ready") return "Labels are on";
+  if (stage === "stick") return "Printed, not stuck on yet";
+  return left < line.total ? `${left} not printed yet` : "Not printed yet";
+};
+
+/** The labels of a released round: pick a line of the posting sheet, see its real sheets, print them in one press. */
 export function LabelPrintSetup({
   data,
+  trays,
+  batch,
   layouts,
   fits,
-  canPrint,
   canEdit,
   canViewList = true,
   initialTray,
 }: {
   data: PostRoundLabels;
+  trays: PackingSummary["trays"];
+  batch: string;
   layouts: PostLabelLayout[];
   fits: string[];
-  /** True for coordinators and assigned label operators. */
-  canPrint: boolean;
   /** True for coordinators (may edit label text, save layouts, approve tight fits). */
   canEdit: boolean;
   canViewList?: boolean;
@@ -64,304 +56,258 @@ export function LabelPrintSetup({
 }) {
   const router = useRouter();
   const { round } = data;
-  const all = useMemo(() => withCodes(data.parcels), [data.parcels]);
-  const trays = useMemo(() => {
-    const m = new Map<number, { letter: string; total: number; packed: number; special: boolean }>();
-    for (const p of all) {
-      const t = m.get(p.tray) ?? { letter: p.letter, total: 0, packed: 0, special: p.special };
-      t.total++;
-      if (p.status === "packed") t.packed++;
-      m.set(p.tray, t);
-    }
-    return m;
-  }, [all]);
-  const readyTray = (tray: number) => {
-    const t = trays.get(tray);
-    return Boolean(t && t.packed === t.total);
-  };
+  const all: RoundLabel[] = useMemo(() => withCodes(data.parcels), [data.parcels]);
+  const ready = useMemo(() => printable(all), [all]);
+  const left = useMemo(() => toPrint(ready), [ready]);
+  const lines = useMemo(() => linesOf(trays), [trays]);
 
-  const hasInitialTray = initialTray !== undefined && trays.has(initialTray);
-  const [scope, setScope] = useState<Scope>(hasInitialTray ? "tray" : "all");
-  const [tray, setTray] = useState<number>(hasInitialTray ? initialTray : ([...trays.keys()][0] ?? 1));
+  const [picked, setPicked] = useState(initialTray === undefined ? "" : String(initialTray));
   const [codes, setCodes] = useState("");
-  const [reason, setReason] = useState("");
-  const [pending, startTransition] = useTransition();
-  const request = useRef<{ key: string; id: string } | null>(null);
+  const [why, setWhy] = useState<string | null>(null);
+  const [ask, setAsk] = useState(false);
+  /** What was just sent to the printer. It stays on the desk until something else is chosen. */
+  const [done, setDone] = useState<string[] | null>(null);
 
-  const chosen = useMemo(() => parseCodes(codes, all), [codes, all]);
-  const inScope = useMemo(() => {
-    const packed = all.filter((p) => p.status === "packed");
-    if (scope === "all") return packed.filter((p) => readyTray(p.tray));
-    if (scope === "specials") return packed.filter((p) => p.special && readyTray(p.tray));
-    if (scope === "tray") return readyTray(tray) ? packed.filter((p) => p.tray === tray) : [];
-    const ids = new Set(chosen.ids);
-    return packed.filter((p) => ids.has(p.id));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, scope, tray, chosen]);
-  const reprints = inScope.filter((p) => p.printed_rev === p.label_rev).length;
-  const toPrint = all.filter((p) => p.printed_rev !== p.label_rev).length;
-  const toApply = all.filter((p) => p.applied_rev !== p.label_rev).length;
-  const packing = round.status === "packing";
+  const typed = useMemo(() => parseCodes(codes, ready), [codes, ready]);
+  const ofLine = (line: SheetLine) => {
+    const own = new Set(line.trays.map((t) => t.tray));
+    return ready.filter((l) => own.has(l.tray));
+  };
+  // The chosen row, or the first one that still makes sense.
+  const line = lines.find((l) => l.key === picked && ofLine(l).length > 0);
+  const some = left.length > 0 && left.length < ready.length;
+  const choice = line || picked === "codes" || picked === "all" ? picked : some ? "left" : lines.length > 1 ? "all" : (lines[0]?.key ?? "all");
+  const chosen: RoundLabel[] = done
+    ? all.filter((l) => done.includes(l.id))
+    : line
+      ? ofLine(line)
+      : choice === "codes"
+        ? ready.filter((l) => typed.ids.includes(l.id))
+        : choice === "left"
+          ? left
+          : ready;
+  // The studio checks the fit again only when these labels change, not on every key press.
+  const key = chosen.map((l) => `${l.id}.${l.label_rev}`).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const labels = useMemo(() => chosen, [key, all]);
+  const again = chosen.filter((l) => l.printed_rev === l.label_rev || l.sent).length;
 
-  const prepare = (sheets: number, layout: typeof DEFAULT_LAYOUT, options: typeof DEFAULT_PRINT) =>
-    startTransition(async () => {
-      // One request ID per identical choice, so a double press or a retry makes one job.
-      const key = JSON.stringify([scope, tray, chosen.ids, layout, options, reason.trim()]);
-      if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
-      const res = await createPostLabelJobAction({
-        round_id: round.id,
-        scope,
-        tray: scope === "tray" ? tray : null,
-        ids: scope === "selected" ? chosen.ids : null,
-        mode: options.mode,
-        layout,
-        first_slot: options.firstSlot,
-        dividers: options.dividers,
-        reverse: options.reverse,
-        sheets,
-        reason: reason.trim() || null,
-        request_id: request.current.id,
-      });
-      if (!res.ok) return void toast.error(res.error);
-      router.push(`/admin/post/${round.id}/print?job=${res.data!.id}`);
-    });
+  const printing = usePrintLabels({
+    roundId: round.id,
+    approved: fits,
+    onPrinted: (ids) => {
+      setDone(ids);
+      setAsk(false);
+      router.refresh();
+    },
+    onStale: () => router.refresh(),
+  });
+
+  const pick = (next: string) => {
+    setPicked(next);
+    setAsk(false);
+  };
+  const hues = lines.map((l) => pileHue(l.trays[0].tray, l.special));
+  /** A pile shows its letter in its colour. The other rows show how much of the round they take: `full` of 4 labels. */
+  const row = (value: string, name: string, count: number, status: string, { full = 4, letter = "", hue, busy = false }: { full?: number; letter?: string; hue?: number; busy?: boolean }) => (
+    <li key={value}>
+      <label className="ls-row" data-off={busy || undefined}>
+        <input type="radio" name="which-labels" className="sr-only" checked={choice === value} disabled={busy} onChange={() => pick(value)} />
+        {choice === value && <motion.span layoutId="ls-choice" className="ps-mark" transition={{ type: "spring", stiffness: 380, damping: 34 }} />}
+        {hue === undefined ? (
+          <span className="ls-some" aria-hidden>
+            {[0, 1, 2, 3].map((i) => (
+              <i key={i} data-on={i < full || undefined} style={{ "--h": hues[i % hues.length] } as CSSProperties} />
+            ))}
+          </span>
+        ) : (
+          <span className="ls-pile" style={{ "--h": hue } as CSSProperties}>
+            {letter}
+          </span>
+        )}
+        <span className="ls-who">
+          <b>{name}</b>
+          {status && <span>{status}</span>}
+        </span>
+        <span className="ps-n">{count}</span>
+      </label>
+    </li>
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Back roundId={round.id} />
-        {canViewList && (
-          <Button asChild variant="outline">
-            <Link href={`/admin/post/${round.id}/print?view=list`}>Post list</Link>
+    <div className="space-y-5 pb-6">
+      <PageHeader
+        leading={
+          <Button asChild size="icon" variant="ghost" aria-label="Back to the posting sheet">
+            <Link href={`/admin/post/${round.id}`}>
+              <ArrowLeftIcon />
+            </Link>
           </Button>
-        )}
-      </div>
-      <div className="space-y-1">
-        <h1 className="text-xl font-medium tracking-tight sm:text-2xl">
-          Labels · {monthLabel(round.month)} {round.kind === "main" ? "main round" : "top-up round"}
-        </h1>
-        <p className="text-muted-foreground text-sm tabular-nums">
-          {all.length} parcels · {toPrint} label{toPrint === 1 ? "" : "s"} to print · {toApply} to apply
-        </p>
-      </div>
+        }
+        title={<h1 className="text-xl font-medium tracking-tight">Labels</h1>}
+        description={`${batch}, ${monthLabel(round.month)}${round.kind === "top_up" ? " top-up" : ""}`}
+        actions={
+          canViewList && (
+            <Link href={`/admin/post/${round.id}/print?view=list`} className="ps-ghost">
+              Post list
+            </Link>
+          )
+        }
+      />
 
       <ReceiverOrSender parcels={all.length} canEdit={canEdit}>
-        {!packing ? (
-          <Alert>
-            <AlertTitle>This round is no longer packing</AlertTitle>
-            <AlertDescription>Labels can be printed while a round is packing. The post list is still available.</AlertDescription>
-          </Alert>
+        {round.status !== "packing" || ready.length === 0 ? (
+          <div className="ls-blank">
+            <h2>{round.status === "packing" ? "Nothing is packed yet" : "This round is no longer packing"}</h2>
+            <p className="ps-q">
+              {round.status === "packing" ? "Labels can be printed as soon as a whole pile is packed." : "Its labels can't be printed any more."}
+            </p>
+            <Link href={`/admin/post/${round.id}`} className="ps-link">
+              Back to the posting sheet
+            </Link>
+          </div>
         ) : (
-          <Card className="gap-3 py-4">
-            <CardContent className="space-y-3 px-4">
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                value={scope}
-                onValueChange={(v) => v && setScope(v as Scope)}
-                className="flex w-full flex-wrap justify-start"
-                aria-label="What to print"
-              >
-                <ToggleGroupItem value="all" className="flex-none px-3">
-                  All ready trays
-                </ToggleGroupItem>
-                <ToggleGroupItem value="tray" className="flex-none px-3">
-                  One tray
-                </ToggleGroupItem>
-                <ToggleGroupItem value="specials" className="flex-none px-3">
-                  Specials
-                </ToggleGroupItem>
-                <ToggleGroupItem value="selected" className="flex-none px-3">
-                  Chosen labels
-                </ToggleGroupItem>
-              </ToggleGroup>
-              {scope === "tray" && (
-                <NativeSelect value={String(tray)} onChange={(e) => setTray(Number(e.target.value))} aria-label="Tray">
-                  {[...trays.entries()].map(([n, t]) => (
-                    <NativeSelectOption key={n} value={String(n)}>
-                      Tray {t.letter} · {t.total} {t.special ? "special" : "parcels"} · {t.packed === t.total ? "packed" : `${t.total - t.packed} to pack`}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              )}
-              {scope === "selected" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="codes">Label codes or ranges</Label>
-                  <Input id="codes" value={codes} placeholder="A-012 to A-020, C-003" onChange={(e) => setCodes(e.target.value)} />
-                  {chosen.unknown.length > 0 && <p className="text-destructive text-sm">Not found: {chosen.unknown.join(", ")}</p>}
-                </div>
-              )}
-              {reprints > 0 && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="reason">Reprint reason</Label>
-                  <Input
-                    id="reason"
-                    value={reason}
-                    maxLength={200}
-                    placeholder="Printer jam, damaged label…"
-                    onChange={(e) => setReason(e.target.value)}
-                  />
-                  <p className="text-muted-foreground text-xs">
-                    {reprints} of these were printed before. A reprint keeps the parcel and its tracking number.
-                  </p>
-                </div>
-              )}
-              {inScope.length === 0 && (
-                <p className="text-muted-foreground text-sm">
-                  {scope === "tray" ? "This tray is not fully packed yet." : "Nothing here is ready. Labels print once their tray is packed."}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {packing && inScope.length > 0 && (
           <LabelStudio
-            key={`${scope}-${tray}-${chosen.ids.join(",")}`}
             stage="round"
-            labels={inScope}
+            labels={labels}
+            choice={done ? "done" : choice}
             batchId={round.batch_id}
             layouts={layouts}
             fits={fits}
             canEdit={canEdit}
-            initialLayout={layouts[0]?.layout ?? DEFAULT_LAYOUT}
-            initialOptions={DEFAULT_PRINT}
+            // As this round last printed, so the rest come out the same.
+            initialLayout={data.layout ?? layouts[0]?.layout ?? DEFAULT_LAYOUT}
             onChanged={() => router.refresh()}
-            actions={(ctx) => (
-              <Button
-                size="sm"
-                disabled={!canPrint || !ctx.ready || pending || (reprints > 0 && !reason.trim())}
-                onClick={() => prepare(ctx.pages.length, ctx.layout, ctx.options)}
-              >
-                <PrinterIcon /> Prepare {ctx.labels} label{ctx.labels === 1 ? "" : "s"}
-              </Button>
-            )}
-          />
+          >
+            {(ctx) =>
+              done ? (
+                <div className="ps-b">
+                  <div className="ps-obj ps-labels">
+                    <Printer labels={labels} state="out" fresh />
+                  </div>
+                  <h2>Stick them on</h2>
+                  <p className="ps-q">
+                    {labels.some((l) => l.special)
+                      ? "Match each special parcel to the code on its label. In the other piles any label fits any parcel."
+                      : "Keep the piles apart. Inside a pile, any label fits any parcel."}{" "}
+                    Then tick them on the posting sheet.
+                  </p>
+                  <div className="ps-act">
+                    <Link href={`/admin/post/${round.id}`} className="ps-pill">
+                      Back to the posting sheet
+                    </Link>
+                    <button
+                      type="button"
+                      className="ps-link"
+                      onClick={() => {
+                        setDone(null);
+                        setWhy(null);
+                        setPicked("");
+                        setCodes("");
+                      }}
+                    >
+                      Print more
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="ls-home">
+                  <fieldset>
+                    <legend className="sr-only">Which labels</legend>
+                    <ul className="ls-card">
+                      {some && row("left", "Still to print", left.length, "Everything not printed yet", { full: 3 })}
+                      {lines.map((l) => {
+                        const own = ofLine(l);
+                        const status = statusOf(l, own);
+                        return row(l.key, l.name, own.length || l.total, status, { letter: l.letter, hue: pileHue(l.trays[0].tray, l.special), busy: own.length === 0 });
+                      })}
+                      {lines.length > 1 && row("all", "All of them", ready.length, ready.length < all.length ? "Everything packed so far" : "", {})}
+                      {row("codes", "Only some", typed.ids.length, "By the code on the label", { full: 1 })}
+                      {choice === "codes" && (
+                        <li className="ls-codes">
+                          <input
+                            className="ps-field"
+                            value={codes}
+                            autoFocus
+                            autoComplete="off"
+                            placeholder={`${ready[0].code} to ${ready[Math.min(8, ready.length - 1)].code}`}
+                            aria-label="Label codes"
+                            onChange={(e) => setCodes(e.target.value)}
+                          />
+                          {typed.unknown.length > 0 && <p className="ps-bad">Not found, or not packed yet: {typed.unknown.join(", ")}</p>}
+                        </li>
+                      )}
+                    </ul>
+                  </fieldset>
+
+                  {ctx.designs}
+                  <FitNote ctx={ctx} canEdit={canEdit} />
+
+                  {again > 0 && (
+                    <fieldset className="ls-why">
+                      <legend>{again === labels.length ? "These were printed before. Why again?" : `${again} of these were printed before. Why again?`}</legend>
+                      {["New design", ...REASONS].map((r) => (
+                        <label key={r}>
+                          <input type="radio" name="print-again" className="sr-only" checked={why === r} onChange={() => setWhy(r)} />
+                          {r}
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+
+                  <div className="ls-act">
+                    {canEdit && ctx.problems.length > 0 ? (
+                      <button type="button" className="ps-pill" onClick={() => ctx.openLabel(ctx.problems[0])}>
+                        Fix {plural(ctx.problems.length, "label")}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ps-pill min-w-32"
+                        disabled={!ctx.ready || printing.busy || (again > 0 && !why)}
+                        onClick={() => {
+                          if (ctx.sheets >= LONG && !ask && window.matchMedia("(pointer: coarse)").matches) return setAsk(true);
+                          printing.print({ labels, layout: ctx.layout, options: ctx.options, reason: again > 0 ? why : null });
+                        }}
+                      >
+                        <AnimatePresence mode="popLayout" initial={false}>
+                          <motion.span
+                            key={printing.busy ? "busy" : ask ? "ask" : "print"}
+                            initial={{ y: 12, opacity: 0 }}
+                            animate={{ y: 0, opacity: 1 }}
+                            exit={{ y: -12, opacity: 0 }}
+                          >
+                            {printing.busy ? "Printing" : ask ? "Print anyway" : labels.length ? `Print ${plural(labels.length, "label")}` : "Print labels"}
+                          </motion.span>
+                        </AnimatePresence>
+                      </button>
+                    )}
+                    <button type="button" className="ps-link" onClick={ctx.openPaper}>
+                      Paper and order
+                    </button>
+                  </div>
+                  {ask ? (
+                    <p className="ls-tip" role="status">
+                      This is {ctx.sheets} sheets. Phones often change the size or lose pages on a long print, so a computer is safer.
+                    </p>
+                  ) : (
+                    labels.length > 0 && (
+                      <>
+                        <p className="ls-tip">
+                          {plural(ctx.sheets, "sheet")} of A4 paper.
+                          {again > 0 && !why && " Choose why they are printed again first."}
+                        </p>
+                        <PrintTip layout={ctx.layout} />
+                      </>
+                    )
+                  )}
+                </div>
+              )
+            }
+          </LabelStudio>
         )}
       </ReceiverOrSender>
-    </div>
-  );
-}
-
-/** A frozen print job: exactly these labels in this order. Printing, then confirming, are separate steps. */
-export function LabelPrintJob({
-  job,
-  batchId,
-  fits,
-  canPrint,
-  canEdit,
-}: {
-  job: PostLabelJob;
-  batchId: string;
-  fits: string[];
-  canPrint: boolean;
-  canEdit: boolean;
-}) {
-  const router = useRouter();
-  const [asking, setAsking] = useState(false);
-  const [pending, startTransition] = useTransition();
-  const labels = useMemo(() => withCodes(job.parcels), [job.parcels]);
-  const j = job.job;
-  const n = labels.length;
-
-  const printed = () =>
-    startTransition(async () => {
-      const res = await confirmPostLabelsPrintedAction({ job_id: j.id });
-      if (!res.ok) return void toast.error(res.error);
-      toast.success(res.message);
-      setAsking(false);
-      router.refresh();
-    });
-  const applied = () =>
-    startTransition(async () => {
-      const res = await confirmPostLabelsAppliedAction({ job_id: j.id });
-      if (!res.ok) return void toast.error(res.error);
-      toast.success(res.message);
-      router.refresh();
-    });
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Back roundId={j.round_id} />
-        <Button asChild variant="outline">
-          <Link href={`/admin/post/${j.round_id}/print`}>Choose other labels</Link>
-        </Button>
-      </div>
-      <div className="space-y-1">
-        <h1 className="text-xl font-medium tracking-tight sm:text-2xl">
-          {j.reprint ? "Reprint" : "Print"} {n} label{n === 1 ? "" : "s"} · {j.sheets} sheet{j.sheets === 1 ? "" : "s"}
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          {j.printed_at ? "Printed. Apply the labels in print order, then mark them applied." : "Print, then confirm the sheets came out right."}
-          {j.reason && ` Reason: ${j.reason}`}
-        </p>
-      </div>
-
-      {job.stale && (
-        <Alert variant="destructive">
-          <AlertTitle>
-            {job.stale_count} label{job.stale_count === 1 ? "" : "s"} changed since this preview
-          </AlertTitle>
-          <AlertDescription>
-            A label was corrected, a parcel was voided or unpacked, or the round moved on. Make a fresh preview and print that.
-            <Button asChild size="sm" variant="outline" className="mt-2">
-              <Link href={`/admin/post/${j.round_id}/print`}>Make a fresh preview</Link>
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <LabelStudio
-        stage="round"
-        labels={labels}
-        batchId={batchId}
-        layouts={[]}
-        fits={fits}
-        canEdit={false}
-        locked
-        initialLayout={j.layout}
-        initialOptions={{ mode: j.mode, firstSlot: j.first_slot, dividers: j.dividers, reverse: j.reverse }}
-        onChanged={() => router.refresh()}
-        onPrinted={() => canPrint && !job.stale && setAsking(true)}
-        actions={(ctx) => (
-          <>
-            <Button size="sm" disabled={!ctx.ready || job.stale} onClick={ctx.print}>
-              <PrinterIcon /> {j.printed_at ? "Print again" : `Print ${ctx.pages.length} sheet${ctx.pages.length === 1 ? "" : "s"}`}
-            </Button>
-            {canPrint && !job.stale && !j.printed_at && (
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => setAsking(true)}>
-                Sheets printed
-              </Button>
-            )}
-            {canPrint && !job.stale && j.printed_at && (
-              <Button size="sm" variant="outline" disabled={pending} onClick={applied}>
-                Mark {n} applied
-              </Button>
-            )}
-            {!canEdit && <span className="text-muted-foreground text-xs">Layout fixed by coordinator</span>}
-          </>
-        )}
-      />
-
-      <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Did every sheet print correctly?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Check the count ({j.sheets} sheet{j.sheets === 1 ? "" : "s"}), the scale and that no text is cut off. Closing the print window
-              does not count as printed.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Not yet</AlertDialogCancel>
-            <AlertDialogAction onClick={printed} disabled={pending}>
-              Yes, mark printed
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {printing.node}
     </div>
   );
 }

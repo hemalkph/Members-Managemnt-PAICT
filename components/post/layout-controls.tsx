@@ -1,40 +1,93 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { ChevronDownIcon, Trash2Icon } from "lucide-react";
+import { useState, useTransition, type ReactNode } from "react";
+import { MinusIcon, PlusIcon, XIcon } from "lucide-react";
+import { motion } from "motion/react";
 import { toast } from "sonner";
-import { PillSwitcher } from "@/components/rare-ui/pill-switcher";
+import { MiniSheet, Sticker } from "@/components/post/label-stage";
+import type { StudioLabel } from "@/components/post/label-sheet";
 import { RubberSegment } from "@/components/reactbits/rubber-segment";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { deletePostLabelLayoutAction, savePostLabelLayoutAction } from "@/lib/actions/post";
+import type { ActionResult } from "@/lib/core/action-result";
 import type { PostLabelLayout } from "@/lib/post/queries";
-import { GRID_PRESETS, LABEL_DESIGNS, LABEL_FIELDS, type LabelDesign, type SheetLayout } from "@/lib/post/sheets";
+import {
+  geometry,
+  GRID_PRESETS,
+  LABEL_DESIGNS,
+  MODE_LABEL,
+  type LabelDesign,
+  type PrintMode,
+  type PrintOptions,
+  type SheetCell,
+  type SheetLayout,
+} from "@/lib/post/sheets";
 
-const FIELD_LABEL: Record<(typeof LABEL_FIELDS)[number], string> = {
-  name: "Name",
-  address: "Address",
-  city: "City",
-  ref: "Reference",
-  tel: "Phones",
-};
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const mm = (n: number) => String(Math.round(n * 10) / 10);
 
-/** Design, grid and saved layouts. Receiver and sender sheets use the same controls. */
-export function LayoutControls({
+/** Pick a design from the real label, drawn small in each one. */
+export function DesignPicker({ layout, label, tight, pt, onChange }: { layout: SheetLayout; label: StudioLabel; tight?: boolean; pt?: number; onChange: (design: LabelDesign) => void }) {
+  return (
+    <fieldset className="ls-designs">
+      <legend>How they look</legend>
+      {LABEL_DESIGNS.map((d) => (
+        <label key={d.value}>
+          <input type="radio" name="label-design" className="sr-only" checked={layout.design === d.value} onChange={() => onChange(d.value)} />
+          <span className="ls-lift" aria-hidden>
+            <Sticker label={label} layout={{ ...layout, design: d.value }} pt={pt} tight={tight} width={98} height={78} />
+          </span>
+          <span className="ls-name">
+            {layout.design === d.value && <motion.span layoutId="ls-design" className="ps-mark" transition={{ type: "spring", stiffness: 380, damping: 34 }} />}
+            {d.label}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function Stepper({ label, value, unit = "", min, max, step = 1, onChange }: { label: string; value: number; unit?: string; min: number; max: number; step?: number; onChange: (n: number) => void }) {
+  return (
+    <div className="ls-pair" role="group" aria-label={label}>
+      <span>{label}</span>
+      <button type="button" className="ps-step" aria-label={`${label}, less`} disabled={value - step < min} onClick={() => onChange(value - step)}>
+        <MinusIcon className="size-4" />
+      </button>
+      <output className="ps-n">
+        {value}
+        {unit}
+      </output>
+      <button type="button" className="ps-step" aria-label={`${label}, more`} disabled={value + step > max} onClick={() => onChange(value + step)}>
+        <PlusIcon className="size-4" />
+      </button>
+    </div>
+  );
+}
+
+function Toggle({ children, ...props }: { children: ReactNode; checked: boolean; disabled?: boolean; onCheckedChange: (on: boolean) => void }) {
+  return (
+    <label className="ls-pair">
+      <span>{children}</span>
+      <Switch {...props} />
+    </label>
+  );
+}
+
+export type PrintOrder = { options: PrintOptions; onChange: (next: PrintOptions) => void; counts: Record<PrintMode, number> };
+
+/** The paper, the order and saved layouts. Receiver and sender sheets share it; every change shows on the sheet at once. */
+export function PaperPanel({
   layout,
   onChange,
   error,
   layouts,
   onLayoutsChanged,
   canEdit,
-  locked = false,
-  sender = false,
-  slotForced = false,
+  order,
+  empty,
+  onTest,
 }: {
   layout: SheetLayout;
   onChange: (next: SheetLayout) => void;
@@ -42,201 +95,216 @@ export function LayoutControls({
   layouts: PostLabelLayout[];
   onLayoutsChanged: () => void;
   canEdit: boolean;
-  locked?: boolean;
-  /** A sender label has no reference or parcel code to show. */
-  sender?: boolean;
-  /** Trays share a sheet, so the code cannot be switched off. */
-  slotForced?: boolean;
+  /** Receiver labels only: which pile goes on which sheet. */
+  order?: PrintOrder;
+  /** Spaces left without a label. */
+  empty?: number;
+  onTest: () => void;
 }) {
   const [saveName, setSaveName] = useState("");
   const [pending, startTransition] = useTransition();
-  const gridKey = Object.entries(GRID_PRESETS).find(([, g]) => g.cols === layout.cols && g.rows === layout.rows)?.[0] ?? "custom";
+  const per = layout.cols * layout.rows;
+  const g = geometry(layout);
+  const preset = Object.entries(GRID_PRESETS).find(([, p]) => p.cols === layout.cols && p.rows === layout.rows)?.[0];
+  const blank = (n: number): SheetCell[] => Array.from({ length: n }, (_, i) => ({ type: "label", parcelId: String(i), tray: "", code: "", rev: 1 }));
 
-  const saveLayout = () =>
+  const run = (fn: () => Promise<ActionResult<unknown>>, after?: () => void) =>
     startTransition(async () => {
-      const res = await savePostLabelLayoutAction({ name: saveName, layout });
+      const res = await fn();
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      setSaveName("");
-      onLayoutsChanged();
-    });
-  const deleteLayout = (id: string) =>
-    startTransition(async () => {
-      const res = await deletePostLabelLayoutAction({ id });
-      if (!res.ok) return void toast.error(res.error);
-      toast.success(res.message);
+      after?.();
       onLayoutsChanged();
     });
 
   return (
-    <>
-      <fieldset className="space-y-1.5" disabled={locked}>
-        <Label>Design</Label>
-        <RubberSegment<LabelDesign>
-          label="Label design"
-          value={layout.design}
-          onChange={(design) => !locked && onChange({ ...layout, design })}
-          options={[...LABEL_DESIGNS]}
-          className="w-full"
-        />
-      </fieldset>
-      {error && <p className="text-destructive text-sm">{error}</p>}
-      <Collapsible>
-        <CollapsibleTrigger asChild>
-          <Button variant="outline" size="sm" className="w-full justify-between">
-            Layout · {gridKey === "custom" ? `${layout.cols} × ${layout.rows}` : gridKey} {layout.orientation}
-            <ChevronDownIcon />
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="space-y-3 pt-3">
-          <fieldset className="space-y-3" disabled={locked}>
-            {layouts.length > 0 && (
-              <div className="space-y-1.5">
-                <Label>Saved layouts</Label>
-                <PillSwitcher
-                  label="Saved layout"
-                  value={layouts.find((l) => JSON.stringify(l.layout) === JSON.stringify(layout))?.id ?? ""}
-                  options={[
-                    { value: "", label: "Custom / default" },
-                    ...layouts.map((l) => ({
-                      value: l.id,
-                      label: l.name,
-                      hint: `${l.layout.cols}×${l.layout.rows}`,
-                    })),
-                  ]}
-                  onChange={(id) => {
-                    const found = layouts.find((l) => l.id === id);
-                    if (found) onChange(found.layout);
-                  }}
-                  className="w-full max-w-none justify-between"
-                />
-              </div>
+    <div className="ls-paper">
+      {order && (
+        <>
+          <fieldset>
+            <legend>Which labels share a sheet?</legend>
+            {(Object.keys(MODE_LABEL) as PrintMode[]).map((m) => (
+              <label key={m} className="ls-pair">
+                <input type="radio" name="print-order" checked={order.options.mode === m} onChange={() => order.onChange({ ...order.options, mode: m })} />
+                <span>{MODE_LABEL[m]}</span>
+                <span className="ps-q ps-n">{plural(order.counts[m], "sheet")}</span>
+              </label>
+            ))}
+            {order.options.mode !== "separate" && (
+              <Toggle checked={order.options.dividers} onCheckedChange={(dividers) => order.onChange({ ...order.options, dividers })}>
+                Leave a marked space between piles
+              </Toggle>
             )}
-            <div className="space-y-1.5">
-              <Label>Orientation</Label>
-              <RubberSegment<SheetLayout["orientation"]>
-                label="Page orientation"
-                value={layout.orientation}
-                onChange={(orientation) => !locked && onChange({ ...layout, orientation })}
-                options={[
-                  { value: "landscape", label: "Landscape" },
-                  { value: "portrait", label: "Portrait" },
-                ]}
-                className="w-full"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2 space-y-1.5">
-                <Label htmlFor="grid">Grid preset</Label>
-                <NativeSelect
-                  id="grid"
-                  value={gridKey}
-                  onChange={(e) => {
-                    const g = GRID_PRESETS[e.target.value as keyof typeof GRID_PRESETS];
-                    if (g) onChange({ ...layout, ...g });
-                  }}
-                >
-                  {Object.keys(GRID_PRESETS).map((k) => (
-                    <NativeSelectOption key={k} value={k}>
-                      {k}
-                    </NativeSelectOption>
-                  ))}
-                  <NativeSelectOption value="custom">Custom</NativeSelectOption>
-                </NativeSelect>
-              </div>
-              {(
-                [
-                  ["cols", "Columns", 1, 8, 1],
-                  ["rows", "Rows", 1, 12, 1],
-                  ["margin", "Margin mm", 0, 40, 0.5],
-                  ["gap", "Gap mm", 0, 20, 0.5],
-                  ["fontPt", "Text pt", 8, 14, 0.5],
-                ] as const
-              ).map(([key, text, min, max, step]) => (
-                <div key={key} className="space-y-1.5">
-                  <Label htmlFor={`layout-${key}`}>{text}</Label>
-                  <Input
-                    id={`layout-${key}`}
-                    type="number"
-                    inputMode="decimal"
-                    min={min}
-                    max={max}
-                    step={step}
-                    value={layout[key]}
-                    onChange={(e) => {
-                      const n = Number(e.target.value);
-                      if (Number.isFinite(n) && n >= min && n <= max) onChange({ ...layout, [key]: step === 1 ? Math.round(n) : n });
-                    }}
+            <Toggle checked={order.options.reverse} onCheckedChange={(reverse) => order.onChange({ ...order.options, reverse })}>
+              Print the last sheet first
+            </Toggle>
+          </fieldset>
+
+          <fieldset>
+            <legend>Is the first sheet partly used?</legend>
+            <p className="ps-q">
+              {order.options.firstSlot === 1 ? "Tap the first empty space and printing starts there." : `Printing starts at space ${order.options.firstSlot}. Tap the first one for a full sheet.`}
+            </p>
+            <div className="ls-used" data-tall={layout.orientation === "portrait" || undefined} style={{ gridTemplate: `repeat(${layout.rows}, 1fr) / repeat(${layout.cols}, 1fr)` }}>
+              {Array.from({ length: per }, (_, i) => (
+                <label key={i} data-used={i + 1 < order.options.firstSlot || undefined}>
+                  <input
+                    type="radio"
+                    name="first-space"
+                    className="sr-only"
+                    aria-label={`Start at space ${i + 1}`}
+                    checked={order.options.firstSlot === i + 1}
+                    onChange={() => order.onChange({ ...order.options, firstSlot: i + 1 })}
                   />
-                </div>
-              ))}
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center justify-between gap-2 text-sm">
-                Lines between labels
-                <Switch checked={layout.cutLines} onCheckedChange={(c) => onChange({ ...layout, cutLines: c })} />
-              </label>
-              {!sender && (
-                <>
-              <label className="flex items-center justify-between gap-2 text-sm">
-                Tray-Slot code
-                <Switch
-                  checked={layout.showSlot || slotForced}
-                  disabled={slotForced}
-                  onCheckedChange={(c) => onChange({ ...layout, showSlot: c })}
-                />
-              </label>
-              {slotForced && (
-                <p className="text-muted-foreground text-xs">Always on when trays share a sheet.</p>
-              )}
-                </>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              {LABEL_FIELDS.filter((f) => !sender || f !== "ref").map((f) => (
-                <label key={f} className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={layout.fields[f]}
-                    disabled={f === "name" || f === "address"}
-                    onCheckedChange={(c) => onChange({ ...layout, fields: { ...layout.fields, [f]: c === true } })}
-                  />
-                  {FIELD_LABEL[f]}
                 </label>
               ))}
             </div>
           </fieldset>
-          {canEdit && !locked && (
-            <div className="space-y-2 border-t pt-3">
-              <div className="flex gap-1.5">
-                <Input
-                  value={saveName}
-                  maxLength={60}
-                  placeholder="Layout name"
-                  aria-label="Layout name"
-                  onChange={(e) => setSaveName(e.target.value)}
-                />
-                <Button variant="outline" disabled={pending || !saveName.trim()} onClick={saveLayout}>
-                  Save
-                </Button>
-              </div>
+        </>
+      )}
+
+      <fieldset>
+        <legend>Labels on a sheet</legend>
+        <div className="ls-grids">
+          {Object.entries(GRID_PRESETS).map(([key, p]) => (
+            <label key={key}>
+              <input type="radio" name="label-grid" className="sr-only" checked={preset === key} onChange={() => onChange({ ...layout, ...p })} />
+              <span className="ls-lift" aria-hidden>
+                <MiniSheet cells={blank(p.cols * p.rows)} layout={{ ...p, orientation: layout.orientation }} />
+              </span>
+              <span className="ls-name">
+                {preset === key && <motion.span layoutId="ls-grid" className="ps-mark" transition={{ type: "spring", stiffness: 380, damping: 34 }} />}
+                {key}
+              </span>
+            </label>
+          ))}
+        </div>
+        <RubberSegment<SheetLayout["orientation"]>
+          label="Paper direction"
+          value={layout.orientation}
+          onChange={(orientation) => onChange({ ...layout, orientation })}
+          options={[
+            { value: "landscape", label: "Landscape" },
+            { value: "portrait", label: "Portrait" },
+          ]}
+          className="w-full"
+        />
+        <p className="ps-q ps-n">
+          Each label is {mm(g.cellW)} by {mm(g.cellH)} mm.{empty ? ` ${plural(empty, "space")} stay${empty === 1 ? "s" : ""} empty.` : ""}
+        </p>
+        {error && (
+          <p className="ps-bad" role="alert">
+            {error}
+          </p>
+        )}
+        <details open={!preset || undefined}>
+          <summary className="ps-link">Exact sizes</summary>
+          <Stepper label="Across" value={layout.cols} min={1} max={8} onChange={(cols) => onChange({ ...layout, cols })} />
+          <Stepper label="Down" value={layout.rows} min={1} max={12} onChange={(rows) => onChange({ ...layout, rows })} />
+          {(
+            [
+              ["margin", "Paper edge", 40],
+              ["gap", "Space between labels", 20],
+            ] as const
+          ).map(([key, text, max]) => (
+            <label key={key} className="ls-pair">
+              <span>{text}, mm</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                className="ps-field ps-n"
+                min={0}
+                max={max}
+                step={0.5}
+                value={layout[key]}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  if (Number.isFinite(n) && n >= 0 && n <= max) onChange({ ...layout, [key]: n });
+                }}
+              />
+            </label>
+          ))}
+        </details>
+      </fieldset>
+
+      <fieldset>
+        <legend>On each label</legend>
+        <Stepper label="Text size" value={layout.fontPt} unit=" pt" min={8} max={14} step={0.5} onChange={(fontPt) => onChange({ ...layout, fontPt })} />
+        <div className="ls-ticks">
+          {(
+            [
+              ["city", "City"],
+              ["tel", "Phones"],
+              ["ref", "Reference"],
+            ] as const
+          )
+            .filter(([f]) => order || f !== "ref")
+            .map(([f, text]) => (
+              <label key={f}>
+                <Checkbox checked={layout.fields[f]} onCheckedChange={(c) => onChange({ ...layout, fields: { ...layout.fields, [f]: c === true } })} />
+                {text}
+              </label>
+            ))}
+          {order && (
+            <label>
+              <Checkbox
+                checked={layout.showSlot || order.options.mode !== "separate"}
+                disabled={order.options.mode !== "separate"}
+                onCheckedChange={(c) => onChange({ ...layout, showSlot: c === true })}
+              />
+              Parcel code
+            </label>
+          )}
+          <label>
+            <Checkbox checked={layout.cutLines} onCheckedChange={(c) => onChange({ ...layout, cutLines: c === true })} />
+            Lines to cut along
+          </label>
+        </div>
+        {order && order.options.mode !== "separate" && <p className="ps-q">The parcel code stays on while piles share a sheet.</p>}
+      </fieldset>
+
+      {(layouts.length > 0 || canEdit) && (
+        <fieldset>
+          <legend>Saved layouts</legend>
+          {layouts.length > 0 && (
+            <div className="ls-saved">
               {layouts.map((l) => (
-                <div key={l.id} className="flex items-center justify-between text-sm">
-                  {l.name}
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Delete layout ${l.name}`}
-                    disabled={pending}
-                    onClick={() => deleteLayout(l.id)}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
+                <span key={l.id} data-on={JSON.stringify(l.layout) === JSON.stringify(layout) || undefined}>
+                  <button type="button" onClick={() => onChange(l.layout)}>
+                    {l.name}
+                  </button>
+                  {canEdit && (
+                    <button type="button" aria-label={`Delete the layout ${l.name}`} disabled={pending} onClick={() => run(() => deletePostLabelLayoutAction({ id: l.id }))}>
+                      <XIcon className="size-3.5" />
+                    </button>
+                  )}
+                </span>
               ))}
             </div>
           )}
-        </CollapsibleContent>
-      </Collapsible>
-    </>
+          {canEdit && (
+            <form
+              className="ps-number"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (saveName.trim()) run(() => savePostLabelLayoutAction({ name: saveName, layout }), () => setSaveName(""));
+              }}
+            >
+              <input className="ps-field" value={saveName} maxLength={60} placeholder="Name this layout" aria-label="Name this layout" onChange={(e) => setSaveName(e.target.value)} />
+              <button type="submit" className="ps-ghost" disabled={pending || !saveName.trim()}>
+                Save
+              </button>
+            </form>
+          )}
+        </fieldset>
+      )}
+
+      <p>
+        <button type="button" className="ps-link" onClick={onTest}>
+          Print a test sheet
+        </button>{" "}
+        <span className="ps-q">with made-up names, to check the size on your printer.</span>
+      </p>
+    </div>
   );
 }
