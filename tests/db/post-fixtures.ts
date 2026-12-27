@@ -1,7 +1,7 @@
 // Shared set-up for the Speed Post draft tests: a batch with its own open draft and small helpers.
 // Students are made up (IDs from 990001).
 import { expect } from "vitest";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { actAs, asOwner, createBatch, createTute, type Actor } from "./helpers";
 
@@ -124,8 +124,8 @@ export async function packAll(db: pg.Client, round: string) {
 /** Give every packed parcel a unique tracking number (its current label must be on). */
 export async function trackAll(db: pg.Client, round: string) {
   const labels = (await db.query("select public.post_round_labels($1) as l", [round])).rows[0].l as { parcels: { id: string; status: string }[] };
-  for (const [i, p] of labels.parcels.filter((x) => x.status === "packed").entries()) {
-    await db.query("select public.post_parcel_set_tracking($1, $2)", [p.id, `EP${Date.now()}${i}${Math.floor(Math.random() * 1000)}LK`]);
+  for (const p of labels.parcels.filter((x) => x.status === "packed")) {
+    await db.query("select public.post_parcel_set_tracking($1, $2)", [p.id, `EP${String(randomInt(1e9)).padStart(9, "0")}LK`]);
   }
 }
 

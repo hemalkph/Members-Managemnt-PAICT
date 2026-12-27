@@ -134,7 +134,7 @@ describe("corrections", () => {
     const a = await s.job("all");
     await s.q("select public.post_label_job_printed($1)", [a]);
     await s.q("select public.post_label_job_applied($1, null)", [a]);
-    for (const [i, p] of parcels.entries()) await s.q("select public.post_parcel_set_tracking($1, $2)", [p.id, `EL${Date.now()}${i}LK`]);
+    for (const [i, p] of parcels.entries()) await s.q("select public.post_parcel_set_tracking($1, $2)", [p.id, `EL${String(i).padStart(3, "0")}${String(Date.now()).slice(-6)}LK`]);
 
     const target = parcels[0];
     const tracking = (await s.own("select tracking_no from public.post_parcels where id = $1", [target.id]))[0].tracking_no;
