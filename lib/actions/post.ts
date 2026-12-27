@@ -18,6 +18,7 @@ import {
   postLabelCorrectSchema,
   postLabelJobSchema,
   postLabelLayoutSchema,
+  postLabelsOnSchema,
   postSenderSchema,
   postListDeleteSchema,
   postListUploadSchema,
@@ -43,6 +44,7 @@ import {
   type PostHandoverInput,
   type PostLabelCorrectInput,
   type PostLabelJobInput,
+  type PostLabelsOnInput,
   type PostSenderInput,
   type PostListDeleteInput,
   type PostListUploadInput,
@@ -222,6 +224,16 @@ export async function handOverRoundAction(input: PostHandoverInput): Promise<Act
     p_receipt_total: parsed.data.receipt_total,
   });
   return done(error, n ? `${n} parcels handed over` : "Already handed over");
+}
+
+/** Take the stamp back: the same person, within ten minutes, before any number is added. */
+export async function undoHandOverAction(id: string): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = idSchema.safeParse({ id });
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("post_round_handover_undo", { p_round: parsed.data.id });
+  return done(error, "The stamp is taken back");
 }
 
 export async function setParcelStatusAction(input: PostParcelStatusInput): Promise<ActionResult> {
@@ -681,6 +693,21 @@ export async function confirmPostLabelsAppliedAction(input: { job_id: string; id
   });
   if (error) return { ok: false, error: draftError(error) };
   return { ok: true, message: `${n ?? 0} label${n === 1 ? "" : "s"} marked applied` };
+}
+
+/** One press for a line of the posting sheet: its labels came out and are stuck on. Off takes that back. */
+export async function postLabelsOnAction(input: PostLabelsOnInput): Promise<ActionResult> {
+  const ctx = await labeler();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = postLabelsOnSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { data: n, error } = await ctx.supabase.rpc("post_labels_on", {
+    p_round: parsed.data.round_id,
+    p_trays: parsed.data.trays,
+    p_on: parsed.data.on,
+  });
+  if (error) return { ok: false, error: draftError(error) };
+  return { ok: true, message: parsed.data.on ? `${n} label${n === 1 ? " is" : "s are"} on` : "Labels are off again" };
 }
 
 export async function savePostLabelLayoutAction(input: unknown): Promise<ActionResult<{ id: string }>> {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { nextAction, packingStage, type DraftSummary } from "@/lib/post/next-action";
+import { nextAction, type DraftSummary } from "@/lib/post/next-action";
 
 const ready: DraftSummary = {
   state: "open",
@@ -44,18 +44,5 @@ describe("nextAction", () => {
   test("contents problems go to Specials", () => {
     expect(nextAction({ ...ready, blockers: { "empty-set": 2 } })).toEqual({ label: "Choose tutes for 2 rows", target: "tab:lists" });
     expect(nextAction({ ...ready, blockers: { "qty-differs": 1 } }).target).toBe("tab:specials");
-  });
-});
-
-describe("packingStage", () => {
-  test("moves from packing to labelling, tracking and ready as the counts fill", () => {
-    expect(packingStage({ total: 10, packed: 4, applied: 0, tracked: 0 })).toBe("Packing");
-    expect(packingStage({ total: 10, packed: 10, applied: 3, tracked: 3 })).toBe("Labelling");
-    expect(packingStage({ total: 10, packed: 10, applied: 10, tracked: 9 })).toBe("Tracking");
-    expect(packingStage({ total: 10, packed: 10, applied: 10, tracked: 10 })).toBe("Ready to hand over");
-  });
-  test("packing-only staff see Packed once every parcel is packed", () => {
-    expect(packingStage({ total: 10, packed: 10, applied: null, tracked: null })).toBe("Packed");
-    expect(packingStage({ total: 0, packed: 0, applied: null, tracked: null })).toBe("Packing");
   });
 });

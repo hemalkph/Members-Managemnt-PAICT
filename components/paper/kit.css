@@ -1,0 +1,67 @@
+/* Booklet, pen tick and paper. Paper stays paper in dark mode, so its colours are fixed here. */
+:root {
+  --paper: #fcfcfa;
+  --paper-ink: #1b2140;
+  --paper-soft: #5b6484;
+  --paper-line: #d3dbea;
+  --pen: #2446b8;
+  --lift: oklch(0.3 0.03 258 / 0.16);
+}
+.dark {
+  --lift: oklch(0 0 0 / 0.45);
+}
+.pk-book {
+  display: block;
+  flex: none;
+  aspect-ratio: 0.77;
+  container-type: inline-size;
+  border-radius: 3% 9% 9% 3% / 3% 7% 7% 3%;
+  background: linear-gradient(90deg, oklch(0.44 0.13 var(--b)) 0 9%, oklch(0.52 0.14 var(--b)) 9% 11%, oklch(0.58 0.15 var(--b)) 11%);
+  box-shadow: 1.5px 1.5px 0 oklch(0.93 0.01 90), 2.5px 2.5px 0 oklch(0.78 0.02 90), 0 3px 8px var(--lift);
+}
+.pk-book > span {
+  position: relative;
+  top: 22%;
+  left: 24%;
+  width: 62%;
+  height: 46%;
+  background: #fdfdfb;
+  border-radius: 3px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: var(--paper-ink);
+}
+.pk-book b {
+  display: block;
+  font: 500 19cqw/1.12 var(--font-geist-mono), monospace;
+}
+/* Too small for a label on the cover: white letters straight on it. */
+.pk-plain {
+  box-shadow: 0.7px 0.7px 0 #cfcabb;
+}
+.pk-plain > span {
+  background: none;
+  color: #fff;
+  top: 0;
+  left: 9%;
+  width: 91%;
+  height: 100%;
+}
+.pk-plain b {
+  font-size: 10px;
+  line-height: 1.1;
+}
+.pk-tick {
+  width: 21px;
+  height: 17px;
+  overflow: visible;
+  display: block;
+}
+.pk-tick path {
+  fill: none;
+  stroke: var(--pen);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

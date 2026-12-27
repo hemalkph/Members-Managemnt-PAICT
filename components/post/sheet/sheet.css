@@ -1,0 +1,1008 @@
+/* The posting sheet and its bench. Plain CSS, every class starts with ps-. Text sizes are fixed so the
+   paper keeps its proportions; everything below the buttons is drawn on paper colours from the paper kit. */
+.ps-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 540px) minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 72px);
+  align-items: start;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ps-desk h2,
+.ps-tray h2 {
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.ps-q {
+  color: var(--muted-foreground);
+}
+.ps-n {
+  font-variant-numeric: tabular-nums;
+}
+.ps-bad {
+  color: var(--destructive);
+}
+
+/* Buttons: small, round and quiet. */
+.ps-pill,
+.ps-ghost {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  font-size: 14px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: background 0.15s, scale 0.12s;
+}
+.ps-pill {
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 500;
+  overflow: hidden;
+}
+.ps-pill:hover {
+  background: color-mix(in oklch, var(--foreground) 86%, var(--background));
+}
+.ps-ghost {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.ps-ghost:hover {
+  background: var(--muted);
+}
+.ps-pill:active,
+.ps-ghost:active {
+  scale: 0.96;
+}
+.ps-pill:disabled,
+.ps-ghost:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.ps-link {
+  color: var(--primary);
+  font-size: 14px;
+  text-underline-offset: 3px;
+}
+.ps-link:hover {
+  text-decoration: underline;
+}
+.ps-step {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.ps-step:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.ps-step:disabled {
+  opacity: 0.35;
+}
+/* Fields inside a ruled line show focus on the line instead, so this stays easy to override. */
+:where(.ps-desk, .ps-tray) :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* The paper */
+.ps-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 14px;
+}
+.ps-tabs {
+  display: flex;
+  gap: 4px;
+}
+.ps-tabs > * {
+  height: 30px;
+  margin-top: 6px;
+  padding: 0 13px;
+  border-radius: 8px 8px 0 0;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+.ps-tabs > a:hover {
+  color: var(--foreground);
+}
+.ps-tabs > [aria-current] {
+  height: 36px;
+  margin-top: 0;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-weight: 500;
+}
+.ps-corner {
+  display: flex;
+  gap: 2px;
+  padding-bottom: 3px;
+}
+.ps-corner button {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.ps-corner button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.ps-paper {
+  position: relative;
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: 4px;
+  box-shadow: 0 1px 0 #fff inset, 0 14px 34px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.08);
+}
+.ps-paper {
+  --primary: var(--pen);
+}
+.ps-holes {
+  height: 16px;
+  border-bottom: 1px solid var(--paper-line);
+  background: radial-gradient(circle at 50% 50%, oklch(0.86 0.014 255) 0 3.5px, #0000 4px) 50% 60% / 15px 14px repeat-x;
+}
+.dark .ps-holes {
+  background-image: radial-gradient(circle at 50% 50%, var(--background) 0 3.5px, #0000 4px);
+}
+.ps-in {
+  padding: 18px 24px 22px;
+}
+.ps-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.ps-red {
+  color: #b3262e;
+  font: 400 18px var(--font-geist-mono), monospace;
+}
+.ps-cols {
+  display: grid;
+  grid-template-columns: repeat(2, 48px);
+  justify-content: end;
+  text-align: center;
+  font-size: 12px;
+  color: var(--paper-soft);
+  margin-top: 8px;
+  padding-bottom: 5px;
+}
+/* Its own layer, so the yellow mark stays under every line while it moves. */
+.ps-lines {
+  isolation: isolate;
+  border-top: 1.5px solid #8f9ab8;
+}
+.ps-lines > li {
+  border-bottom: 1px solid var(--paper-line);
+}
+.ps-row {
+  position: relative;
+  width: 100%;
+  min-height: 60px;
+  padding: 7px 0;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto 42px repeat(2, 48px);
+  align-items: center;
+  text-align: left;
+}
+.ps-row > * {
+  position: relative;
+}
+.ps-letter {
+  font: 500 14px var(--font-geist-mono), monospace;
+  color: var(--paper-soft);
+}
+.ps-who {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  padding-right: 8px;
+}
+.ps-who b {
+  font-size: 15px;
+  font-weight: 500;
+}
+.ps-do {
+  font-size: 13px;
+  color: var(--pen);
+}
+.ps-do[data-ready] {
+  color: #1d6b42;
+}
+.ps-books {
+  display: flex;
+  align-items: center;
+}
+.ps-books > .pk-book + .pk-book {
+  margin-left: 4px;
+}
+.ps-books > small {
+  margin-left: 5px;
+  font-size: 12px;
+  color: var(--paper-soft);
+}
+.ps-specials .ps-books {
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin-bottom: 6px;
+}
+.ps-count {
+  text-align: right;
+  font-size: 15px;
+  padding-right: 6px;
+}
+.ps-check {
+  flex: none;
+  justify-self: center;
+  width: 24px;
+  height: 24px;
+  border: 1.3px solid #9ea9c6;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+}
+.ps-check .pk-tick {
+  margin: -5px 0 0 5px;
+}
+.ps-mark {
+  position: absolute;
+  inset: 5px -9px 5px -10px;
+  background: #ffe45c;
+  border-radius: 9px 4px 11px 5px / 6px 12px 5px 10px;
+  opacity: 0.8;
+  z-index: -1;
+}
+.ps-row:not([aria-current]):hover {
+  background: linear-gradient(90deg, #0000, #eef1f8 5% 95%, #0000);
+}
+.ps-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: 16px;
+  align-items: end;
+  margin-top: 14px;
+}
+.ps-foot dl {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  font-size: 14px;
+}
+.ps-foot dt {
+  color: var(--paper-soft);
+}
+.ps-foot dt,
+.ps-foot dd {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--paper-line);
+  display: flex;
+  align-items: center;
+}
+.ps-foot dd {
+  font-weight: 500;
+  white-space: pre;
+}
+.ps-foot dd > span:last-child:not(:first-child) {
+  color: var(--paper-soft);
+}
+.ps-foot input {
+  width: 100%;
+  background: none;
+  outline: 0;
+  font-weight: 500;
+}
+.ps-foot input::placeholder {
+  color: #7a84a3;
+  font-weight: 400;
+}
+.ps-foot dd:focus-within {
+  border-color: var(--pen);
+  box-shadow: 0 1px 0 var(--pen);
+}
+.ps-spot {
+  position: relative;
+  height: 146px;
+  display: grid;
+  place-items: center;
+}
+.ps-dashed {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  border: 1.3px dashed #aeb8d2;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--paper-soft);
+  padding: 20px;
+}
+.ps-stamper {
+  position: absolute;
+  inset: -22px 0 auto;
+  display: grid;
+  justify-items: center;
+  z-index: 3;
+}
+.ps-stamper svg {
+  width: 88px;
+  filter: drop-shadow(0 12px 9px #0003);
+}
+.ps-stamper span {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--pen);
+  text-align: center;
+  width: 134px;
+  margin-top: 9px;
+}
+.ps-postmark {
+  position: absolute;
+  width: 136px;
+  height: 136px;
+}
+.ps-postmark circle {
+  fill: none;
+  stroke: #2b408f;
+  stroke-width: 2.6;
+}
+.ps-postmark text {
+  font: 500 11px var(--font-geist-sans), sans-serif;
+  fill: #2b408f;
+  text-anchor: middle;
+}
+.ps-postmark .ps-date {
+  font-size: 16px;
+}
+
+/* The bench */
+.ps-bench {
+  position: sticky;
+  top: 72px;
+  /* From the top, so the parcel stays put while the list under it grows. */
+  padding-top: 40px;
+}
+.ps-b {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.ps-b h2 {
+  max-width: 28ch;
+}
+.ps-b > p {
+  max-width: 46ch;
+  margin-top: 6px;
+}
+.ps-act {
+  display: flex;
+  gap: 10px 14px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.ps-act + .ps-act {
+  margin-top: 12px;
+}
+.ps-obj {
+  position: relative;
+  width: 100%;
+  min-height: 268px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 20px;
+}
+.ps-obj:not(.ps-labels)::after,
+.ps-labels .ps-pile::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: 2px;
+  left: 50%;
+  width: min(320px, 100%);
+  height: 22px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--lift), #0000);
+}
+.ps-labels .ps-pile::after {
+  bottom: -8px;
+}
+.ps-box {
+  display: block;
+  overflow: visible;
+}
+.ps-pile {
+  position: relative;
+}
+.ps-pile > span {
+  position: absolute;
+}
+
+.ps-pack {
+  height: 310px;
+}
+.ps-pack .ps-box {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  margin-left: -125px;
+}
+.ps-in-box {
+  position: absolute;
+  bottom: 160px;
+  left: 50%;
+  margin-left: -24px;
+  width: 0;
+  height: 0;
+}
+.ps-in-box > span {
+  position: absolute;
+  bottom: -30px;
+  left: -31px;
+}
+.ps-slide {
+  width: min(460px, 100%);
+}
+.ps-scrub {
+  position: relative;
+  flex: 1 1 170px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--muted);
+  overflow: hidden;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.ps-scrub > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in oklch, var(--primary) 42%, var(--muted));
+  box-shadow: inset -3px 0 0 var(--primary);
+}
+.ps-scrub > span {
+  position: relative;
+  white-space: pre;
+}
+.ps-need {
+  width: min(400px, 100%);
+  margin-top: 22px;
+  font-size: 14px;
+  text-align: left;
+}
+.ps-need li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.ps-need li > :nth-child(2),
+.ps-list li > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.ps-need small,
+.ps-list small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.ps-specials {
+  width: min(440px, 100%);
+  margin-top: 18px;
+  text-align: left;
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: 6px;
+  padding: 0 16px;
+  box-shadow: 0 8px 22px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.08);
+}
+.ps-bench .ps-specials {
+  max-height: calc(100dvh - 330px);
+  min-height: 160px;
+  overflow-y: auto;
+}
+.ps-specials li + li {
+  border-top: 1px solid var(--paper-line);
+}
+.ps-specials button {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 30px;
+  align-items: center;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.ps-labels {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 44px;
+  padding-bottom: 8px;
+}
+.ps-printer {
+  position: relative;
+  width: 138px;
+  height: 262px;
+  overflow: hidden;
+  padding-top: 12px;
+}
+.ps-slot {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  height: 14px;
+  border-radius: 7px;
+  background: oklch(0.42 0.03 258);
+}
+.ps-roll {
+  margin: 0 10px;
+}
+.ps-mini {
+  display: grid;
+  gap: 7px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  height: 76px;
+  padding: 12px;
+  border-bottom: 1.5px dashed #c3cbdc;
+}
+.ps-mini b {
+  font: 500 13px var(--font-geist-mono), monospace;
+}
+.ps-mini i {
+  height: 3px;
+  background: #b9c1d3;
+  width: 80%;
+}
+.ps-mini i:last-child {
+  width: 55%;
+}
+
+.ps-carton {
+  position: relative;
+  width: min(430px, 100%);
+  min-height: 300px;
+  padding: 58px 20px 26px;
+  background: oklch(0.71 0.085 68);
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 10px 0 oklch(0.78 0.08 71), 0 22px 44px var(--lift);
+}
+.ps-tape {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 46px;
+  margin-left: -23px;
+  height: 58px;
+  background: oklch(0.86 0.05 82);
+  opacity: 0.9;
+}
+.ps-label {
+  position: relative;
+  width: min(300px, 100%);
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: 4px;
+  padding: 16px 18px 12px;
+  text-align: left;
+  font-size: 15px;
+  box-shadow: 0 1px 3px #0004;
+}
+.ps-label b {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.ps-label p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.ps-to {
+  font-size: 12px;
+  color: var(--paper-soft);
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+.ps-code {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 50px;
+  margin-top: 12px;
+  border-top: 1px solid var(--paper-line);
+}
+.ps-code input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  outline: 0;
+  font: 500 17px var(--font-geist-mono), monospace;
+  color: var(--paper-ink);
+  text-transform: uppercase;
+}
+.ps-code input::placeholder {
+  text-transform: none;
+  font: 400 15px var(--font-geist-sans), sans-serif;
+  color: #69739a;
+}
+.ps-code:focus-within {
+  border-color: var(--pen);
+  box-shadow: 0 -1px 0 var(--pen);
+}
+.ps-code > svg {
+  flex: 1;
+  height: 34px;
+  fill: var(--paper-ink);
+}
+/* The camera button comes from the shared scanner: on a paper label it takes the pen colour. */
+.ps-code button {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--pen);
+}
+.ps-beam {
+  position: absolute;
+  bottom: 8px;
+  width: 2px;
+  height: 48px;
+  background: #e2323b;
+}
+.ps-list {
+  width: min(430px, 100%);
+  margin-top: 18px;
+  text-align: left;
+  font-size: 14px;
+}
+.ps-list li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.ps-list b {
+  font: 500 13px var(--font-geist-mono), monospace;
+}
+.ps-send {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 15px;
+  background: var(--muted);
+}
+.ps-send:hover {
+  background: color-mix(in oklch, var(--muted) 80%, var(--foreground) 12%);
+}
+.ps-send svg {
+  width: 15px;
+  height: 15px;
+}
+.ps-line {
+  margin-top: 20px;
+  text-align: left;
+}
+.ps-line li {
+  position: relative;
+  padding: 0 0 16px 26px;
+  color: var(--muted-foreground);
+  line-height: 1.3;
+}
+.ps-line li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
+}
+.ps-line li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 5.5px;
+  top: 17px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+}
+.ps-line [data-done] {
+  color: var(--foreground);
+}
+.ps-line [data-done]::before {
+  background: var(--success);
+  box-shadow: none;
+}
+.ps-field {
+  height: 36px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--muted);
+  font-size: 14px;
+}
+.ps-number {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: min(340px, 100%);
+  margin-top: 4px;
+}
+
+/* Search */
+.ps-find {
+  position: relative;
+  width: 270px;
+}
+.ps-find > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 11px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.ps-find > label:focus-within {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.ps-find input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  outline: 0;
+  font-size: 14px;
+  color: var(--foreground);
+}
+.ps-find ul {
+  position: absolute;
+  z-index: 30;
+  top: 42px;
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border), 0 18px 44px var(--lift);
+  font-size: 14px;
+}
+.ps-find li > * {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 11px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+}
+.ps-find li > * > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.ps-find button:hover {
+  background: var(--muted);
+}
+
+/* Phones and small tablets: the paper fills the page and the bench comes up from the bottom. */
+.ps-chip {
+  display: none;
+}
+@media (max-width: 1159px) {
+  .ps-desk {
+    grid-template-columns: minmax(0, 560px);
+    justify-content: center;
+    padding-bottom: 88px;
+  }
+  .ps-bench {
+    display: none;
+  }
+  .ps-chip {
+    display: flex;
+    gap: 8px;
+    position: fixed;
+    z-index: 30;
+    left: 50%;
+    translate: -50% 0;
+    bottom: 20px;
+    height: 44px;
+    max-width: calc(100vw - 32px);
+    align-items: center;
+    padding: 0 20px;
+    border-radius: 22px;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 14px;
+    white-space: nowrap;
+    box-shadow: 0 12px 32px var(--lift);
+  }
+  .ps-chip b {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.ps-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: oklch(0 0 0 / 0.5);
+}
+.ps-tray {
+  position: fixed;
+  z-index: 46;
+  inset: auto 0 0;
+  max-width: 620px;
+  margin: 0 auto;
+  background: var(--background);
+  border-radius: 26px 26px 0 0;
+  outline: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+/* Colour below the tray while a finger pulls it up past its place. */
+.ps-tray::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  height: 300px;
+  background: var(--background);
+}
+.ps-grab {
+  display: block;
+  width: 100%;
+  height: 30px;
+  touch-action: none;
+}
+.ps-grab::before {
+  content: "";
+  display: block;
+  width: 38px;
+  height: 4px;
+  margin: 0 auto;
+  border-radius: 2px;
+  background: var(--border);
+}
+.ps-scroll {
+  max-height: calc(88dvh - 30px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 34px;
+  outline: 0;
+}
+@media (max-width: 767px) {
+  .ps-desk input,
+  .ps-tray input,
+  .ps-find input {
+    font-size: 16px;
+  }
+  .ps-pill,
+  .ps-ghost {
+    height: 40px;
+    border-radius: 20px;
+  }
+  .ps-step {
+    width: 40px;
+    height: 40px;
+  }
+  .ps-scrub,
+  .ps-field {
+    height: 40px;
+  }
+  .ps-link {
+    padding: 8px 0;
+  }
+  .ps-find {
+    width: 100%;
+  }
+  .ps-find > label {
+    height: 42px;
+  }
+  .ps-find ul {
+    top: 50px;
+    width: 100%;
+  }
+  .ps-corner button {
+    height: 36px;
+  }
+  .ps-top {
+    padding: 0 4px;
+  }
+  .ps-in {
+    padding: 16px 16px 20px;
+  }
+  .ps-row {
+    grid-template-columns: 38px minmax(0, 1fr) 40px repeat(2, 42px);
+    min-height: 64px;
+  }
+  /* The booklets go under the name, where they have room. */
+  .ps-books {
+    grid-area: 2 / 2 / auto / -1;
+    margin-top: 6px;
+  }
+  .ps-cols {
+    grid-template-columns: repeat(2, 42px);
+    font-size: 11px;
+  }
+  .ps-mark {
+    inset: 4px -8px;
+  }
+  .ps-foot {
+    grid-template-columns: minmax(0, 1fr) 128px;
+    gap: 10px;
+  }
+  .ps-foot dl {
+    grid-template-columns: 78px 1fr;
+    font-size: 13px;
+  }
+  .ps-dashed {
+    width: 100px;
+    height: 100px;
+    padding: 14px;
+  }
+  .ps-postmark {
+    width: 120px;
+    height: 120px;
+  }
+  .ps-stamper svg {
+    width: 74px;
+  }
+  .ps-labels {
+    gap: 18px;
+  }
+  .ps-labels .ps-pile {
+    zoom: 0.74;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ps-pill,
+  .ps-ghost {
+    transition: none;
+  }
+}

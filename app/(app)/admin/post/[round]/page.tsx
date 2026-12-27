@@ -1,53 +1,66 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PackingStation } from "@/components/post/packing-station";
 import { RoundWorkspace } from "@/components/post/round-workspace";
+import { PostingSheet } from "@/components/post/sheet/posting-sheet";
 import { requirePostAccess } from "@/lib/auth";
 import { uuid } from "@/lib/core/validation";
 import {
   getPackingSummary,
+  getPostLabelFits,
+  getPostLabelLayouts,
   getPostRound,
   getPostRoundAccess,
   getPostRoundLabels,
   getPostRoundStaff,
+  getSheetTabs,
 } from "@/lib/post/queries";
+import { DEFAULT_LAYOUT } from "@/lib/post/sheets";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Speed Post round" };
 
-export default async function PostRoundPage({ params, searchParams }: PageProps<"/admin/post/[round]">) {
+export default async function PostRoundPage({ params }: PageProps<"/admin/post/[round]">) {
   await requirePostAccess();
   const { round: id } = await params;
-  const { step } = await searchParams;
   if (!uuid.safeParse(id).success) notFound();
   const supabase = await createClient();
 
   const access = await getPostRoundAccess(supabase, id);
   if (!access || (!access.view && !access.pack && !access.label)) notFound();
 
-  // Pilot rounds open on the restricted Packing Station. Never fetch recipient data for pack-only staff.
+  // Rounds released from Prepare post open as a posting sheet. Never fetch recipient data for pack-only staff.
   if (access.pilot) {
     const summary = await getPackingSummary(supabase, id);
     if (!summary) notFound();
 
-    const [labels, staff, round, risksRes, learningRes] = await Promise.all([
+    const [labels, staff, round, tabs, risksRes, learningRes] = await Promise.all([
       access.label ? getPostRoundLabels(supabase, id) : Promise.resolve(null),
       access.edit ? getPostRoundStaff(supabase, id) : Promise.resolve(null),
       access.edit ? getPostRound(supabase, id) : Promise.resolve(null),
+      getSheetTabs(supabase, summary.round),
       access.edit ? supabase.rpc("post_round_risks", { p_round: id }) : Promise.resolve({ data: null }),
       access.edit ? supabase.rpc("post_risk_learning") : Promise.resolve({ data: null }),
     ]);
 
+    // Label designs and approved tight fits are only open to label staff while the round is packing.
+    const [layouts, fits] =
+      labels && access.status === "packing"
+        ? await Promise.all([getPostLabelLayouts(supabase), getPostLabelFits(supabase, labels.round.batch_id)])
+        : [[], []];
+
     return (
-      <PackingStation
+      <PostingSheet
+        key={id}
         access={access}
         initialSummary={summary}
         initialLabels={labels}
-        initialStaff={staff}
-        initialRound={round}
+        staff={staff}
+        round={round}
         risks={Object.fromEntries((risksRes.data ?? []).map((r) => [r.parcel_id, r.reason]))}
         learning={learningRes.data?.[0] ?? { resolved: 0, returned: 0, needed: 30 }}
-        initialStep={typeof step === "string" ? step : undefined}
+        layout={layouts[0]?.layout ?? DEFAULT_LAYOUT}
+        fits={fits}
+        tabs={tabs}
       />
     );
   }
