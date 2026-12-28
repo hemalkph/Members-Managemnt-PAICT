@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { Profile } from "@/lib/supabase/database.types";
 import { isCurrentRequestIdleExpired } from "@/lib/auth/idle-cookie";
 import { isAlHelper } from "@/lib/al-results/helper-check";
+import { onIssueTeam } from "@/lib/issues/team-check";
 import { hasAnyPage, pageAccess, pageNeedsTwoStep, type AccessLevel, type PageKey } from "@/lib/auth/page-access";
 import { isProfileComplete } from "@/lib/members/profile-completion";
 import { createClient } from "@/lib/supabase/server";
@@ -137,8 +138,8 @@ export async function requireAdmin(): Promise<Profile> {
 /** For the admin area: anyone who can open at least one admin page. */
 export async function requireAnyPage(): Promise<Profile> {
   const profile = await requireUser();
-  // A/L Results helpers have no admin page but open A/L Results (it checks them itself).
-  if (!hasAnyPage(profile) && !(await isAlHelper(profile))) redirect("/dashboard");
+  // A/L Results helpers and the Student issues team have no admin page but open theirs (each checks them itself).
+  if (!hasAnyPage(profile) && !(await isAlHelper(profile)) && !(await onIssueTeam(profile))) redirect("/dashboard");
   // Members: each admin page checks the code itself (requirePage), since some open without it.
   if (profile.is_admin) await requireTwoStepForAdminWork();
   return profile;

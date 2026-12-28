@@ -9,6 +9,7 @@ export const ACTIVITY_CATEGORIES = {
   tasks: { label: "Tasks & papers", prefixes: ["task.", "paper."] },
   students: { label: "Concession students", prefixes: ["student."] },
   marking: { label: "Marking", prefixes: ["marks.", "student_details."] },
+  issues: { label: "Student issues", prefixes: ["student_issue."] },
   fees: { label: "Fee reminders", prefixes: ["fee."] },
   security: { label: "Security", prefixes: ["two_step.", "member.password_reset", "payroll.exported", "payroll.bank_copied"] },
 } as const;
@@ -65,6 +66,8 @@ export function activityGroupLabel(action: string): string {
     case "marks":
     case "student_details":
       return "Marking";
+    case "student_issue":
+      return "Student issues";
     case "fee":
       return "Fee reminders";
     default:

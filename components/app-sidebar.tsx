@@ -92,15 +92,15 @@ export type SidebarUser = {
   pages: Record<PageKey, AccessLevel>;
 };
 
-/** Filled in after the menu paints: the avatar, work waiting for review, and tutes low or out of stock. */
-export type SidebarCounts = { avatarUrl: string | null; pendingReviews: number; tuteAlerts: number };
+/** Filled in after the menu paints: the avatar, work waiting for review, tutes low or out of stock, and students waiting for an answer. */
+export type SidebarCounts = { avatarUrl: string | null; pendingReviews: number; tuteAlerts: number; studentIssues: number };
 
 export function AppSidebar({ user: base, counts }: { user: SidebarUser; counts: Promise<SidebarCounts> }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   // Read in an effect, not with use(): suspending the sidebar would hydrate it after the phone
   // check has switched it to the drawer, so the server's markup would not match.
-  const [extra, setExtra] = useState<SidebarCounts>({ avatarUrl: null, pendingReviews: 0, tuteAlerts: 0 });
+  const [extra, setExtra] = useState<SidebarCounts>({ avatarUrl: null, pendingReviews: 0, tuteAlerts: 0, studentIssues: 0 });
   useEffect(() => {
     let live = true;
     counts.then(
@@ -112,14 +112,16 @@ export function AppSidebar({ user: base, counts }: { user: SidebarUser; counts: 
     };
   }, [counts]);
   const user = { ...base, avatarUrl: extra.avatarUrl ?? base.avatarUrl };
-  const { pendingReviews, tuteAlerts } = extra;
+  const { pendingReviews, tuteAlerts, studentIssues } = extra;
 
   const adminNav: NavItem[] = getAdminNav(user.pages).map((item) =>
     item.href === "/admin/review"
       ? { ...item, badge: pendingReviews }
       : item.href === "/admin/tutes"
         ? { ...item, badge: tuteAlerts }
-        : item,
+        : item.href === "/admin/issues"
+          ? { ...item, badge: studentIssues }
+          : item,
   );
 
   /** Marks that could not be sent when signing out. */
