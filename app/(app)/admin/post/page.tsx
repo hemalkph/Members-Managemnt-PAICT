@@ -1,176 +1,131 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
-import { ArrowRightIcon, PackageIcon, TruckIcon } from "lucide-react";
+import { ArrowLeftIcon, TruckIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { MonthSelect } from "@/components/month-select";
 import { PageHeader } from "@/components/page-header";
-import { PageSkeleton } from "@/components/page-skeleton";
-import { PreparePost, type PrepareTab } from "@/components/post/prepare-post";
-import { PostWorkspace } from "@/components/post/post-workspace";
-import { BatchSelect } from "@/components/tutes/batch-select";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SheetNav } from "@/components/post/desk/nav";
+import { MySheets } from "@/components/post/desk/my-sheets";
+import { PrepareDesk } from "@/components/post/desk/desk";
+import { DraftLabels } from "@/components/post/draft-labels";
+import { monthTabs, RoundSheet } from "@/components/post/round-sheet";
+import { Button } from "@/components/ui/button";
 import { requirePostAccess } from "@/lib/auth";
 import { isMonthKey, monthLabel, todayISO } from "@/lib/core/month";
 import { previewPost } from "@/lib/post/contents";
-import { getMyPostRounds, getPostMonth, getPostOverview, getPostRows, getPostTutes, type PostRowFilter } from "@/lib/post/queries";
-import { getTuteBatches } from "@/lib/tutes/queries";
+import { getMyPostRounds, getPostOverview, getPostRows, getPostSheets, getPostTutes } from "@/lib/post/queries";
 import { createClient } from "@/lib/supabase/server";
+import { getTuteBatches } from "@/lib/tutes/queries";
 
 export const metadata: Metadata = { title: "Speed Post" };
 
-function param(value: string | string[] | undefined) {
-  return (Array.isArray(value) ? value[0] : value) ?? "";
-}
+const param = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
 
+/** Speed Post opens on the sheet that has work on it, so nobody has to look for it. */
 export default async function PostPage({ searchParams }: PageProps<"/admin/post">) {
-  const { profile, post, canPack, canLabel } = await requirePostAccess();
+  const { profile, post } = await requirePostAccess();
   const sp = await searchParams;
   const supabase = await createClient();
 
-  // Packing or label-only staff land straight on the rounds assigned to them — never on Prepare post.
+  // Packing and label staff see only the sheets they were given.
   if (post === "none") {
-    const assigned = await getMyPostRounds(supabase);
-    const dutyLabel = (d: "pack" | "label") => (d === "pack" ? "Packing" : "Labels and numbers");
-    return (
-      <div className="space-y-4">
-        <PageHeader
-          title="Speed Post"
-          description={
-            canPack && canLabel
-              ? "Your assigned rounds for bulk packing, printing labels and scanning tracking numbers."
-              : canPack
-                ? "Your assigned rounds for bulk packing. Open a round to see trays, books and rack locations."
-                : "Your assigned rounds for printing labels and recording Speed Post tracking numbers."
+    const mine = await getMyPostRounds(supabase);
+    if (mine.length === 1)
+      return (
+        <RoundSheet
+          supabase={supabase}
+          id={mine[0].id}
+          nav={
+            <p className="text-muted-foreground text-sm">
+              {mine[0].batch}, {monthLabel(mine[0].month)}
+            </p>
           }
         />
-        {assigned.length === 0 ? (
-          <EmptyState
-            icon={PackageIcon}
-            title="No rounds assigned to you right now"
-            description="When a Speed Post coordinator assigns you to a released round, it will show up here."
-          />
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {assigned.map((r) => (
-              <Link key={r.id} href={`/admin/post/${r.id}`} className="group">
-                <Card className="group-hover:border-primary/40 gap-2 transition-colors">
-                  <CardHeader className="flex flex-row items-center justify-between gap-3">
-                    <CardTitle className="text-base">
-                      {r.batch} · {monthLabel(r.month)} {r.kind === "main" ? "main round" : "top-up"}
-                    </CardTitle>
-                    <Badge variant="warning">{r.status === "handed_over" ? "Add numbers" : "Packing"}</Badge>
-                  </CardHeader>
-                  <CardContent className="text-muted-foreground flex items-center justify-between gap-3 text-sm">
-                    <div className="flex flex-wrap gap-1.5">
-                      {r.duties.map((d) => (
-                        <Badge key={d} variant="secondary">
-                          {dutyLabel(d)}
-                        </Badge>
-                      ))}
-                    </div>
-                    <ArrowRightIcon className="size-4 shrink-0" />
-                  </CardContent>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-    );
+      );
+    return <MySheets sheets={mine} />;
   }
 
   const canEdit = post === "edit";
-
   const batches = await getTuteBatches(supabase);
-  const requestedBatch = param(sp.batch);
-  const batchId = batches.some((b) => b.id === requestedBatch)
-    ? requestedBatch
-    : (batches.find((b) => b.isActive)?.id ?? batches[0]?.id ?? "");
-  const month = isMonthKey(param(sp.month)) ? param(sp.month) : todayISO().slice(0, 7);
-
-  const header = (
-    <PageHeader
-      title="Speed Post"
-      description="Post each month's tutes: upload the Speed Post list, build a round, pack, scan tracking numbers, hand over."
-      actions={
-        batches.length > 0 && (
-          <>
-            <BatchSelect batches={batches} value={batchId} />
-            <MonthSelect value={month} calendar />
-          </>
-        )
-      }
-    />
-  );
-
-  if (!batchId) {
+  const batchId = (batches.find((b) => b.id === param(sp.batch)) ?? batches.find((b) => b.isActive) ?? batches[0])?.id;
+  if (!batchId)
     return (
       <div className="space-y-4">
-        {header}
+        <PageHeader title="Speed Post" />
         <EmptyState icon={TruckIcon} title="No batches yet" description="Add a batch in Batches & exams first." />
       </div>
     );
+
+  const today = todayISO().slice(0, 7);
+  const asked = isMonthKey(param(sp.month)) ? param(sp.month) : null;
+  const sheets = await getPostSheets(supabase, batchId);
+  let month = asked ?? today;
+  let overview = await getPostOverview(supabase, batchId, month);
+  // Early in a month, last month's round may still be on the packing table.
+  if (!asked && !overview.draft && !sheets.some((s) => s.month === today)) {
+    const packing = sheets.find((s) => s.status === "packing");
+    if (packing) {
+      month = packing.month;
+      overview = await getPostOverview(supabase, batchId, month);
+    }
   }
 
-  // Batches in the Speed Post pilot prepare by class card and release a reviewed draft.
-  if (batches.find((b) => b.id === batchId)?.postPilot) {
-    const tab = (["lists", "review", "specials", "labels"] as const).find((t) => t === param(sp.tab)) ?? "lists";
-    const filter = (["all", "issues", "matches", "homes", "new", "specials", "holds", "removed"] as const).find((f) => f === param(sp.filter)) ?? "all";
+  const draft = overview.draft?.state === "open" ? overview.draft : null;
+  const rows = draft ? (await getPostRows(supabase, draft.id, { limit: 5000 })).rows : [];
+  const own = sheets.filter((s) => s.month === month);
+  const want = param(sp.sheet);
+  const round = own.find((s) => s.status === "packing") ?? (rows.length ? undefined : own.at(-1));
+  const nav = <SheetNav batches={batches} batchId={batchId} month={month} sheets={sheets} />;
+  const here = `/admin/post?batch=${batchId}&month=${month}&sheet=draft`;
+
+  if (round && want !== "draft" && want !== "labels") return <RoundSheet supabase={supabase} id={round.id} nav={nav} />;
+
+  const [preview, removed, tutes] = await Promise.all([
+    draft && rows.length ? previewPost(supabase, draft.id) : null,
+    // shortcut: every student of the sheet is read at once, page through them above 5000 a month.
+    draft ? getPostRows(supabase, draft.id, { filter: "removed", limit: 5000 }) : null,
+    getPostTutes(supabase),
+  ]);
+
+  if (draft && want === "labels")
     return (
-      <div className="space-y-4">
-        {header}
-        <Suspense key={`${batchId}-${month}`} fallback={<PageSkeleton cards={4} layout="list" />}>
-          <PrepareSection batchId={batchId} month={month} canEdit={canEdit} canLinkStock={profile.is_main_admin} tab={tab} filter={filter} />
-        </Suspense>
+      <div className="space-y-5">
+        <PageHeader
+          leading={
+            <Button asChild size="icon" variant="ghost" aria-label="Back to the sheet">
+              <Link href={here}>
+                <ArrowLeftIcon />
+              </Link>
+            </Button>
+          }
+          title={<h1 className="text-xl font-medium tracking-tight">Labels</h1>}
+          description={`${monthLabel(month)}, before packing starts`}
+        />
+        <DraftLabels
+          draftId={draft.id}
+          batchId={batchId}
+          revision={draft.revision}
+          canEdit={canEdit}
+          parcels={preview?.totals.parcels ?? 0}
+          canEditSender={canEdit}
+        />
       </div>
     );
-  }
 
-  const data = await getPostMonth(supabase, batchId, month);
-
+  const tabs = monthTabs(sheets, batchId, month, false);
   return (
-    <div className="space-y-4">
-      {header}
-      <PostWorkspace {...data} batchId={batchId} month={month} canEdit={canEdit} tab={param(sp.tab) === "addresses" ? "addresses" : "rounds"} />
-    </div>
-  );
-}
-
-async function PrepareSection({
-  batchId,
-  month,
-  canEdit,
-  canLinkStock,
-  tab,
-  filter,
-}: {
-  batchId: string;
-  month: string;
-  canEdit: boolean;
-  canLinkStock: boolean;
-  tab: PrepareTab;
-  filter: PostRowFilter;
-}) {
-  const supabase = await createClient();
-  const [overview, tutes] = await Promise.all([getPostOverview(supabase, batchId, month), getPostTutes(supabase)]);
-  const draftId = overview.draft?.id;
-  const [preview, firstRows] = draftId
-    ? await Promise.all([previewPost(supabase, draftId), tab === "review" ? getPostRows(supabase, draftId, { filter }) : null])
-    : [null, null];
-  return (
-    <PreparePost
-      overview={overview}
-      preview={preview}
-      firstRows={firstRows}
-      tutes={tutes}
+    <PrepareDesk
+      key={`${batchId} ${month} ${overview.has_main}`}
+      batches={batches}
       batchId={batchId}
       month={month}
+      sheets={sheets}
+      tabs={[...tabs, { id: "draft", label: overview.has_main ? "New top-up" : monthLabel(month).split(" ")[0] }]}
+      overview={overview}
+      preview={preview}
+      rows={removed ? [...rows, ...removed.rows] : rows}
+      tutes={tutes}
       canEdit={canEdit}
-      canLinkStock={canLinkStock}
-      tab={tab}
-      filter={filter}
+      canLinkStock={profile.is_main_admin}
     />
   );
 }

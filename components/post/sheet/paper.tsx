@@ -28,6 +28,27 @@ const shortDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "nume
 /** Four booklets fit beside the name; a longer list shows three and counts the rest. */
 const fits = (n: number) => (n > 4 ? 3 : n);
 
+export type SheetTab = { id: string; label: string; href?: string };
+
+/** The tabs sticking out above the paper. */
+export function PaperTabs({ tabs, here }: { tabs: SheetTab[]; here: string }) {
+  return (
+    <nav className="ps-tabs" aria-label="Sheets this month">
+      {tabs.map((t) =>
+        t.id === here ? (
+          <span key={t.id} aria-current="page">
+            {t.label}
+          </span>
+        ) : (
+          <Link key={t.id} href={t.href ?? `/admin/post/${t.id}`}>
+            {t.label}
+          </Link>
+        ),
+      )}
+    </nav>
+  );
+}
+
 /** The posting sheet. Everything else on the page follows it, and the yellow mark says what is next. */
 export function Paper({
   tabs,
@@ -46,7 +67,7 @@ export function Paper({
   stamp,
   spotRef,
 }: {
-  tabs: { id: string; label: string }[];
+  tabs: SheetTab[];
   roundId: string;
   /** "Dec 26" */
   month: string;
@@ -72,19 +93,7 @@ export function Paper({
   return (
     <LayoutGroup id="posting-sheet">
       <div className="ps-top">
-        <nav className="ps-tabs" aria-label="Sheets this month">
-          {tabs.map((t) =>
-            t.id === roundId ? (
-              <span key={t.id} aria-current="page">
-                {t.label}
-              </span>
-            ) : (
-              <Link key={t.id} href={`/admin/post/${t.id}`}>
-                {t.label}
-              </Link>
-            ),
-          )}
-        </nav>
+        <PaperTabs tabs={tabs} here={roundId} />
         <div className="ps-corner">{corner}</div>
       </div>
       <div className="ps-paper">

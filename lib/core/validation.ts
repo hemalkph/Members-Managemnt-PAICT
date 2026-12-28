@@ -1098,17 +1098,13 @@ export const tuteCountSchema = z.object({
 });
 export type TuteCountInput = z.input<typeof tuteCountSchema>;
 
-export const tuteIssueSchema = z
-  .object({
-    tute_id: uuid,
-    qty: copies("Copies"),
-    kind: z.enum(["class_issue", "damaged"]),
-    class_id: uuid.nullable().default(null),
-    month: monthKey,
-    note: optionalText(300, "Note").default(""),
-  })
-  .refine((v) => v.kind !== "class_issue" || v.class_id, { message: "Pick the class", path: ["class_id"] });
-export type TuteIssueInput = z.input<typeof tuteIssueSchema>;
+export const tuteDamagedSchema = z.object({
+  tute_id: uuid,
+  qty: copies("Copies"),
+  month: monthKey,
+  note: optionalText(300, "Note").default(""),
+});
+export type TuteDamagedInput = z.input<typeof tuteDamagedSchema>;
 
 /** Count all: one shelf count per tute (blank rows are left out by the page). */
 export const tuteCountManySchema = z
@@ -1117,16 +1113,42 @@ export const tuteCountManySchema = z
   .max(300);
 export type TuteCountManyInput = z.input<typeof tuteCountManySchema>;
 
-/** Hand out by class: copies of several tutes given to one class in a month. */
-export const tuteHandOutSchema = z.object({
-  class_id: uuid,
-  month: monthKey,
-  items: z
-    .array(z.object({ tute_id: uuid, qty: copies("Copies") }))
-    .min(1, "Enter copies for at least one tute")
-    .max(100),
+const classMonth = { class_id: uuid, month: monthKey };
+/** Ticking names in a class folder. */
+export const tuteGiveSchema = z.object({
+  ...classMonth,
+  students: z.array(uuid).min(1, "Choose a student").max(5000),
+  request_id: uuid,
 });
-export type TuteHandOutInput = z.input<typeof tuteHandOutSchema>;
+export type TuteGiveInput = z.input<typeof tuteGiveSchema>;
+
+/** A class without a list: count the room. */
+export const tuteGiveHeadsSchema = z.object({
+  ...classMonth,
+  tute_ids: z.array(uuid).min(1, "Put a tute in this class first").max(50),
+  heads: z.number().int().min(1, "Count at least 1 student").max(5000, "That is too many students"),
+  request_id: uuid,
+});
+export type TuteGiveHeadsInput = z.input<typeof tuteGiveHeadsSchema>;
+
+export const tuteClassTuteSchema = z.object({ ...classMonth, tute_id: uuid });
+export type TuteClassTuteInput = z.input<typeof tuteClassTuteSchema>;
+export const tuteLaterSchema = tuteClassTuteSchema.extend({ later: z.boolean() });
+export type TuteLaterInput = z.input<typeof tuteLaterSchema>;
+
+/** One student's tutes, or everything one tap gave. */
+export const tuteTakeBackSchema = z.object({ ...classMonth, student: uuid.optional(), request_id: uuid.optional() });
+export type TuteTakeBackInput = z.input<typeof tuteTakeBackSchema>;
+
+export const tuteFindSchema = z.object({ month: monthKey, text: z.string().trim().min(2).max(60) });
+
+/** Copies that came without an order in the app. */
+export const tuteArrivedSchema = z.object({
+  tute_id: uuid,
+  qty: copies("Copies"),
+  cost: z.coerce.number().min(0, "Cost can't be negative").max(100000000).nullable().default(null),
+});
+export type TuteArrivedInput = z.input<typeof tuteArrivedSchema>;
 
 export const tuteSaveSchema = z.object({
   id: uuid.optional(),
@@ -1153,15 +1175,14 @@ export const tutePrinterSchema = z.object({
 });
 export type TutePrinterInput = z.input<typeof tutePrinterSchema>;
 
-export const tutePrintJobSchema = z.object({
-  tute_id: uuid,
-  qty: copies("Copies"),
+/** One order paper: several tutes to one printer. */
+export const tuteOrderSchema = z.object({
+  items: z.array(z.object({ tute_id: uuid, qty: copies("Copies") })).min(1, "Tick a tute to order").max(100),
   printer_id: uuid.nullable().default(null),
   due_date: isoDate.nullable().default(null),
-  cost: z.coerce.number().min(0, "Cost can't be negative").max(100000000).nullable().default(null),
   note: optionalText(300, "Note").default(""),
 });
-export type TutePrintJobInput = z.input<typeof tutePrintJobSchema>;
+export type TuteOrderInput = z.input<typeof tuteOrderSchema>;
 
 export const tutePrintJobUpdateSchema = z.object({
   id: uuid,
@@ -1211,33 +1232,6 @@ export type TutePlaceInput = z.input<typeof tutePlaceSchema>;
 // ---------------------------------------------------------------------------
 // Speed Post (Phase 3)
 // ---------------------------------------------------------------------------
-export const postAddressSchema = z.object({
-  student_key: z.string().trim().min(2).max(200),
-  address: trimmed(1, 500, "Address"),
-  checked: z.boolean().default(true),
-});
-export type PostAddressInput = z.input<typeof postAddressSchema>;
-
-/** One student on an uploaded Speed Post list (the address is saved privately). */
-const postListRowSchema = z.object({
-  student_key: trimmed(2, 200, "Student key"),
-  full_name: trimmed(1, 150, "Student name"),
-  whatsapp: z
-    .string()
-    .regex(/^[0-9]{9,15}$/)
-    .nullable(),
-  address: optionalText(500, "Address").default(""),
-  district: optionalText(100, "District").default(""),
-});
-
-export const postListUploadSchema = z.object({
-  class_id: z.uuid("Choose a class"),
-  month: monthKey,
-  file_name: importFileName,
-  rows: z.array(postListRowSchema).min(1, "The list has no students").max(5000, "At most 5,000 students"),
-});
-export type PostListUploadInput = z.input<typeof postListUploadSchema>;
-
 export const postCardSchema = z.object({
   id: uuid.nullable().default(null),
   batch_id: uuid,
@@ -1354,6 +1348,7 @@ export const postReleaseSchema = z.object({
   revision: z.number().int().min(0),
   fingerprint: z.string().regex(/^[0-9a-f]{32}$/),
   request_id: uuid,
+  confirm: z.boolean().default(false),
 });
 export type PostReleaseInput = z.input<typeof postReleaseSchema>;
 
@@ -1364,12 +1359,6 @@ export const postRowsPickSchema = z.object({
   yes: z.boolean(),
 });
 export type PostRowsPickInput = z.input<typeof postRowsPickSchema>;
-
-export const postListDeleteSchema = z.object({ class_id: uuid, month: monthKey });
-export type PostListDeleteInput = z.input<typeof postListDeleteSchema>;
-
-export const postRoundBuildSchema = z.object({ batch_id: uuid, month: monthKey, kind: z.enum(["main", "top_up"]) });
-export type PostRoundBuildInput = z.input<typeof postRoundBuildSchema>;
 
 /** What the post office prints: 13 characters, or the 6 digit reference on the receipt. */
 export const TRACKING_NUMBER = /^([A-Z]{2}\d{9}[A-Z]{2}|\d{6})$/;

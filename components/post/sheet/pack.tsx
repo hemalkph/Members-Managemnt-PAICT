@@ -8,8 +8,8 @@ import { SlidingNumber } from "@/components/animate-ui/components/texts/sliding-
 import { Booklet, PenTick, SOFT, undoToast } from "@/components/paper/kit";
 import { Box } from "@/components/post/sheet/parcels";
 import { spoken, type Row } from "@/components/post/sheet/paper";
-import { attempt } from "@/components/post/sheet/use-print";
 import { claimPostTrayAction, savePostPackedAction, undoPostPackedAction } from "@/lib/actions/post";
+import { attempt } from "@/lib/core/action-result";
 import { trayLetter } from "@/lib/post/contents";
 import type { PackingTray, TrayState } from "@/lib/post/queries";
 

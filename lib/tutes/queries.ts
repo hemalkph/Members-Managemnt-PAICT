@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { monthKeyToDate } from "@/lib/core/month";
 import { signedTuteCoverUrls } from "@/lib/core/storage";
-import type { RackPlace } from "@/lib/tutes/rack";
 import type {
   Database,
   TuteForecastMethod,
@@ -11,6 +10,9 @@ import type {
 } from "@/lib/supabase/database.types";
 
 type Client = SupabaseClient<Database>;
+
+/** Where a tute stands in the store room: shelf label and bay. */
+export type TutePlace = { shelf: string; slot: number | null };
 
 export type TutePrinter = { id: string; name: string; phone: string; notes: string; usualDays: number; isActive: boolean };
 
@@ -55,8 +57,8 @@ export type TuteForecastCheck = {
 };
 
 export async function getTuteBatches(supabase: Client) {
-  const { data } = await supabase.from("batches").select("id, name, is_active, sort_order, post_pilot").order("sort_order").order("name");
-  return (data ?? []).map((b) => ({ id: b.id, name: b.name, isActive: b.is_active, postPilot: b.post_pilot }));
+  const { data } = await supabase.from("batches").select("id, name, is_active, sort_order").order("sort_order").order("name");
+  return (data ?? []).map((b) => ({ id: b.id, name: b.name, isActive: b.is_active }));
 }
 
 /** Signed cover links by tute id, chained onto its query so signing runs alongside the other queries. */
@@ -77,10 +79,12 @@ export async function coverUrlsFor(
   return urls;
 }
 
-/** Everything the Tute stock page shows for one month (one shelf for every batch). */
+/** Everything the Tute stock page shows for one month: the class folders and one shelf for every batch. */
 export async function getTuteWorkspace(supabase: Client, month: string) {
-  const [stock, jobs, printers, moves, directory, report, held, pace, papers, classes, covers, placed] = await Promise.all([
+  const [stock, board, slips, jobs, printers, moves, directory, report, held, pace, papers, coverUrls, placed] = await Promise.all([
     supabase.rpc("tute_stock_summary", { p_month: monthKeyToDate(month) }),
+    supabase.rpc("tute_give_board", { p_month: monthKeyToDate(month) }),
+    supabase.rpc("tute_slips_list"),
     supabase
       .from("tute_print_jobs")
       .select("*, class_tutes!inner(name)")
@@ -90,6 +94,8 @@ export async function getTuteWorkspace(supabase: Client, month: string) {
     supabase
       .from("tute_stock_moves")
       .select("*, class_tutes!inner(name), fee_classes(name)")
+      // Copies given by name have a slip number and are listed as slips.
+      .or("kind.neq.class_issue,ref_id.is.null")
       .order("created_at", { ascending: false })
       .limit(300),
     supabase.rpc("team_directory"),
@@ -97,30 +103,28 @@ export async function getTuteWorkspace(supabase: Client, month: string) {
     supabase.from("tute_stock_reservations").select("tute_id, qty").eq("status", "active"),
     supabase.rpc("tute_pace_status"),
     supabase.rpc("tute_paper_options"),
-    supabase.from("fee_classes").select("id, name, batches(name)").eq("is_active", true).order("name"),
     coverUrlsFor(supabase, supabase.from("class_tutes").select("id, cover_path").not("cover_path", "is", null)),
     supabase.from("class_tutes").select("id, rack_shelf, rack_slot").not("rack_shelf", "is", null),
   ]);
-  if (stock.error) throw new Error(stock.error.message);
-  const coverUrls = covers;
+  const failed = stock.error ?? board.error ?? slips.error;
+  if (failed) throw new Error(failed.message);
 
   const nameById = new Map((directory.data ?? []).map((p) => [p.id, p.name]));
   // Copies held for Speed Post rounds that aren't handed over yet.
   const reserved: Record<string, number> = {};
   for (const r of held.data ?? []) reserved[r.tute_id] = (reserved[r.tute_id] ?? 0) + r.qty;
-  // Store-room places; empty (no "Shelf places" grouping) if the load fails.
-  const rackPlaces: Record<string, RackPlace> = {};
-  for (const p of placed.data ?? []) if (p.rack_shelf) rackPlaces[p.id] = { shelf: p.rack_shelf, slot: p.rack_slot };
+  const places: Record<string, TutePlace> = {};
+  for (const p of placed.data ?? []) if (p.rack_shelf) places[p.id] = { shelf: p.rack_shelf, slot: p.rack_slot };
 
   return {
     stock: (stock.data ?? []) as TuteStockRow[],
+    classes: board.data ?? [],
+    slips: slips.data ?? [],
     reserved,
     coverUrls,
-    rackPlaces,
+    places,
     /** Paper Library tutes a catalog tute can be linked to (for "PDF ready"). */
     papers: papers.data ?? [],
-    /** Active classes in every batch (for optional one-step scheduling when creating a tute). */
-    classes: (classes.data ?? []).map((c) => ({ id: c.id, name: c.name, batch: c.batches?.name ?? "" })),
     /** Past class-months the mid-month forecast has learned from, and how many it needs. */
     pace: pace.data?.[0] ?? { samples: 0, needed: 4 },
     report: (report.data ?? []).map(
@@ -171,7 +175,7 @@ export async function getTuteWorkspace(supabase: Client, month: string) {
         month: m.month,
         note: m.note,
         flag: m.flag,
-        by: (m.created_by && nameById.get(m.created_by)) || "—",
+        by: (m.created_by && nameById.get(m.created_by)) || "",
         createdAt: m.created_at,
       }),
     ),

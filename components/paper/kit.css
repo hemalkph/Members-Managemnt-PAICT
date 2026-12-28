@@ -19,6 +19,14 @@
   background: linear-gradient(90deg, oklch(0.44 0.13 var(--b)) 0 9%, oklch(0.52 0.14 var(--b)) 9% 11%, oklch(0.58 0.15 var(--b)) 11%);
   box-shadow: 1.5px 1.5px 0 oklch(0.93 0.01 90), 2.5px 2.5px 0 oklch(0.78 0.02 90), 0 3px 8px var(--lift);
 }
+.pk-book > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #0002;
+}
 .pk-book > span {
   position: relative;
   top: 22%;
@@ -64,4 +72,270 @@
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* The class folder: a raised tab, booklets standing inside, a front flap that tips open. */
+.pk-fold {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  container-type: inline-size;
+  perspective: 700px;
+}
+.pk-fold > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: oklch(0.6 0.105 var(--h));
+}
+.pk-fold-in {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.pk-fold-in > span {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  width: 29cqw;
+  transform-origin: 50% 90%;
+}
+.pk-fold-in .pk-book {
+  width: 100% !important;
+}
+.pk-flap {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0;
+  height: 66%;
+  border-radius: 4cqw 4cqw 7cqw 7cqw;
+  background: oklch(0.77 0.115 var(--h));
+  box-shadow: inset 0 1px 0 oklch(0.88 0.09 var(--h)), 0 -4px 12px oklch(0.3 0.06 var(--h) / 0.3);
+  transform-origin: 50% 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 6.5cqw 7cqw;
+  text-align: left;
+}
+.pk-flap > span:first-child {
+  font-size: clamp(11px, 8.6cqw, 17px);
+  line-height: 1.15;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: oklch(0.27 0.07 var(--h));
+  overflow-wrap: anywhere;
+}
+/* The rubber stamp on a finished folder. */
+.pk-done {
+  position: absolute;
+  right: 8%;
+  top: 14%;
+  border: 1.5px solid;
+  border-radius: 2cqw;
+  padding: 0 3.5cqw;
+  font: 500 8cqw/1.35 var(--font-geist-mono), monospace;
+  color: oklch(0.33 0.09 155);
+  mix-blend-mode: multiply;
+}
+.pk-fold-mark {
+  width: 30px;
+  height: 25px;
+  display: block;
+  overflow: visible;
+}
+.pk-m-back {
+  fill: oklch(0.9 0.02 var(--h));
+  stroke: oklch(0.66 0.05 var(--h));
+  stroke-width: 1;
+}
+.pk-m-flap {
+  fill: oklch(0.95 0.012 var(--h));
+  stroke: oklch(0.66 0.05 var(--h));
+  stroke-width: 1;
+}
+.pk-m-list {
+  fill: #fff;
+  stroke: #c5ccdc;
+  stroke-width: 0.8;
+}
+.pk-fold-mark[data-full] .pk-m-back {
+  fill: oklch(0.6 0.105 var(--h));
+  stroke: none;
+}
+.pk-fold-mark[data-full] .pk-m-flap {
+  fill: oklch(0.77 0.115 var(--h));
+  stroke: none;
+}
+
+/* Which month */
+.pk-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pk-month > a,
+.pk-month > button {
+  height: 28px;
+  min-width: 28px;
+  border-radius: 9px;
+  display: inline-grid;
+  place-items: center;
+}
+.pk-month > button {
+  padding: 0 8px;
+  color: var(--foreground);
+}
+.pk-month > :is(a, button):hover,
+.pk-month > button[data-state="open"] {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+/* Small things that open under what was pressed. */
+.pk-menu {
+  z-index: 50;
+  min-width: 208px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+  box-shadow: 0 0 0 1px var(--border), 0 18px 44px var(--lift);
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin));
+  animation: pk-grow 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+@keyframes pk-grow {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+.pk-menu [role^="menuitem"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  outline: 0;
+  cursor: pointer;
+}
+.pk-menu [data-highlighted] {
+  background: var(--muted);
+}
+.pk-menu small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.pk-menu [role="separator"] {
+  height: 1px;
+  margin: 5px 10px;
+  background: var(--border);
+}
+
+/* The year's sheets, one small sheet a month. */
+.pk-year {
+  width: 288px;
+  padding: 12px;
+}
+.pk-year > p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pk-year > p b {
+  font-weight: 500;
+}
+.pk-year > p button {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.pk-year > p button:hover {
+  background: var(--muted);
+}
+.pk-year ul {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 6px;
+}
+.pk-year li a {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 9px 0 6px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.pk-year li a:hover,
+.pk-year li a[aria-current] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.pk-year li a > span {
+  position: relative;
+  width: 34px;
+  height: 42px;
+  padding: 11px 6px 0;
+  border-radius: 3px;
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  border: 1.3px dashed var(--border);
+}
+.pk-year li i {
+  height: 2px;
+  background: none;
+}
+.pk-year li a:not([data-state="none"]) > span {
+  border: 0;
+  background: var(--paper);
+  box-shadow: 0 2px 6px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.12);
+}
+.pk-year li a:not([data-state="none"]) i {
+  background: #b9c1d3;
+}
+.pk-year li a[data-state="packing"] i:nth-child(2) {
+  background: #ffe45c;
+  height: 6px;
+  margin: -2px;
+}
+.pk-year li a[data-state="posted"] > span::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.5px solid #2b408f;
+}
+@media (max-width: 767px) {
+  .pk-month > a,
+  .pk-month > button {
+    height: 36px;
+    min-width: 36px;
+  }
+  .pk-year > p button {
+    width: 40px;
+    height: 40px;
+  }
+  .pk-menu [role^="menuitem"] {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-menu {
+    animation: none;
+  }
 }

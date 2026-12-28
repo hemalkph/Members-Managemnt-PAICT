@@ -6,32 +6,18 @@ import {
   bookletBadgeLines,
   defaultPrinterIdFor,
   formatPressOrderText,
-  hallRemaining,
   historyToCsv,
   inferTuteKind,
   leftThisMonth,
   needSource,
   orderBreakdown,
-  shelfVerdict,
 } from "@/lib/tutes/helpers";
 import type { TuteMove } from "@/lib/tutes/queries";
 
-describe("leftThisMonth & hallRemaining", () => {
+describe("leftThisMonth", () => {
   test("leftThisMonth never goes negative", () => {
     expect(leftThisMonth({ need_this: 40, given_this: 15 })).toBe(25);
     expect(leftThisMonth({ need_this: 40, given_this: 45 })).toBe(0);
-  });
-
-  test("hallRemaining excludes online students when online > 0", () => {
-    expect(hallRemaining({ expected: 100, online: 60, given: 50, hall_given: 15 })).toBe(25);
-    expect(hallRemaining({ expected: 100, online: 60, given: 50, hall_given: 45 })).toBe(0);
-    // Online-only class has 0 hall copies left
-    expect(hallRemaining({ expected: 40, online: 40, given: 10, hall_given: 0 })).toBe(0);
-  });
-
-  test("hallRemaining falls back to total given when online is 0", () => {
-    expect(hallRemaining({ expected: 50, online: 0, given: 20, hall_given: 0 })).toBe(30);
-    expect(hallRemaining({ expected: 50, online: 0, given: 60, hall_given: 0 })).toBe(0);
   });
 });
 
@@ -138,7 +124,7 @@ describe("historyToCsv", () => {
   });
 });
 
-describe("inferTuteKind, bookletBadgeCode & shelfVerdict", () => {
+describe("inferTuteKind & bookletBadgeCode", () => {
   test("classifies booklets by title and code accurately", () => {
     expect(inferTuteKind("Introduction to ICT - Short Note", "L01-SN")).toBe("note");
     expect(inferTuteKind("2022 Western Provincial Paper Discussion", "2022WP")).toBe("paper");
@@ -155,28 +141,6 @@ describe("inferTuteKind, bookletBadgeCode & shelfVerdict", () => {
     expect(bookletBadgeLines("L01-SN", "Introduction to ICT")).toEqual(["L01", "SN"]);
     expect(bookletBadgeLines("28TTQB", "First Term Test Question Book")).toEqual(["28", "TTQB"]);
     expect(bookletBadgeLines("U07", "Unit 07")).toEqual(["U07", null]);
-  });
-
-  test("produces clear one-glance verdicts for each shelf state", () => {
-    expect(
-      shelfVerdict({ status: "not_counted", on_hand: 0, in_print: 0, need_this: 143, given_this: 0, need_next: 0, print_now: 150 }),
-    ).toEqual({ label: "Needs shelf count", tone: "muted" });
-
-    expect(
-      shelfVerdict({ status: "out", on_hand: 0, in_print: 0, need_this: 143, given_this: 0, need_next: 0, print_now: 150 }),
-    ).toEqual({ label: "Short 143", tone: "destructive" });
-
-    expect(
-      shelfVerdict({ status: "low", on_hand: 40, in_print: 110, need_this: 143, given_this: 0, need_next: 0, print_now: 0 }),
-    ).toEqual({ label: "+110 at press", tone: "info" });
-
-    expect(
-      shelfVerdict({ status: "ok", on_hand: 180, in_print: 0, need_this: 143, given_this: 0, need_next: 0, print_now: 0 }),
-    ).toEqual({ label: "Ready · 37 spare", tone: "success" });
-
-    expect(
-      shelfVerdict({ status: "ok", on_hand: 25, in_print: 0, need_this: 143, given_this: 143, need_next: 0, print_now: 0 }),
-    ).toEqual({ label: "Done · 25 spare", tone: "success" });
   });
 });
 

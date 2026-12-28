@@ -29,3 +29,12 @@ export function friendlyDbError(error: { code?: string; message?: string } | nul
       return "Something went wrong. Please try again.";
   }
 }
+
+/** A lost connection is an answer too: say so and let the person press again. */
+export async function attempt<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  try {
+    return await fn();
+  } catch {
+    return { ok: false, error: "No connection. Nothing was lost, try again in a moment." };
+  }
+}

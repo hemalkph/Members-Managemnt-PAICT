@@ -1,0 +1,622 @@
+/* The desk before packing. It adds to the posting sheet's own styles; every class starts with dk-. */
+.dk-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.dk-batches {
+  display: inline-flex;
+  margin-left: -10px;
+}
+.dk-batches > a {
+  position: relative;
+  padding: 4px 10px;
+  border-radius: 9px;
+}
+.dk-batches > a > span {
+  position: relative;
+}
+.dk-batches i {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--muted);
+}
+.dk-batches [aria-current] {
+  color: var(--foreground);
+}
+.dk-nav a:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+/* The paper */
+.dk-row .ps-letter {
+  display: flex;
+}
+.dk-gift {
+  width: 27px;
+}
+.ps-do[data-quiet] {
+  color: var(--paper-soft);
+}
+.dk-row[data-over] {
+  background: linear-gradient(90deg, #0000, #e4eaf9 5% 95%, #0000);
+}
+.dk-extra {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 7px;
+  font-size: 14px;
+  color: var(--pen);
+}
+.dk-extra:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dk-corner-link {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.dk-corner-link:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.dk-spot {
+  align-items: end;
+}
+
+/* The bench */
+.dk-drop {
+  min-height: 236px;
+}
+.dk-drop-folder {
+  position: relative;
+  width: 218px;
+}
+.dk-sheets {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  bottom: 52%;
+  width: 0;
+}
+.pk-flap > .dk-sheets {
+  bottom: 62%;
+}
+.dk-sheets i {
+  position: absolute;
+  left: -34px;
+  bottom: 0;
+  width: 68px;
+  height: 88px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(#0000 0 8px, #d3dbea 8px 9.5px) 50% 14px / 46px 100% no-repeat, var(--paper);
+  box-shadow: 0 2px 8px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.1);
+}
+.dk-sheets i:nth-child(1) {
+  transform: translate(-38px, 6px) rotate(-10deg);
+}
+.dk-sheets i:nth-child(3) {
+  transform: translate(38px, 6px) rotate(10deg);
+}
+.dk-jobs {
+  margin-top: 0;
+}
+.dk-jobs.ps-need > li {
+  align-items: flex-start;
+}
+.dk-jobs > li > .ps-link {
+  padding-top: 2px;
+}
+.dk-job-mark {
+  flex: none;
+  width: 30px;
+  color: var(--muted-foreground);
+}
+.dk-tick {
+  --pen: var(--success);
+}
+.dk-which {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.dk-which button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  text-align: left;
+  background: var(--muted);
+}
+.dk-which button svg {
+  width: 20px;
+}
+.dk-which button:hover {
+  background: color-mix(in oklch, var(--muted) 80%, var(--foreground) 10%);
+}
+.dk-which [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--foreground);
+}
+.dk-diff {
+  list-style: disc;
+  padding-left: 18px;
+}
+.ps-need .dk-diff li {
+  display: list-item;
+  min-height: 0;
+  padding: 1px 0;
+  border: 0;
+}
+.dk-one {
+  min-height: 200px;
+}
+.dk-after {
+  margin-top: 22px;
+}
+.dk-dot {
+  flex: none;
+  width: 30px;
+  display: grid;
+  place-items: center;
+}
+.dk-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.ps-need li > .dk-stepper.dk-stepper,
+.dk-stepper {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border-radius: 16px;
+  background: var(--muted);
+}
+.dk-stepper button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.dk-stepper button:hover {
+  background: color-mix(in oklch, var(--muted) 80%, var(--foreground) 12%);
+}
+.dk-stepper button:disabled {
+  opacity: 0.35;
+}
+.dk-stepper > span {
+  min-width: 20px;
+  text-align: center;
+  font-weight: 500;
+}
+.dk-in {
+  margin-top: 8px;
+}
+.dk-in li > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.dk-in + .ps-act {
+  margin-top: 14px;
+}
+.dk-shelf {
+  width: min(460px, 100%);
+  margin-top: 18px;
+  text-align: left;
+}
+.dk-shelf > label,
+.dk-find > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.dk-shelf > label:focus-within,
+.dk-find > label:focus-within {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.dk-shelf input,
+.dk-find input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  outline: 0;
+  font-size: 14px;
+  color: var(--foreground);
+}
+.dk-shelf ul {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px 8px;
+  padding: 18px 0 6px;
+}
+.dk-shelf li button {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.dk-shelf li button > span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.dk-shelf li button:hover {
+  color: var(--foreground);
+}
+.dk-shelf li button:hover > span:first-child {
+  translate: 0 -4px;
+}
+.dk-shelf li button > span:first-child {
+  transition: translate 0.15s;
+}
+
+/* Questions */
+.dk-deck {
+  position: relative;
+  width: min(460px, 100%);
+}
+.dk-deck > div > :first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.dk-carton {
+  width: min(400px, 100%);
+  min-height: 0;
+  margin: 0 auto 20px;
+  padding: 44px 24px 24px;
+}
+.dk-carton::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 40px;
+  height: 44px;
+  margin-left: -20px;
+  background: oklch(0.86 0.05 82);
+  opacity: 0.9;
+}
+.dk-label {
+  width: 100%;
+}
+.dk-label input,
+.dk-label textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 1px -6px;
+  width: calc(100% + 12px);
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: none;
+  outline: 0;
+  resize: none;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--paper-ink);
+}
+.dk-label input::placeholder,
+.dk-label textarea::placeholder {
+  color: #7a84a3;
+}
+.dk-label .dk-name input {
+  font-size: 17px;
+  font-weight: 500;
+}
+.dk-label :is(input, textarea):hover:enabled {
+  background: #eef1f8;
+}
+.dk-label :is(input, textarea):focus {
+  background: #eef1f8;
+  box-shadow: 0 1.5px 0 var(--pen);
+  border-radius: 5px 5px 0 0;
+}
+.dk-label [data-mark] {
+  background: #ffe45c;
+}
+.dk-phones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.dk-two {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+  margin: 24px 0 24px;
+}
+.dk-two button {
+  width: 176px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.dk-two b {
+  font-size: 14px;
+  font-weight: 500;
+  margin-top: 10px;
+}
+.dk-two button:active .pk-fold {
+  scale: 0.97;
+}
+.dk-labels {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.dk-labels .ps-label:nth-child(odd) {
+  rotate: -0.7deg;
+}
+.dk-labels .ps-label:nth-child(even) {
+  rotate: 0.9deg;
+  margin-left: 26px;
+}
+.dk-deck > div > div > .ps-label {
+  margin-inline: auto;
+}
+.dk-wrote {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--paper-line);
+}
+.dk-months {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.dk-months button {
+  width: 58px;
+  height: 64px;
+  border-radius: 4px;
+  display: grid;
+  align-content: end;
+  gap: 8px;
+  padding-bottom: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: 0 3px 9px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.1);
+  overflow: hidden;
+  transition: translate 0.15s;
+}
+.dk-months button:hover {
+  translate: 0 -3px;
+}
+.dk-months i {
+  position: absolute;
+  height: 12px;
+  width: 58px;
+  align-self: start;
+  background: #c0392f;
+}
+.dk-months button {
+  position: relative;
+}
+.dk-months i {
+  top: 0;
+}
+.dk-months [aria-pressed="true"] {
+  background: #ffe45c;
+}
+.ps-need .dk-months {
+  justify-content: flex-start;
+}
+
+/* Students */
+.dk-find {
+  width: min(440px, 100%);
+  margin-top: 14px;
+}
+.dk-find > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.dk-find > div button {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 15px;
+  font-size: 13px;
+  background: var(--muted);
+}
+.dk-find > div button span {
+  color: var(--muted-foreground);
+}
+.dk-find > div [aria-pressed="true"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.dk-find > div [aria-pressed="true"] span {
+  color: inherit;
+}
+.dk-names button {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+.dk-names button:hover {
+  color: var(--pen);
+}
+.dk-names small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--paper-soft);
+}
+.dk-names em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--paper-soft);
+}
+.dk-box-check {
+  background: var(--paper);
+}
+.dk-form {
+  width: min(400px, 100%);
+  margin-top: 18px;
+  display: grid;
+  gap: 14px;
+  text-align: left;
+  font-size: 14px;
+}
+.dk-form .ps-field {
+  margin-top: 5px;
+}
+.dk-next {
+  margin-top: 30px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.dk-next button {
+  padding: 8px 14px;
+  border-radius: 17px;
+}
+.dk-next button:hover {
+  background: var(--muted);
+}
+.dk-next b {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+@media (max-width: 767px) {
+  .dk-batches > a {
+    padding: 8px 10px;
+  }
+  .dk-corner-link {
+    height: 36px;
+  }
+  .dk-shelf ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .dk-shelf input,
+  .dk-find input,
+  .dk-label input,
+  .dk-label textarea,
+  .dk-form input {
+    font-size: 16px;
+  }
+  .dk-shelf > label,
+  .dk-find > label,
+  .dk-form .ps-field {
+    height: 42px;
+  }
+  .dk-stepper,
+  .dk-stepper button {
+    height: 38px;
+  }
+  .dk-find > div button {
+    height: 36px;
+    border-radius: 18px;
+  }
+  .dk-two {
+    gap: 16px;
+  }
+  .dk-carton {
+    padding: 44px 16px 18px;
+  }
+}
+
+/* The sheets of somebody who only packs or labels */
+.dk-mine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+.dk-mine a {
+  width: 176px;
+  display: grid;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.dk-mine b {
+  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.dk-page {
+  height: 214px;
+  padding: 44px 22px 0;
+  border-radius: 6px;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  background: var(--paper);
+  box-shadow: 0 6px 22px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.08);
+  transition: transform 0.18s;
+}
+.dk-mine a:hover .dk-page {
+  transform: translateY(-5px) rotate(-1.2deg);
+}
+.dk-page i {
+  height: 3px;
+  border-radius: 2px;
+  background: #c3cade;
+}
+.dk-page i[data-next] {
+  height: 14px;
+  margin: -5px -8px;
+  background: #ffe45c;
+}
+.dk-none {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 48px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.dk-none .dk-page {
+  width: 124px;
+  height: 156px;
+  margin-bottom: 20px;
+}
+.dk-none h2 {
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--foreground);
+}

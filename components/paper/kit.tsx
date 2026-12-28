@@ -16,7 +16,7 @@ export const SOFT = { type: "spring", stiffness: 240, damping: 27 } as const;
 const HUE = { paper: 258, note: 176, book: 48, tute: 345 } as const;
 
 /** A booklet with its code on the cover. The name is always written beside it, so it is hidden from screen readers. */
-export function Booklet({ code, name, width, plain, className }: { code: string; name: string; width: number; plain?: boolean; className?: string }) {
+export function Booklet({ code, name, width, plain, cover, className }: { code: string; name: string; width: number; plain?: boolean; /** Its cover photo. */ cover?: string; className?: string }) {
   const [top, bottom] = bookletBadgeLines(code, name);
   return (
     <span
@@ -24,10 +24,15 @@ export function Booklet({ code, name, width, plain, className }: { code: string;
       style={{ "--b": HUE[inferTuteKind(name, code)], width } as CSSProperties}
       aria-hidden
     >
-      <span>
-        <b>{top}</b>
-        {bottom && <b>{bottom}</b>}
-      </span>
+      {cover ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a private link that changes every hour
+        <img src={cover} alt="" loading="lazy" decoding="async" draggable={false} />
+      ) : (
+        <span>
+          <b>{top}</b>
+          {bottom && <b>{bottom}</b>}
+        </span>
+      )}
     </span>
   );
 }

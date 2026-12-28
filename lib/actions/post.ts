@@ -8,7 +8,6 @@ import {
   firstError,
   idSchema,
   monthKey,
-  postAddressSchema,
   postApplySchema,
   postCardSchema,
   postChoicesSchema,
@@ -20,12 +19,9 @@ import {
   postLabelLayoutSchema,
   postLabelsOnSchema,
   postSenderSchema,
-  postListDeleteSchema,
-  postListUploadSchema,
   postParcelStatusSchema,
   postReleaseSchema,
   postRoundAssignSchema,
-  postRoundBuildSchema,
   postRowsPickSchema,
   postSetSchema,
   postStageSchema,
@@ -35,7 +31,6 @@ import {
   postTrayPackSchema,
   postTrayUndoSchema,
   uuid,
-  type PostAddressInput,
   type PostApplyInput,
   type PostCardInput,
   type PostChoicesInput,
@@ -46,12 +41,9 @@ import {
   type PostLabelJobInput,
   type PostLabelsOnInput,
   type PostSenderInput,
-  type PostListDeleteInput,
-  type PostListUploadInput,
   type PostParcelStatusInput,
   type PostReleaseInput,
   type PostRoundAssignInput,
-  type PostRoundBuildInput,
   type PostRowsPickInput,
   type PostSetInput,
   type PostStageInput,
@@ -61,11 +53,13 @@ import {
   type PostTrayUndoInput,
 } from "@/lib/core/validation";
 import { applyUpload, reviewUpload, type ApplyResult, type UploadDiff } from "@/lib/post/drafts";
+import { previewPost } from "@/lib/post/contents";
 import {
   getPackingSummary,
   getPostDraftLabels,
   getPostLabelFits,
   getPostLabelLayouts,
+  getPostOverview,
   getPostRoundLabels,
   getPostRows,
   getPostSender,
@@ -74,11 +68,12 @@ import {
   type PostDraftRow,
   type PostLabelLayout,
   type PostRoundLabels,
-  type PostRowPage,
   type PostSender,
   type TrayState,
 } from "@/lib/post/queries";
 import { writeRoster } from "@/lib/post/roster";
+import type { Database, PostParcelStatus } from "@/lib/supabase/database.types";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 const editor = () => getActionContext({ page: "post", edit: true });
@@ -110,79 +105,6 @@ const done = (error: { code?: string; message?: string } | null, message: string
   if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message };
 };
-
-export async function savePostAddressAction(input: PostAddressInput): Promise<ActionResult> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = postAddressSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { error } = await ctx.supabase.rpc("post_address_save", {
-    p_student_key: parsed.data.student_key,
-    p_address: parsed.data.address,
-    p_checked: parsed.data.checked,
-  });
-  return done(error, parsed.data.checked ? "Address confirmed" : "Address saved");
-}
-
-export async function confirmPostAddressesAction(keys: string[]): Promise<ActionResult> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = z.array(z.string().min(2).max(200)).max(5000).safeParse(keys);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { data: n, error } = await ctx.supabase.rpc("post_addresses_confirm", { p_keys: parsed.data });
-  return done(error, `${n ?? 0} address${n === 1 ? "" : "es"} confirmed`);
-}
-
-/** Replace a class's Speed Post list for the month (and save the addresses on it). */
-export async function uploadPostListAction(input: PostListUploadInput): Promise<ActionResult> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = postListUploadSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { data: n, error } = await ctx.supabase.rpc("post_list_replace", {
-    p_class: parsed.data.class_id,
-    p_month: monthKeyToDate(parsed.data.month),
-    p_file_name: parsed.data.file_name,
-    p_rows: parsed.data.rows,
-  });
-  return done(error, `Saved ${n ?? 0} student${n === 1 ? "" : "s"} on the Speed Post list`);
-}
-
-export async function deletePostListAction(input: PostListDeleteInput): Promise<ActionResult> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = postListDeleteSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { error } = await ctx.supabase.rpc("post_list_delete", {
-    p_class: parsed.data.class_id,
-    p_month: monthKeyToDate(parsed.data.month),
-  });
-  return done(error, "Speed Post list deleted");
-}
-
-export async function buildPostRoundAction(input: PostRoundBuildInput): Promise<ActionResult<{ id: string }>> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = postRoundBuildSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { data: id, error } = await ctx.supabase.rpc("post_round_build", {
-    p_batch: parsed.data.batch_id,
-    p_month: monthKeyToDate(parsed.data.month),
-    p_kind: parsed.data.kind,
-  });
-  if (error) return { ok: false, error: friendlyDbError(error) };
-  revalidate();
-  return { ok: true, message: "Round ready to pack", data: { id } };
-}
-
-export async function packParcelAction(input: { id: string; packed: boolean }): Promise<ActionResult> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = z.object({ id: uuid, packed: z.boolean() }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { error } = await ctx.supabase.rpc("post_parcel_pack", { p_parcel: parsed.data.id, p_packed: parsed.data.packed });
-  return done(error, parsed.data.packed ? "Packed" : "Marked not packed");
-}
 
 export async function setTrackingAction(input: PostTrackingInput): Promise<ActionResult> {
   const ctx = await labeler();
@@ -296,24 +218,47 @@ export async function archivePostCardAction(input: { id: string; archived: boole
   return done(error, parsed.data.archived ? "Card archived" : "Card restored");
 }
 
-export async function openPostDraftAction(input: {
-  batch_id: string;
-  month: string;
-  kind?: "main" | "top_up";
-}): Promise<ActionResult<{ id: string }>> {
+/**
+ * The open draft for this month, or a new one: the main sheet first, a top-up once the main one is released.
+ * Late students get what everyone else got, so a new top-up starts with the main sheet's own class sets.
+ */
+export async function openPostDraftAction(input: { batch_id: string; month: string }): Promise<ActionResult<{ id: string }>> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = z
-    .object({ batch_id: uuid, month: monthKey, kind: z.enum(["main", "top_up"]).default("main") })
-    .safeParse(input);
+  const parsed = z.object({ batch_id: uuid, month: monthKey }).safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { data: id, error } = await ctx.supabase.rpc("post_draft_open", {
-    p_batch: parsed.data.batch_id,
-    p_month: monthKeyToDate(parsed.data.month),
-    p_kind: parsed.data.kind,
-  });
-  if (error) return { ok: false, error: friendlyDbError(error) };
-  return { ok: true, message: parsed.data.kind === "main" ? "Preparing this month's post" : "Preparing a top-up", data: { id } };
+  const { batch_id, month } = parsed.data;
+  try {
+    const before = await getPostOverview(ctx.supabase, batch_id, month);
+    if (before.draft?.state === "open") return { ok: true, message: "", data: { id: before.draft.id } };
+    const { data: id, error } = await ctx.supabase.rpc("post_draft_open", {
+      p_batch: batch_id,
+      p_month: monthKeyToDate(month),
+      p_kind: before.has_main ? "top_up" : "main",
+    });
+    if (error) throw error;
+    const sets = before.draft
+      ? before.cards
+          .filter((c) => !c.archived)
+          .flatMap((c) => [
+            ...(c.base_explicit && c.base.length ? [{ card: c.id, kind: "base" as const, items: c.base }] : []),
+            ...(c.extras.length ? [{ card: c.id, kind: "extra" as const, items: c.extras }] : []),
+          ])
+      : [];
+    for (const s of sets) {
+      const { error: failed } = await ctx.supabase.rpc("post_draft_set_save", {
+        p_draft: id,
+        p_card: s.card,
+        p_kind: s.kind,
+        p_month: s.kind === "base" ? monthKeyToDate(month) : null,
+        p_items: s.items.map((t) => ({ tute_id: t.tute_id, qty: t.qty })),
+      });
+      if (failed) throw failed;
+    }
+    return { ok: true, message: "", data: { id } };
+  } catch (err) {
+    return { ok: false, error: friendlyDbError(err as { code?: string; message?: string }) };
+  }
 }
 
 /** Close a top-up opened by mistake. The database refuses one that has students. */
@@ -327,38 +272,50 @@ export async function removeTopUpAction(input: { draft_id: string }): Promise<Ac
   return { ok: true, message: "Top-up removed" };
 }
 
-/** Stage one card's list and return what replacing it would change. Nothing is saved to the card yet. */
-export async function stagePostListAction(
-  input: PostStageInput,
-): Promise<ActionResult<{ uploadId: string; diff: UploadDiff }>> {
+/** Put a checked list on its class, then confirm the addresses with nothing wrong. */
+async function applyList(supabase: SupabaseClient<Database>, draftId: string, uploadId: string, revision: number) {
+  const result = await applyUpload(supabase, draftId, uploadId, revision);
+  const { error } = await supabase.rpc("post_draft_confirm_clean", { p_draft: draftId });
+  if (error) throw error;
+  return result;
+}
+
+/**
+ * Save one class's list. A new list, or one that only adds students, is saved at once. One that would take
+ * students off or write over a change made by hand comes back with what it would do, for a person to decide.
+ */
+export async function savePostListAction(input: PostStageInput): Promise<ActionResult<{ saved: boolean; uploadId: string; diff: UploadDiff }>> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
   const parsed = postStageSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { data: uploadId, error } = await ctx.supabase.rpc("post_draft_stage", {
-    p_draft: parsed.data.draft_id,
-    p_card: parsed.data.card_id,
-    p_file_name: parsed.data.file_name,
-    p_rows: parsed.data.rows,
-  });
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  const d = parsed.data;
   try {
-    const diff = await reviewUpload(ctx.supabase, parsed.data.draft_id, uploadId);
-    return { ok: true, message: "List checked", data: { uploadId, diff } };
+    const { data: uploadId, error } = await ctx.supabase.rpc("post_draft_stage", {
+      p_draft: d.draft_id,
+      p_card: d.card_id,
+      p_file_name: d.file_name,
+      p_rows: d.rows,
+    });
+    if (error) throw error;
+    const diff = await reviewUpload(ctx.supabase, d.draft_id, uploadId);
+    const saved = !diff.removed.length && !diff.conflicts.length;
+    if (saved) await applyList(ctx.supabase, d.draft_id, uploadId, diff.revision);
+    return { ok: true, message: saved ? "List saved" : "", data: { saved, uploadId, diff } };
   } catch (err) {
-    return { ok: false, error: friendlyDbError(err as { code?: string; message?: string }) };
+    return { ok: false, error: draftError(err as { code?: string; message?: string }) };
   }
 }
 
+/** "Use the new list": the person has seen what it changes. */
 export async function applyPostListAction(input: PostApplyInput): Promise<ActionResult<ApplyResult>> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
   const parsed = postApplySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const d = parsed.data;
   try {
-    const result = await applyUpload(ctx.supabase, parsed.data.draft_id, parsed.data.upload_id, parsed.data.revision);
-    const n = result.added + result.changed + result.removed;
-    return { ok: true, message: result.repeat || n === 0 ? "List already up to date" : "List replaced", data: result };
+    return { ok: true, message: "New list saved", data: await applyList(ctx.supabase, d.draft_id, d.upload_id, d.revision) };
   } catch (err) {
     return { ok: false, error: draftError(err as { code?: string; message?: string }) };
   }
@@ -375,19 +332,6 @@ export async function savePostDraftRowAction(input: PostDraftRowInput): Promise<
   });
   if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: "Saved", data: { revision } };
-}
-
-export async function confirmPostDraftRowsAction(input: { draft_id: string; ids: string[] }): Promise<ActionResult> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = z.object({ draft_id: uuid, ids: z.array(uuid).min(1).max(5000) }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { data: n, error } = await ctx.supabase.rpc("post_draft_rows_confirm", {
-    p_draft: parsed.data.draft_id,
-    p_ids: parsed.data.ids,
-  });
-  if (error) return { ok: false, error: friendlyDbError(error) };
-  return { ok: true, message: `${n ?? 0} address${n === 1 ? "" : "es"} confirmed` };
 }
 
 // --- Contents (sets, extras, individual choices, learners and households) --------------------
@@ -535,65 +479,74 @@ export async function setPostStockLinkAction(on: boolean): Promise<ActionResult>
   };
 }
 
-/** Release to packing: reserves copies (while linked to Tute stock) and freezes the parcels. A retry with the same request opens the same round. */
+/**
+ * Start packing: reserves copies (while linked to Tute stock) and freezes the parcels. A retry with the same
+ * request opens the same round. `confirm` first confirms addresses with nothing wrong that nobody has looked at.
+ */
 export async function releasePostAction(input: PostReleaseInput): Promise<ActionResult<{ roundId: string }>> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
   const parsed = postReleaseSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const d = parsed.data;
-  const { data: roundId, error } = await ctx.supabase.rpc("post_draft_release", {
-    p_draft: d.draft_id,
-    p_revision: d.revision,
-    p_fingerprint: d.fingerprint,
-    p_request: d.request_id,
-  });
-  if (error) return { ok: false, error: draftError(error) };
-  revalidate();
-  return { ok: true, message: "Released to packing", data: { roundId } };
-}
-
-// --- Prepare post reads and bulk actions ------------------------------------------------------
-
-const rowsQuery = z.object({
-  draft_id: uuid,
-  filter: z.enum(["all", "issues", "matches", "homes", "new", "specials", "holds", "removed"]).default("all"),
-  card_id: uuid.nullable().default(null),
-  search: z.string().trim().max(100).nullable().default(null),
-  after: z.string().max(100).nullable().default(null),
-  ids: z.array(uuid).max(50).nullable().default(null),
-});
-
-/** The next 50 review rows (Load more), or the first page after a change. */
-export async function loadPostRowsAction(input: z.input<typeof rowsQuery>): Promise<ActionResult<PostRowPage>> {
-  const ctx = await getActionContext({ page: "post" });
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = rowsQuery.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const d = parsed.data;
+  let { revision, fingerprint } = d;
   try {
-    const page = await getPostRows(ctx.supabase, d.draft_id, {
-      filter: d.filter,
-      cardId: d.card_id,
-      search: d.search,
-      after: d.after,
-      ids: d.ids,
+    if (d.confirm) {
+      const { data: confirmed, error } = await ctx.supabase.rpc("post_draft_confirm_clean", { p_draft: d.draft_id });
+      if (error) throw error;
+      if (confirmed) {
+        const now = await previewPost(ctx.supabase, d.draft_id);
+        // Anything else that changed since the page was read must be seen first.
+        if (now.revision !== d.revision + 1) return { ok: false, error: "Someone changed this sheet just now. Look at it again, then start." };
+        ({ revision, fingerprint } = now);
+      }
+    }
+    const { data: roundId, error } = await ctx.supabase.rpc("post_draft_release", {
+      p_draft: d.draft_id,
+      p_revision: revision,
+      p_fingerprint: fingerprint,
+      p_request: d.request_id,
     });
-    return { ok: true, message: "", data: page };
+    if (error) throw error;
+    revalidate();
+    return { ok: true, message: "Packing can start", data: { roundId } };
   } catch (err) {
-    return { ok: false, error: friendlyDbError(err as { message?: string }) };
+    return { ok: false, error: draftError(err as { code?: string; message?: string }) };
   }
 }
 
-export async function confirmCleanPostAction(input: { draft_id: string }): Promise<ActionResult> {
-  const ctx = await editor();
+export type FoundParcel = { id: string; roundId: string; name: string; month: string; kind: "main" | "top_up"; status: PostParcelStatus; tracking: string | null };
+
+/** Any parcel of any month, by name, phone or tracking number. Newest months first. */
+export async function findPostParcelsAction(query: string): Promise<ActionResult<FoundParcel[]>> {
+  const ctx = await getActionContext({ page: "post" });
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = z.object({ draft_id: uuid }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { data: n, error } = await ctx.supabase.rpc("post_draft_confirm_clean", { p_draft: parsed.data.draft_id });
+  // Only letters, digits and plain separators reach the filter, so nothing typed can change its meaning.
+  const q = z.string().max(60).catch("").parse(query).replace(/[^\p{L}\p{M}\p{N}\- ]/gu, " ").replace(/\s+/g, " ").trim();
+  if (q.length < 3) return { ok: true, message: "", data: [] };
+  const digits = q.replace(/\D/g, "").replace(/^0/, "");
+  const { data, error } = await ctx.supabase
+    .from("post_parcels")
+    .select("id, round_id, full_name, status, tracking_no, post_rounds!inner(month, kind, status)")
+    .neq("status", "void")
+    .neq("post_rounds.status", "cancelled")
+    .or([`full_name.ilike."%${q}%"`, `tracking_no.ilike."%${q}%"`, ...(digits.length >= 6 ? [`whatsapp.ilike."%${digits}%"`] : [])].join(","))
+    .order("post_rounds(month)", { ascending: false })
+    .limit(20);
   if (error) return { ok: false, error: friendlyDbError(error) };
-  return { ok: true, message: `${n ?? 0} address${n === 1 ? "" : "es"} confirmed` };
+  const found = data.map((p) => ({
+    id: p.id,
+    roundId: p.round_id,
+    name: p.full_name,
+    month: p.post_rounds.month.slice(0, 7),
+    kind: p.post_rounds.kind,
+    status: p.status,
+    tracking: p.tracking_no,
+  }));
+  return { ok: true, message: "", data: found };
 }
+
+// --- Reviewed lists as files -------------------------------------------------------------------
 
 /** Reviewed values under the original headings; the name and Description stay as the file gave them. */
 const writeReviewed = (rows: PostDraftRow[]) =>

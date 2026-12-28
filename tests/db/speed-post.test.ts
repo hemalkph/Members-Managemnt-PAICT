@@ -38,6 +38,8 @@ beforeAll(async () => {
   stocker = { kind: "user", id: await createPerson(db, { pageAccess: { tutes: "edit", fee_reminders: "edit" } }), aal: "aal2" };
   nobody = { kind: "user", id: await createPerson(db), aal: "aal2" };
   batch = await createBatch(db);
+  // These rounds are built the older way, which a batch only does with the new flow switched off.
+  await q("update public.batches set post_pilot = false where id = $1", [batch]);
 
   await actAs(db, stocker);
   classId = (await q("select public.fee_class_save(null, $1, $2, true) as id", [batch, `Revision ${stamp}`]))[0].id;

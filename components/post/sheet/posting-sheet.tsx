@@ -14,11 +14,11 @@ import { Bench, BenchTray } from "@/components/post/sheet/bench";
 import { Labels, Reprint } from "@/components/post/sheet/labels";
 import { Numbers } from "@/components/post/sheet/numbers";
 import { Pack } from "@/components/post/sheet/pack";
-import { Paper, todoText, type Row } from "@/components/post/sheet/paper";
+import { Paper, todoText, type Row, type SheetTab } from "@/components/post/sheet/paper";
 import { FindParcel, ParcelPage, type SheetParcel } from "@/components/post/sheet/parcel";
 import { Pile } from "@/components/post/sheet/parcels";
 import { ConfirmRound, RoundStaff, type Confirm } from "@/components/post/sheet/round-dialogs";
-import { attempt, usePrintLabels } from "@/components/post/sheet/use-print";
+import { usePrintLabels } from "@/components/post/sheet/use-print";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -34,7 +34,7 @@ import {
   voidParcelAction,
   whatsappSentAction,
 } from "@/lib/actions/post";
-import type { ActionResult } from "@/lib/core/action-result";
+import { attempt, type ActionResult } from "@/lib/core/action-result";
 import { monthLabel } from "@/lib/core/month";
 import { linesOf, nextLine, numberQueue, stageOf, toPrint } from "@/lib/post/posting-sheet";
 import type { PackingSummary, PostRound, PostRoundAccess, PostRoundLabels, PostRoundStaff } from "@/lib/post/queries";
@@ -68,6 +68,8 @@ export function PostingSheet({
   layout: savedLayout,
   fits,
   tabs,
+  nav,
+  initialParcel = null,
 }: {
   access: PostRoundAccess;
   initialSummary: PackingSummary;
@@ -81,7 +83,11 @@ export function PostingSheet({
   /** The layout to print with when this round has not printed anything yet. */
   layout: SheetLayout;
   fits: string[];
-  tabs: { id: string; label: string }[];
+  tabs: SheetTab[];
+  /** Class year and month, for people who see every sheet. Without it there is an arrow back. */
+  nav?: ReactNode;
+  /** A parcel found from somewhere else, to open at once. */
+  initialParcel?: string | null;
 }) {
   const router = useRouter();
   const [summary, setSummary] = useState(initialSummary);
@@ -101,8 +107,8 @@ export function PostingSheet({
 
   const [picked, setPicked] = useState<string | null>(null);
   const [settling, setSettling] = useState(false);
-  const [view, setView] = useState<View>(null);
-  const [trayOpen, setTrayOpen] = useState(false);
+  const [view, setView] = useState<View>(initialParcel ? { kind: "parcel", id: initialParcel } : null);
+  const [trayOpen, setTrayOpen] = useState(Boolean(initialParcel));
   const [staffOpen, setStaffOpen] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [fixing, setFixing] = useState<string | null>(null);
@@ -469,18 +475,26 @@ export function PostingSheet({
     <div className="space-y-5 pb-6">
       <PageHeader
         leading={
-          <Button asChild size="icon" variant="ghost" aria-label="Back to Speed Post">
-            <Link href="/admin/post">
-              <ArrowLeftIcon />
-            </Link>
-          </Button>
+          !nav && (
+            <Button asChild size="icon" variant="ghost" aria-label="Back to Speed Post">
+              <Link href="/admin/post">
+                <ArrowLeftIcon />
+              </Link>
+            </Button>
+          )
         }
-        title={<h1 className="text-xl font-medium tracking-tight">Speed Post</h1>}
-        description={`${summary.round.batch}, ${monthLabel(month)}${summary.round.kind === "top_up" ? " top-up" : ""}`}
+        title={
+          <div>
+            <h1 className="text-xl font-medium tracking-tight">Speed Post</h1>
+            {nav}
+          </div>
+        }
+        description={!nav && `${summary.round.batch}, ${monthLabel(month)}${summary.round.kind === "top_up" ? " top-up" : ""}`}
         actions={
           labels && (
             <FindParcel
               parcels={parcels}
+              everywhere={access.view}
               takenOut={(round?.parcelList ?? []).filter((p) => p.status === "void")}
               onPick={(pid) => {
                 setView({ kind: "parcel", id: pid });
