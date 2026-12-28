@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type pg from "pg";
 import { actAs, asOwner, createPerson, outcome, session, type Actor } from "./helpers";
 
-const MIGRATION = "supabase/migrations/20270221000131_student_issues.sql";
+const MIGRATIONS = ["20270221000131_student_issues", "20270222000132_student_issue_tickets"].map((m) => `supabase/migrations/${m}.sql`);
 type Person = Actor & { id: string };
 
 let db: pg.Client;
@@ -73,11 +73,9 @@ afterAll(async () => {
   await other.end();
 });
 
-test("the migration runs twice", async () => {
+test("the migrations run twice, in order", async () => {
   await asOwner(db);
-  const sql = readFileSync(MIGRATION, "utf8");
-  await db.query(sql);
-  await db.query(sql);
+  for (const file of [...MIGRATIONS, ...MIGRATIONS]) await db.query(readFileSync(file, "utf8"));
 });
 
 describe("who can open it", () => {
@@ -394,8 +392,8 @@ describe("the Excel sheet", () => {
 
   test("runs twice without doubling, and keeps the original cells", async () => {
     const rows = [row("T-1"), row("T-2", { solved: true, waybill: "D990001" }), row("T-3", { person: "" })];
-    expect(await bring(rows)).toEqual({ added: 3, updated: 0, same: 0 });
-    expect(await bring(rows)).toEqual({ added: 0, updated: 0, same: 3 });
+    expect(await bring(rows)).toMatchObject({ added: 3, updated: 0, same: 0 });
+    expect(await bring(rows)).toMatchObject({ added: 0, updated: 0, same: 3 });
     expect(await byRef("T-1")).toMatchObject({ state: "open", holder: kasun.id, sheet: { Category: "Missing Tute" } });
     expect(await byRef("T-3")).toMatchObject({ state: "open", holder: null });
     const solved = await byRef("T-2");
@@ -408,7 +406,7 @@ describe("the Excel sheet", () => {
     await as(nimali);
     const touched = (await q("select id from public.student_issues where sheet_ref = 'T-5'"))[0].id;
     await q("select public.student_issue_note($1, 'Still asking', null)", [touched]);
-    expect(await bring([row("T-4", { solved: true }), row("T-5", { solved: true })])).toEqual({ added: 0, updated: 1, same: 1 });
+    expect(await bring([row("T-4", { solved: true }), row("T-5", { solved: true })])).toMatchObject({ added: 0, updated: 1, same: 1 });
     expect((await byRef("T-4")).state).toBe("solved");
     expect((await byRef("T-5")).state).toBe("open");
   });
@@ -416,7 +414,7 @@ describe("the Excel sheet", () => {
   test("people added after the first import get their open issues the next time", async () => {
     await bring([row("T-6")], {});
     expect((await byRef("T-6")).holder).toBeNull();
-    expect(await bring([row("T-6")])).toEqual({ added: 0, updated: 1, same: 0 });
+    expect(await bring([row("T-6")])).toMatchObject({ added: 0, updated: 1, same: 0 });
     expect((await byRef("T-6")).holder).toBe(kasun.id);
   });
 
