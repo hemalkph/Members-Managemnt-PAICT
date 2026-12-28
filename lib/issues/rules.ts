@@ -1,13 +1,15 @@
-// What needs whom, in which order, and which issues are the same problem. No database here.
+// How the sheet and the board read, filter and order issues, and the messages to the student. No database here.
 
-import type { Issue, IssueJob, Teammate } from "@/lib/issues/types";
+import { formatDay } from "@/lib/core/format";
+import { formatPhoneDisplay } from "@/lib/fees/phone";
+import { KIND, STATUS, type Entry, type Issue, type IssueKind, type IssueStatus, type LastStep, type Teammate } from "@/lib/issues/types";
 
 /** A student waiting longer than this many days is waiting too long. */
 export const LATE_DAYS = 3;
 
 const dayNo = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 export const daysWaiting = (i: Pick<Issue, "waiting_since">, today: string) => Math.max(0, dayNo(today) - dayNo(i.waiting_since));
-export const isLate = (i: Pick<Issue, "waiting_since">, today: string) => daysWaiting(i, today) > LATE_DAYS;
+export const isLate = (i: Pick<Issue, "waiting_since" | "status">, today: string) => i.status !== "resolved" && daysWaiting(i, today) > LATE_DAYS;
 
 /** "today", "5 days", "3 weeks", "2 months". */
 export function waited(days: number): string {
@@ -17,95 +19,162 @@ export function waited(days: number): string {
   return `${Math.floor(days / 30.4)} months`;
 }
 
-/** How far the colour runs along a row, 0 to 1. The first days move it most, a month fills it. */
-export const waitShare = (days: number) => Math.min(1, Math.log1p(days) / Math.log1p(30));
-
-/** The tutes this student still waits for. */
-export const missing = (i: Pick<Issue, "tutes" | "tutes_done">) => i.tutes.filter((t) => !i.tutes_done.includes(t));
-
-/** What is wrong, in one line. */
-export function whatIsWrong(i: Pick<Issue, "kind" | "tutes" | "tutes_done" | "details">): string {
-  const left = missing(i).length ? missing(i) : i.tutes;
-  return left.length ? left.join(", ") : i.details;
-}
+/** What is wrong, in the words that were written. */
+export const issueText = (i: Pick<Issue, "details" | "tutes">) => i.details || i.tutes.join(", ");
 
 /** Who has the issue. Someone who left the team no longer has it. */
 export const holderOf = (i: Pick<Issue, "holder">, team: Teammate[]) => team.find((t) => t.id === i.holder) ?? null;
 
-export const isLater = (i: Pick<Issue, "later_until">, today: string) => Boolean(i.later_until && i.later_until > today);
+const plain = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+const digits = (s: string) => s.replace(/\D/g, "");
 
-/** Late ones first, then the kind of work this person usually does, then who has waited longest. */
-export function inOrder(issues: Issue[], job: IssueJob | null, today: string): Issue[] {
-  const own = (i: Issue) => (job === null ? 0 : (i.kind === "lms") === (job === "lms") ? 0 : 1);
-  return [...issues].sort(
-    (a, b) =>
-      Number(isLate(b, today)) - Number(isLate(a, today)) ||
-      own(a) - own(b) ||
-      a.waiting_since.localeCompare(b.waiting_since) ||
-      a.no - b.no,
-  );
+/** "28 Dec", and the year when it is another one. */
+export const shortDay = (iso: string, today: string) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC", ...(iso.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) }).format(new Date(`${iso}T00:00:00Z`));
+
+/** 077 099 0001, the way the team writes numbers. Another country keeps its code. */
+export const showPhone = (phone: string | null): string =>
+  phone?.match(/^94\d{9}$/) ? `0${phone.slice(2, 4)} ${phone.slice(4, 7)} ${phone.slice(7)}` : formatPhoneDisplay(phone);
+
+/** The same student: the same ID or the same number. Without either, the same name in the same exam year. */
+export function sameStudent(a: Who, b: Who): boolean {
+  if (a.student_no && a.student_no === b.student_no) return true;
+  if (a.phone && b.phone) return a.phone === b.phone;
+  return a.exam_year === b.exam_year && plain(a.student_name) === plain(b.student_name);
+}
+type Who = Pick<Issue, "student_no" | "phone" | "exam_year" | "student_name">;
+
+/** How many issues each student has, by issue id. */
+export function issuesPerStudent(issues: Issue[]): Map<string, number> {
+  const groups = new Map<string, Issue[]>();
+  const keys = (i: Issue) => [i.student_no && `id ${i.student_no}`, i.phone && `phone ${i.phone}`, `name ${i.exam_year} ${plain(i.student_name)}`].filter(Boolean) as string[];
+  for (const i of issues) for (const k of keys(i)) groups.set(k, [...(groups.get(k) ?? []), i]);
+  return new Map(issues.map((i) => [i.id, new Set(keys(i).flatMap((k) => groups.get(k) ?? []).filter((o) => sameStudent(i, o))).size]));
 }
 
-export type Mine = { mine: Issue[]; waiting: Issue[]; later: Issue[] };
+export type Filter = {
+  q: string;
+  year: number | null;
+  status: IssueStatus | "open" | null;
+  kind: IssueKind | null;
+  /** A teammate's id, or "" for issues nobody has. */
+  holder: string | null;
+  late: boolean;
+  noId: boolean;
+};
+export const NO_FILTER: Filter = { q: "", year: null, status: null, kind: null, holder: null, late: false, noId: false };
 
-/** My list: what I have, what nobody has, and what I put off to another day. */
-export function forMe(issues: Issue[], me: string, team: Teammate[], today: string): Mine {
-  const job = team.find((t) => t.id === me)?.job ?? null;
-  const open = inOrder(issues.filter((i) => i.state === "open" && !i.removed_at), job, today);
-  const own = open.filter((i) => i.holder === me);
-  return {
-    mine: own.filter((i) => !isLater(i, today)),
-    waiting: open.filter((i) => !holderOf(i, team)),
-    later: own.filter((i) => isLater(i, today)),
-  };
+export function matches(i: Issue, f: Filter, team: Teammate[], today: string): boolean {
+  if (f.year !== null && i.exam_year !== f.year) return false;
+  if (f.status && (f.status === "open" ? i.status === "resolved" : i.status !== f.status)) return false;
+  if (f.kind && i.kind !== f.kind) return false;
+  if (f.holder !== null && (holderOf(i, team)?.id ?? "") !== f.holder) return false;
+  if (f.late && !isLate(i, today)) return false;
+  if (f.noId && i.student_no) return false;
+  const q = plain(f.q);
+  if (!q) return true;
+  const n = digits(q);
+  // 0771234567, 94771234567 and 077 123 4567 are one number.
+  if (n.length >= 4 && /^[\d\s+()-]+$/.test(q)) return `${i.phone ?? ""} ${i.student_no ?? ""} ${i.ticket}`.includes(n.replace(/^0(?=\d{9}$)/, ""));
+  return plain(`${i.ticket} ${i.sheet_ref ?? ""} ${i.student_name} ${issueText(i)} ${KIND[i.kind].label} ${i.waybill ?? ""} ${i.last_note ?? ""}`).includes(q);
 }
 
-export type SameProblem = { key: string; kind: Issue["kind"]; title: string; tute: string | null; issues: Issue[] };
+export type SortBy = "ticket" | "student" | "kind" | "status" | "holder" | "reported";
+export type Sort = { by: SortBy; down: boolean };
 
-const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-
-/** Two or more students with the same problem, biggest group first. One student can be in two groups (two missing tutes). */
-export function sameProblems(issues: Issue[]): SameProblem[] {
-  const groups = new Map<string, SameProblem>();
-  const put = (i: Issue, title: string, tute: string | null) => {
-    if (!words(title)) return;
-    const key = `${i.kind}:${words(title)}`;
-    const g = groups.get(key) ?? { key, kind: i.kind, title, tute, issues: [] };
-    g.issues.push(i);
-    groups.set(key, g);
-  };
-  for (const i of issues) {
-    if (i.state !== "open" || i.removed_at) continue;
-    if (i.tutes.length) for (const t of missing(i)) put(i, t, t);
-    else put(i, i.details, null);
-  }
-  return [...groups.values()].filter((g) => g.issues.length > 1).sort((a, b) => b.issues.length - a.issues.length || a.title.localeCompare(b.title));
+/** Newest first when nothing is chosen, so a new issue is right under the empty row. */
+export function sorted(issues: Issue[], sort: Sort, team: Teammate[]): Issue[] {
+  const order: IssueStatus[] = ["pending", "in_progress", "blocked", "resolved"];
+  const key = (i: Issue): string | number =>
+    ({
+      ticket: i.no,
+      student: plain(i.student_name),
+      kind: KIND[i.kind].label,
+      status: order.indexOf(i.status),
+      holder: holderOf(i, team)?.name ?? "\uffff",
+      reported: i.reported_on,
+    })[sort.by];
+  const dir = sort.down ? -1 : 1;
+  return [...issues].sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    return (x < y ? -1 : x > y ? 1 : 0) * dir || b.no - a.no;
+  });
 }
 
-/** The words people wrote more than once for this kind, so nobody types them again. */
-export function usualWords(issues: Issue[], kind: Issue["kind"], base: string[]): string[] {
+/** The words people wrote more than once for this category, then the usual ones, then the tutes. */
+export function usualWords(issues: Issue[], kind: IssueKind, tutes: string[]): string[] {
   const seen = new Map<string, { text: string; n: number }>();
   for (const i of issues) {
-    if (i.kind !== kind || !i.details || i.details.length > 40) continue;
-    const w = seen.get(words(i.details)) ?? { text: i.details, n: 0 };
-    seen.set(words(i.details), { ...w, n: w.n + 1 });
+    const text = issueText(i);
+    if (i.kind !== kind || !text || text.length > 60) continue;
+    const w = seen.get(plain(text)) ?? { text, n: 0 };
+    seen.set(plain(text), { ...w, n: w.n + 1 });
   }
   const often = [...seen.values()].filter((w) => w.n > 1).sort((a, b) => b.n - a.n).map((w) => w.text);
-  return [...new Set([...often, ...base])].slice(0, 5);
+  return [...new Set([...often, ...KIND[kind].words, ...(kind === "tute" ? tutes : [])])];
+}
+
+const FIELD: Record<string, string> = { status: "the status", kind: "the category", waybill: "the waybill", student_no: "the student ID", phone: "the number" };
+const shown = (field: string, value: string) =>
+  field === "status" ? STATUS[value as IssueStatus] : field === "kind" ? KIND[value as IssueKind].label : field === "phone" ? showPhone(value) : value;
+const firstName = (name: string | null | undefined) => name?.split(" ")[0] ?? "someone";
+
+/** What somebody did, after their name: "moved it to Blocked", "gave it to Nimali". */
+export function didWhat(e: Pick<LastStep, "kind" | "to" | "field" | "old" | "new"> & { by?: string } & Partial<Pick<Entry, "until" | "tutes">>): string {
+  switch (e.kind) {
+    case "recorded":
+      return e.to && e.to !== e.by ? `added it for ${firstName(e.to)}` : "added it";
+    case "took":
+      return "took it";
+    case "passed":
+      return `gave it to ${firstName(e.to)}`;
+    case "put_back":
+      return "left it for anyone";
+    case "note":
+      return "wrote a note";
+    case "later":
+      return `put it off to ${formatDay(e.until)}`;
+    case "sent":
+      return `sent ${e.tutes?.join(", ") || "part of it"}`;
+    case "solved":
+      return "resolved it";
+    case "reopened":
+      return e.new ? `opened it again as ${shown("status", e.new)}` : "opened it again";
+    case "changed":
+      return "corrected the details";
+    case "removed":
+      return "removed it";
+    case "sheet":
+      return "";
+    case "set":
+      if (!e.field) return "changed it";
+      if (e.field === "status" && e.new) return `moved it to ${shown("status", e.new)}`;
+      if (!e.new) return `cleared ${FIELD[e.field]}${e.old ? `, it was ${shown(e.field, e.old)}` : ""}`;
+      return e.old ? `changed ${FIELD[e.field]} from ${shown(e.field, e.old)} to ${shown(e.field, e.new)}` : `added ${FIELD[e.field]} ${shown(e.field, e.new)}`;
+  }
 }
 
 /** A name to use when writing to someone: the first word that is not only initials. */
 export const callName = (name: string) => name.split(/[\s.]+/).find((w) => w.length > 2) ?? name;
 
-/** The message that tells the student it is done. */
-export function answerMessage(i: Pick<Issue, "student_name" | "kind">, body: string, tutes: string[], waybill: string): string {
-  return [
+const sentence = (s: string) => `${s.replace(/[.\s]+$/, "")}.`;
+
+/** Tells the student we have it, with their ticket number. */
+export const ticketMessage = (i: Pick<Issue, "student_name" | "ticket" | "details" | "tutes">) =>
+  [
     `Hello ${callName(i.student_name)}, this is the PA ICT team.`,
-    tutes.length ? `Your tutes: ${tutes.join(", ")}.` : null,
-    body ? `${body.replace(/[.\s]+$/, "")}.` : "This is done now.",
-    waybill ? `Speed Post tracking number: ${waybill}` : null,
-    "If anything is still wrong, reply here. Thank you.",
+    `We have your message: ${sentence(issueText(i))}`,
+    `Your ticket number is ${i.ticket}. Please write this number when you ask us about it.`,
+    "Thank you.",
+  ].join("\n");
+
+/** Tells the student it is done. */
+export const doneMessage = (i: Pick<Issue, "student_name" | "ticket" | "details" | "tutes" | "waybill">) =>
+  [
+    `Hello ${callName(i.student_name)}, this is the PA ICT team.`,
+    `Your ticket ${i.ticket} is done: ${sentence(issueText(i))}`,
+    i.waybill ? `Speed Post tracking number: ${i.waybill}` : null,
+    "If anything is still wrong, reply here with this number. Thank you.",
   ]
     .filter(Boolean)
     .join("\n");
-}

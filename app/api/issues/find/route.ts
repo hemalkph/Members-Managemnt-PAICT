@@ -6,7 +6,7 @@ import { issuesContext } from "@/lib/issues/access";
 const body = z.object({ q: z.string().max(80) });
 
 /**
- * Known students and issues that match a name or number, for the "Who wrote to us?" bar.
+ * Known students and issues that match a name, number, student ID or ticket, for a new issue.
  * A POST, so names and phone numbers never land in address logs.
  */
 export async function POST(request: NextRequest) {

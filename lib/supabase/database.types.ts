@@ -2297,7 +2297,7 @@ export type Database = {
           student_name: string;
           phone: string | null;
           student_no: string | null;
-          kind: "tute" | "post" | "payment" | "lms" | "paper" | "other";
+          kind: "tute" | "post" | "payment" | "lms" | "paper" | "returned" | "other";
           details: string;
           tutes: string[];
           tutes_done: string[];
@@ -2315,6 +2315,12 @@ export type Database = {
           removed_at: string | null;
           sheet_ref: string | null;
           sheet: Json | null;
+          ticket: string;
+          status: "pending" | "in_progress" | "blocked" | "resolved";
+          waybill: string | null;
+          last_note: string | null;
+          last_note_by: string | null;
+          last_step: Json | null;
         };
         // Written only through the student_issue_* functions.
         Insert: Record<string, never>;
@@ -2325,7 +2331,7 @@ export type Database = {
         Row: {
           id: number;
           issue_id: string;
-          kind: "recorded" | "took" | "passed" | "put_back" | "note" | "later" | "sent" | "solved" | "reopened" | "changed" | "removed";
+          kind: "recorded" | "took" | "passed" | "put_back" | "note" | "later" | "sent" | "solved" | "reopened" | "changed" | "removed" | "set";
           author: string | null;
           author_name: string;
           body: string;
@@ -2340,6 +2346,9 @@ export type Database = {
           from_sheet: boolean;
           was: Json | null;
           request_id: string | null;
+          field: string | null;
+          old_value: string | null;
+          new_value: string | null;
         };
         Insert: Record<string, never>;
         Update: Record<string, never>;
@@ -4189,30 +4198,22 @@ export type Database = {
       student_issues_find: { Args: { p_q: string }; Returns: Json };
       student_issue_about: { Args: { p_id: string }; Returns: Json };
       student_issues_import: { Args: { p_rows: Json; p_people: Json }; Returns: Json };
-      student_issue_add: {
+      student_issue_new: {
         Args: {
           p_id: string;
+          p_year: number;
           p_name: string;
           p_phone: string | null;
           p_student_no: string | null;
-          p_year: number | null;
           p_kind: string;
           p_details: string;
-          p_tutes: string[];
           p_for: string | null;
         };
         Returns: string;
       };
-      student_issue_take: { Args: { p_id: string }; Returns: string };
-      student_issue_pass: { Args: { p_id: string; p_to: string | null }; Returns: undefined };
+      student_issue_set: { Args: { p_id: string; p_field: string; p_from: string | null; p_to: string | null }; Returns: Json };
       student_issue_note: { Args: { p_id: string; p_body: string; p_request: string }; Returns: undefined };
       student_issue_entry_edit: { Args: { p_entry: number; p_body: string }; Returns: undefined };
-      student_issue_later: { Args: { p_id: string; p_until: string | null; p_body: string }; Returns: undefined };
-      student_issue_solve: {
-        Args: { p_ids: string[]; p_tutes: string[] | null; p_body: string; p_waybill: string | null };
-        Returns: { id: string; outcome: "solved" | "part" | "taken" | "already" | "nothing" }[];
-      };
-      student_issue_reopen: { Args: { p_id: string; p_body: string }; Returns: undefined };
       student_issue_edit: {
         Args: {
           p_id: string;

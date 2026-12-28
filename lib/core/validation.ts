@@ -1933,10 +1933,11 @@ export const alCallsRequestSchema = z.discriminatedUnion("op", [
 export type AlCallsRequest = z.infer<typeof alCallsRequestSchema>;
 
 // ---------------------------------------------------------------- student issues
-const issueKind = z.enum(["tute", "post", "payment", "lms", "paper", "other"]);
+const issueKind = z.enum(["tute", "post", "payment", "lms", "paper", "returned", "other"]);
 const issueWords = (label: string) => optionalText(1000, label);
 const issueTutes = z.array(z.string().trim().min(1).max(120)).max(20);
 const issueIds = z.array(uuid).min(1).max(200);
+const issueYear = z.number({ error: "Choose the exam year" }).int().min(2020).max(2100);
 /** Saved as digits with the country code. Empty is fine: some students write from someone else's phone. */
 const issuePhone = z
   .string()
@@ -1948,37 +1949,39 @@ const issuePhone = z
     if (!norm) ctx.addIssue({ code: "custom", message: "Check the WhatsApp number, for example 0771234567" });
     return norm;
   });
-const issueStudent = {
+
+export const issueAddSchema = z.object({
+  id: uuid,
+  year: issueYear,
   name: trimmed(1, 160, "The name"),
   phone: issuePhone,
-  year: z.number().int().min(2020).max(2100).nullable(),
+  student_no: z.string().trim().regex(/^([0-9]{4,10})?$/, "A student ID has only digits"),
   kind: issueKind,
-  details: issueWords("The details"),
-  tutes: issueTutes,
-};
-const issueSaid = (v: { kind: string; details: string; tutes: string[] }) => v.kind === "tute" ? v.tutes.length > 0 || v.details !== "" : v.details !== "";
-const issueSaidMessage = "Say what is wrong in a few words";
-
-export const issueAddSchema = z
-  .object({ id: uuid, ...issueStudent, student_no: optionalText(40, "The student ID"), for: uuid.nullable() })
-  .refine(issueSaid, issueSaidMessage);
+  details: trimmed(1, 1000, "The issue"),
+  for: uuid.nullable(),
+});
 export type IssueAddInput = z.input<typeof issueAddSchema>;
-export const issueEditSchema = z.object({ id: uuid, ...issueStudent }).refine(issueSaid, issueSaidMessage);
+/** The words of an issue: only the person who wrote it down corrects them. */
+export const issueEditSchema = z.object({
+  id: uuid,
+  year: issueYear.nullable(),
+  name: trimmed(1, 160, "The name"),
+  phone: issuePhone,
+  kind: issueKind,
+  details: issueWords("The issue"),
+});
 export type IssueEditInput = z.input<typeof issueEditSchema>;
-export const issuePassSchema = z.object({ id: uuid, to: uuid.nullable() });
+/** One cell. "from" is what the person saw, so a change somebody else made a moment before is never lost. */
+export const issueCellSchema = z.object({
+  id: uuid,
+  field: z.enum(["status", "holder", "kind", "waybill", "student_no", "phone"]),
+  from: z.string().max(60).nullable(),
+  to: z.string().trim().max(60).nullable(),
+});
+export type IssueCellInput = z.input<typeof issueCellSchema>;
 export const issueNoteSchema = z.object({ id: uuid, body: trimmed(1, 1000, "The note"), request: uuid });
 export const issueEntrySchema = z.object({ entry: z.number().int().positive(), body: issueWords("The note") });
-export const issueLaterSchema = z.object({ id: uuid, until: isoDate.nullable(), body: issueWords("The note") });
-export const issueSolveSchema = z.object({
-  ids: issueIds,
-  tutes: issueTutes.nullable(),
-  body: issueWords("The answer"),
-  waybill: optionalText(40, "The tracking number"),
-});
-export type IssueSolveInput = z.input<typeof issueSolveSchema>;
-export const issueReopenSchema = z.object({ id: uuid, body: trimmed(1, 1000, "What is still wrong") });
 export const issueUndoSchema = z.object({ ids: issueIds });
-export const issueMemberSchema = z.object({ user: uuid, job: z.enum(["whatsapp", "lms"]) });
 export const issueImportSchema = z.object({
   rows: z
     .array(
@@ -1992,6 +1995,7 @@ export const issueImportSchema = z.object({
         tutes: issueTutes,
         reported_on: isoDate,
         solved: z.boolean(),
+        status: z.enum(["pending", "in_progress", "blocked", "resolved"]),
         person: z.string().max(120),
         waybill: z.string().max(40),
         sheet: z.record(z.string().max(120), z.string().max(4000)),

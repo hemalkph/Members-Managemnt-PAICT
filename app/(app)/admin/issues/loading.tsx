@@ -1,20 +1,16 @@
-import { SI } from "@/components/issues/ui";
-import { cn } from "@/lib/utils";
-import "@/components/issues/issues.css";
+import { Skeleton } from "@/components/ui/skeleton";
 
-/** The shapes of the page until the students are here. */
+/** The shape of the sheet until the issues are here. */
 export default function StudentIssuesLoading() {
   return (
-    <div className={cn(SI, "si-left")} role="status" aria-label="Opening Student issues">
-      <header className="si-head">
-        <h1>Student issues</h1>
-      </header>
-      <div className="si-add h-[60px]" />
-      <ul className="si-rows max-w-[760px] opacity-60" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="si-row" />
+    <div className="grid gap-3" role="status" aria-label="Opening Student issues">
+      <h1 className="text-xl font-medium tracking-tight">Student issues</h1>
+      <Skeleton className="h-9 w-full max-w-xl" />
+      <div className="bg-card grid gap-px overflow-hidden rounded-xl border p-2">
+        {Array.from({ length: 12 }, (_, i) => (
+          <Skeleton key={i} className="h-8 rounded-md" />
         ))}
-      </ul>
+      </div>
     </div>
   );
 }

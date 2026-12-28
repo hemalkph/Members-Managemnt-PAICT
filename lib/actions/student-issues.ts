@@ -6,24 +6,20 @@ import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
 import {
   firstError,
   issueAddSchema,
+  issueCellSchema,
   issueEditSchema,
   issueEntrySchema,
   issueImportSchema,
-  issueLaterSchema,
-  issueMemberSchema,
   issueNoteSchema,
-  issuePassSchema,
-  issueReopenSchema,
-  issueSolveSchema,
   issueUndoSchema,
   uuid,
   type IssueAddInput,
+  type IssueCellInput,
   type IssueEditInput,
   type IssueImportInput,
-  type IssueSolveInput,
 } from "@/lib/core/validation";
 import { issuesContext } from "@/lib/issues/access";
-import type { IssueJob, SolveOutcome } from "@/lib/issues/types";
+import type { CellAnswer, ImportAnswer } from "@/lib/issues/types";
 
 // Nothing here revalidates: the page shows each change at once and calls router.refresh() itself
 // (components/issues/use-issues.ts). The database checks who may do what, on every call.
@@ -45,29 +41,28 @@ async function run<S extends z.ZodType, T>(
   return error ? { ok: false, error: friendlyDbError(error) } : { ok: true, data };
 }
 
+/** The answer is the ticket number. */
 export async function addIssueAction(input: IssueAddInput) {
   return run(issueAddSchema, input, (db, v) =>
-    db.rpc("student_issue_add", {
+    db.rpc("student_issue_new", {
       p_id: v.id,
+      p_year: v.year,
       p_name: v.name,
       p_phone: v.phone,
       p_student_no: v.student_no,
-      p_year: v.year,
       p_kind: v.kind,
       p_details: v.details,
-      p_tutes: v.tutes,
       p_for: v.for,
     }),
   );
 }
 
-/** The answer is who has the issue now: me, or the person who was a moment faster. */
-export async function takeIssueAction(id: string) {
-  return run(uuid, id, (db, v) => db.rpc("student_issue_take", { p_id: v }));
-}
-
-export async function passIssueAction(input: { id: string; to: string | null }) {
-  return run(issuePassSchema, input, (db, v) => db.rpc("student_issue_pass", { p_id: v.id, p_to: v.to }));
+/** Not saved means somebody else changed this cell a moment before; the answer says what is there now. */
+export async function setIssueCellAction(input: IssueCellInput): Promise<ActionResult<CellAnswer>> {
+  const res = await run(issueCellSchema, input, (db, v) =>
+    db.rpc("student_issue_set", { p_id: v.id, p_field: v.field, p_from: v.from, p_to: v.to }),
+  );
+  return res.ok ? { ok: true, data: res.data as CellAnswer } : res;
 }
 
 export async function noteIssueAction(input: { id: string; body: string; request: string }) {
@@ -80,22 +75,6 @@ export async function editIssueEntryAction(input: { entry: number; body: string 
   return run(issueEntrySchema, input, (db, v) => db.rpc("student_issue_entry_edit", { p_entry: v.entry, p_body: v.body }));
 }
 
-export async function laterIssueAction(input: { id: string; until: string | null; body: string }) {
-  return run(issueLaterSchema, input, (db, v) =>
-    db.rpc("student_issue_later", { p_id: v.id, p_until: v.until, p_body: v.body }),
-  );
-}
-
-export async function solveIssuesAction(input: IssueSolveInput): Promise<ActionResult<{ id: string; outcome: SolveOutcome }[] | null>> {
-  return run(issueSolveSchema, input, (db, v) =>
-    db.rpc("student_issue_solve", { p_ids: v.ids, p_tutes: v.tutes, p_body: v.body, p_waybill: v.waybill }),
-  );
-}
-
-export async function reopenIssueAction(input: { id: string; body: string }) {
-  return run(issueReopenSchema, input, (db, v) => db.rpc("student_issue_reopen", { p_id: v.id, p_body: v.body }));
-}
-
 export async function editIssueAction(input: IssueEditInput) {
   return run(issueEditSchema, input, (db, v) =>
     db.rpc("student_issue_edit", {
@@ -105,7 +84,7 @@ export async function editIssueAction(input: IssueEditInput) {
       p_year: v.year,
       p_kind: v.kind,
       p_details: v.details,
-      p_tutes: v.tutes,
+      p_tutes: [],
     }),
   );
 }
@@ -121,8 +100,8 @@ export async function undoIssuesAction(input: { ids: string[] }) {
 
 // The team and the Excel sheet: the database lets only main admins do these.
 
-export async function saveIssueMemberAction(input: { user: string; job: IssueJob }) {
-  return run(issueMemberSchema, input, (db, v) => db.rpc("student_issues_member_save", { p_user: v.user, p_job: v.job }));
+export async function addIssueMemberAction(user: string) {
+  return run(uuid, user, (db, v) => db.rpc("student_issues_member_save", { p_user: v, p_job: "whatsapp" }));
 }
 
 /** The answer is how many of their issues wait for anyone again. */
@@ -130,11 +109,9 @@ export async function removeIssueMemberAction(user: string) {
   return run(uuid, user, (db, v) => db.rpc("student_issues_member_remove", { p_user: v }));
 }
 
-export async function importIssuesAction(
-  input: IssueImportInput,
-): Promise<ActionResult<{ added: number; updated: number; same: number }>> {
+export async function importIssuesAction(input: IssueImportInput): Promise<ActionResult<ImportAnswer>> {
   const res = await run(issueImportSchema, input, (db, v) =>
     db.rpc("student_issues_import", { p_rows: v.rows, p_people: v.people }),
   );
-  return res.ok ? { ok: true, data: res.data as { added: number; updated: number; same: number } } : res;
+  return res.ok ? { ok: true, data: res.data as ImportAnswer } : res;
 }

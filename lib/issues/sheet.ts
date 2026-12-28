@@ -3,7 +3,7 @@
 import { normalizeWaPhone } from "@/lib/fees/phone";
 import type { XlsxSheet } from "@/lib/fees/xlsx";
 import { tutesFrom } from "@/lib/issues/tutes";
-import type { IssueKind } from "@/lib/issues/types";
+import type { IssueKind, IssueStatus } from "@/lib/issues/types";
 
 export type SheetRow = {
   ref: string;
@@ -15,6 +15,7 @@ export type SheetRow = {
   tutes: string[];
   reported_on: string;
   solved: boolean;
+  status: IssueStatus;
   person: string;
   waybill: string;
   /** The row exactly as it was written, by column name. */
@@ -34,10 +35,14 @@ const KINDS: [RegExp, IssueKind][] = [
   [/lms/i, "lms"],
   [/pay/i, "payment"],
   [/paper/i, "paper"],
-  [/return|dispatch|post|courier/i, "post"],
+  [/return/i, "returned"],
+  [/dispatch|post|courier/i, "post"],
   [/tute/i, "tute"],
 ];
 const kindOf = (category: string): IssueKind => KINDS.find(([re]) => re.test(category))?.[1] ?? "other";
+
+const statusOf = (text: string): IssueStatus =>
+  /resolved|solved|done|closed/i.test(text) ? "resolved" : /progress/i.test(text) ? "in_progress" : /block/i.test(text) ? "blocked" : "pending";
 
 /** "46293" (how Excel keeps a date), "27.12.2026", "27/12/2026" or "2026-12-27" as "2026-12-27". */
 export function sheetDate(raw: string): string | null {
@@ -97,6 +102,7 @@ export function readIssueSheet(tabs: XlsxSheet[], knownTutes: string[], today: s
 
       const kind = kindOf(category);
       const person = cell(at.person);
+      const status = statusOf(cell(at.status));
       if (person) people.set(person, (people.get(person) ?? 0) + 1);
       out.rows.push({
         ref,
@@ -107,7 +113,8 @@ export function readIssueSheet(tabs: XlsxSheet[], knownTutes: string[], today: s
         details,
         tutes: kind === "tute" ? tutesFrom(details, knownTutes) : [],
         reported_on: date ?? lastDate ?? today,
-        solved: /resolved|solved|done|closed/i.test(cell(at.status)),
+        solved: status === "resolved",
+        status,
         person,
         waybill: cell(at.waybill),
         sheet: Object.fromEntries(
