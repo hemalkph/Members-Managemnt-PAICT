@@ -18,6 +18,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { requireUser } from "@/lib/auth";
 import { accessMap } from "@/lib/auth/page-access";
 import { isAlHelper } from "@/lib/al-results/helper-check";
+import { onIssueTeam } from "@/lib/issues/team-check";
 import { ageOn, isBirthdayToday } from "@/lib/members/birthday";
 import { todayISO } from "@/lib/core/month";
 import { getBellNotifications } from "@/lib/notifications";
@@ -30,8 +31,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const defaultOpen = cookieStore.get("sidebar_state")?.value !== "false";
   const today = todayISO();
   const access = accessMap(profile);
-  // A/L Results helpers have no page access but see the page in the menu (it checks them itself).
-  const pages = access.al_results === "none" && (await isAlHelper(profile)) ? { ...access, al_results: "view" as const } : access;
+  // A/L Results helpers and the Student issues team have no page access but see their page in the menu (it checks them itself).
+  const [alHelper, issueTeam] = await Promise.all([isAlHelper(profile), onIssueTeam(profile)]);
+  const pages = {
+    ...access,
+    ...(alHelper && access.al_results === "none" && { al_results: "view" as const }),
+    ...(issueTeam && { student_issues: "edit" as const }),
+  };
   const birthdayToday = isBirthdayToday(profile.date_of_birth, today);
 
   const user = {
@@ -45,7 +51,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       {/* The menu paints at once; the avatar and the review and tute counts fill in when they arrive. */}
-      <AppSidebar user={user} counts={sidebarCounts(user, profile.avatar_path)} />
+      <AppSidebar user={user} counts={sidebarCounts(user, profile.avatar_path, profile.id)} />
       <SidebarInset>
         <header className="print:hidden glass-bar sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b px-3 sm:px-5">
           <SidebarTrigger className="-ml-1" />
@@ -88,19 +94,30 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 type SidebarUser = ComponentProps<typeof AppSidebar>["user"];
 
 /** Not awaited by the layout: the sidebar reads it after it has painted. */
-async function sidebarCounts(user: SidebarUser, avatarPath: string | null): Promise<SidebarCounts> {
+async function sidebarCounts(user: SidebarUser, avatarPath: string | null, me: string): Promise<SidebarCounts> {
   const supabase = await createClient();
-  const [avatarUrl, pending, tutes] = await Promise.all([
+  const [avatarUrl, pending, tutes, issues] = await Promise.all([
     signedAvatarUrl(supabase, avatarPath),
     user.pages.review !== "none"
       ? supabase.from("submissions").select("id", { count: "exact", head: true }).eq("status", "pending")
       : Promise.resolve({ count: 0 }),
     user.pages.tutes !== "none" ? supabase.rpc("tute_today") : Promise.resolve({ data: null }),
+    // Student issues I have or nobody has, without the ones put off to another day.
+    user.pages.student_issues !== "none"
+      ? supabase
+          .from("student_issues")
+          .select("id", { count: "exact", head: true })
+          .eq("state", "open")
+          .is("removed_at", null)
+          .or(`holder.is.null,holder.eq.${me}`)
+          .or(`later_until.is.null,later_until.lte.${todayISO()}`)
+      : Promise.resolve({ count: 0 }),
   ]);
   return {
     avatarUrl,
     pendingReviews: pending.count ?? 0,
     tuteAlerts: (tutes.data?.low ?? 0) + (tutes.data?.out ?? 0),
+    studentIssues: issues.count ?? 0,
   };
 }
 

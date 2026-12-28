@@ -112,3 +112,13 @@ describe("pages that open without the two-step code", () => {
     expect(pageNeedsTwoStep(mainAdmin, "al_results")).toBe(true);
   });
 });
+
+test("Student issues is never given in the Edit member form, its team is chosen on the page itself", () => {
+  expect(editablePages(member).map((p) => p.key)).not.toContain("student_issues");
+  expect(editablePages(admin).map((p) => p.key)).not.toContain("student_issues");
+  expect(pageAccess({ ...member, page_access: { student_issues: "edit" } }, "student_issues")).toBe("none");
+  expect(pageAccess({ ...admin, page_access: null }, "student_issues")).toBe("none");
+  expect(pageAccess({ is_admin: true, is_main_admin: true, page_access: null }, "student_issues")).toBe("edit");
+  expect(ADMIN_NAV.map((i) => i.href)).toContain("/admin/issues");
+  expect(ACTIVITY_CATEGORIES.issues.prefixes).toContain("student_issue.");
+});

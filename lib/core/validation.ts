@@ -6,6 +6,7 @@ import {
   TASK_COLORS,
   TASK_ICON_NAMES,
 } from "@/lib/tasks/types";
+import { normalizeWaPhone } from "@/lib/fees/phone";
 import { parseNic } from "@/lib/members/nic";
 import { sheetLayoutSchema } from "@/lib/post/sheets";
 
@@ -1930,3 +1931,74 @@ export const alCallsRequestSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("fix"), device: uuid, student: uuid, call: uuid, ...alCallResult, removed: z.boolean() }),
 ]);
 export type AlCallsRequest = z.infer<typeof alCallsRequestSchema>;
+
+// ---------------------------------------------------------------- student issues
+const issueKind = z.enum(["tute", "post", "payment", "lms", "paper", "other"]);
+const issueWords = (label: string) => optionalText(1000, label);
+const issueTutes = z.array(z.string().trim().min(1).max(120)).max(20);
+const issueIds = z.array(uuid).min(1).max(200);
+/** Saved as digits with the country code. Empty is fine: some students write from someone else's phone. */
+const issuePhone = z
+  .string()
+  .trim()
+  .max(30)
+  .transform((v, ctx) => {
+    if (!v) return null;
+    const norm = normalizeWaPhone(v);
+    if (!norm) ctx.addIssue({ code: "custom", message: "Check the WhatsApp number, for example 0771234567" });
+    return norm;
+  });
+const issueStudent = {
+  name: trimmed(1, 160, "The name"),
+  phone: issuePhone,
+  year: z.number().int().min(2020).max(2100).nullable(),
+  kind: issueKind,
+  details: issueWords("The details"),
+  tutes: issueTutes,
+};
+const issueSaid = (v: { kind: string; details: string; tutes: string[] }) => v.kind === "tute" ? v.tutes.length > 0 || v.details !== "" : v.details !== "";
+const issueSaidMessage = "Say what is wrong in a few words";
+
+export const issueAddSchema = z
+  .object({ id: uuid, ...issueStudent, student_no: optionalText(40, "The student ID"), for: uuid.nullable() })
+  .refine(issueSaid, issueSaidMessage);
+export type IssueAddInput = z.input<typeof issueAddSchema>;
+export const issueEditSchema = z.object({ id: uuid, ...issueStudent }).refine(issueSaid, issueSaidMessage);
+export type IssueEditInput = z.input<typeof issueEditSchema>;
+export const issuePassSchema = z.object({ id: uuid, to: uuid.nullable() });
+export const issueNoteSchema = z.object({ id: uuid, body: trimmed(1, 1000, "The note"), request: uuid });
+export const issueEntrySchema = z.object({ entry: z.number().int().positive(), body: issueWords("The note") });
+export const issueLaterSchema = z.object({ id: uuid, until: isoDate.nullable(), body: issueWords("The note") });
+export const issueSolveSchema = z.object({
+  ids: issueIds,
+  tutes: issueTutes.nullable(),
+  body: issueWords("The answer"),
+  waybill: optionalText(40, "The tracking number"),
+});
+export type IssueSolveInput = z.input<typeof issueSolveSchema>;
+export const issueReopenSchema = z.object({ id: uuid, body: trimmed(1, 1000, "What is still wrong") });
+export const issueUndoSchema = z.object({ ids: issueIds });
+export const issueMemberSchema = z.object({ user: uuid, job: z.enum(["whatsapp", "lms"]) });
+export const issueImportSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        ref: z.string().min(1).max(60),
+        year: z.number().int().min(2020).max(2100).nullable(),
+        name: z.string().trim().min(1).max(160),
+        phone: z.string().regex(/^[0-9]{9,15}$/).nullable(),
+        kind: issueKind,
+        details: z.string().max(1000),
+        tutes: issueTutes,
+        reported_on: isoDate,
+        solved: z.boolean(),
+        person: z.string().max(120),
+        waybill: z.string().max(40),
+        sheet: z.record(z.string().max(120), z.string().max(4000)),
+      }),
+    )
+    .min(1, "There are no issues in this file")
+    .max(5000, "This file has too many rows"),
+  people: z.record(z.string().max(120), uuid),
+});
+export type IssueImportInput = z.input<typeof issueImportSchema>;

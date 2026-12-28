@@ -22,6 +22,7 @@ export type PageKey =
   | "marks"
   | "student_details"
   | "fee_reminders"
+  | "student_issues"
   | "class_ops"
   | "roster"
   | "guides"
@@ -79,6 +80,9 @@ export const PAGES: PageInfo[] = [
   { key: "student_details", title: "Student details", href: "/admin/student-details", forMembers: true },
   // Monthly paid-class comparison & WhatsApp due reminders.
   { key: "fee_reminders", title: "Fee reminders", href: "/admin/fee-reminders", forMembers: true },
+  // What students write to us about on WhatsApp. Main admins, and the people they add on the page itself
+  // (lib/issues/team-check.ts), so it is never part of the Edit member form.
+  { key: "student_issues", title: "Student issues", href: "/admin/issues", mainOnly: true },
   // Classes in each batch (Physical / Online), their month-by-month tutes and daily paid counts.
   { key: "class_ops", title: "Classes", href: "/admin/class-ops", forMembers: true },
   // Plan duties and decide leave without seeing classes or paid counts: only Classes → Staff.

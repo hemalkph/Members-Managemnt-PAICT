@@ -2289,6 +2289,70 @@ export type Database = {
           },
         ];
       };
+      student_issues: {
+        Row: {
+          id: string;
+          no: number;
+          exam_year: number | null;
+          student_name: string;
+          phone: string | null;
+          student_no: string | null;
+          kind: "tute" | "post" | "payment" | "lms" | "paper" | "other";
+          details: string;
+          tutes: string[];
+          tutes_done: string[];
+          reported_on: string;
+          waiting_since: string;
+          state: "open" | "solved";
+          holder: string | null;
+          held_at: string | null;
+          later_until: string | null;
+          solved_by: string | null;
+          solved_at: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+          removed_at: string | null;
+          sheet_ref: string | null;
+          sheet: Json | null;
+        };
+        // Written only through the student_issue_* functions.
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      student_issue_entries: {
+        Row: {
+          id: number;
+          issue_id: string;
+          kind: "recorded" | "took" | "passed" | "put_back" | "note" | "later" | "sent" | "solved" | "reopened" | "changed" | "removed";
+          author: string | null;
+          author_name: string;
+          body: string;
+          tutes: string[];
+          waybill: string | null;
+          to_user: string | null;
+          to_name: string | null;
+          until: string | null;
+          at: string | null;
+          edited_at: string | null;
+          removed_at: string | null;
+          from_sheet: boolean;
+          was: Json | null;
+          request_id: string | null;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [
+          {
+            foreignKeyName: "student_issue_entries_issue_id_fkey";
+            columns: ["issue_id"];
+            isOneToOne: false;
+            referencedRelation: "student_issues";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       class_tutes: {
         Row: {
           id: string;
@@ -4117,6 +4181,52 @@ export type Database = {
         Args: { p_campaign: string };
         Returns: { id: string; full_name: string; is_admin: boolean; is_helper: boolean }[];
       };
+      student_issues_listed: { Args: Record<PropertyKey, never>; Returns: boolean };
+      student_issues_setup: { Args: Record<PropertyKey, never>; Returns: Json };
+      student_issues_candidates: { Args: Record<PropertyKey, never>; Returns: { id: string; full_name: string }[] };
+      student_issues_member_save: { Args: { p_user: string; p_job: string }; Returns: undefined };
+      student_issues_member_remove: { Args: { p_user: string }; Returns: number };
+      student_issues_find: { Args: { p_q: string }; Returns: Json };
+      student_issue_about: { Args: { p_id: string }; Returns: Json };
+      student_issues_import: { Args: { p_rows: Json; p_people: Json }; Returns: Json };
+      student_issue_add: {
+        Args: {
+          p_id: string;
+          p_name: string;
+          p_phone: string | null;
+          p_student_no: string | null;
+          p_year: number | null;
+          p_kind: string;
+          p_details: string;
+          p_tutes: string[];
+          p_for: string | null;
+        };
+        Returns: string;
+      };
+      student_issue_take: { Args: { p_id: string }; Returns: string };
+      student_issue_pass: { Args: { p_id: string; p_to: string | null }; Returns: undefined };
+      student_issue_note: { Args: { p_id: string; p_body: string; p_request: string }; Returns: undefined };
+      student_issue_entry_edit: { Args: { p_entry: number; p_body: string }; Returns: undefined };
+      student_issue_later: { Args: { p_id: string; p_until: string | null; p_body: string }; Returns: undefined };
+      student_issue_solve: {
+        Args: { p_ids: string[]; p_tutes: string[] | null; p_body: string; p_waybill: string | null };
+        Returns: { id: string; outcome: "solved" | "part" | "taken" | "already" | "nothing" }[];
+      };
+      student_issue_reopen: { Args: { p_id: string; p_body: string }; Returns: undefined };
+      student_issue_edit: {
+        Args: {
+          p_id: string;
+          p_name: string;
+          p_phone: string | null;
+          p_year: number | null;
+          p_kind: string;
+          p_details: string;
+          p_tutes: string[];
+        };
+        Returns: undefined;
+      };
+      student_issue_remove: { Args: { p_id: string }; Returns: undefined };
+      student_issues_undo: { Args: { p_ids: string[] }; Returns: number };
       al_my_helper_campaigns: {
         Args: Record<PropertyKey, never>;
         Returns: { id: string; title: string; exam_year: number }[];
