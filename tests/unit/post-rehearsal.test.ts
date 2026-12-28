@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { estimateSharedSpecialsSheets, trayLetter } from "@/lib/post/contents";
+import { trayLetter } from "@/lib/post/contents";
 import { findOverlaps, parseRosterTable, ROSTER_HEADERS } from "@/lib/post/roster";
 import { DEFAULT_LAYOUT, DEFAULT_PRINT, paginate, slotCode, type LabelGroup } from "@/lib/post/sheets";
 import { parseCsv } from "@/lib/students/csv";
@@ -106,7 +106,6 @@ describe("Task 8 · 4-CSV December synthetic rehearsal", () => {
     expect([rows, parcels, sets, extras, books, separate.length, sharedSpecials.length, mixed.length]).toEqual([
       194, 193, 195, 18, 408, 18, 15, 13,
     ]);
-    expect(estimateSharedSpecialsSheets(traySpec)).toBe(15);
 
     // Every print choice produces the exact same 193 unique parcel IDs and zero duplicates.
     for (const pages of [separate, sharedSpecials, mixed]) {
@@ -135,7 +134,7 @@ describe("Task 8 · 4-CSV December synthetic rehearsal", () => {
     expect(noExtras).toHaveLength(7);
     expect(noExtras.reduce((s, t) => s + t.parcels, 0)).toBe(193);
     expect(noExtras.reduce((s, t) => s + t.books, 0)).toBe(393);
-    expect(estimateSharedSpecialsSheets(noExtras)).toBe(15);
+    expect(paginate(makeGroups(noExtras), DEFAULT_LAYOUT, { ...DEFAULT_PRINT, mode: "shared-specials" })).toHaveLength(15);
     // The item change and the hold run through the real resolver in tests/db/post-rehearsal.test.ts.
   });
 

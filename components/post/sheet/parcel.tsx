@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { SearchIcon } from "lucide-react";
+import { toast } from "sonner";
 import type { StudioLabel } from "@/components/post/label-sheet";
 import { numberProblem, SendNumber } from "@/components/post/sheet/numbers";
 import { Box } from "@/components/post/sheet/parcels";
+import { findPostParcelsAction, type FoundParcel } from "@/lib/actions/post";
+import { attempt } from "@/lib/core/action-result";
+import { monthLabel } from "@/lib/core/month";
 import { canHaveNumber, cleanNumber } from "@/lib/post/posting-sheet";
 import type { PostParcel, PostRoundLabel } from "@/lib/post/queries";
 import { parseCodes } from "@/lib/post/sheets";
@@ -17,14 +22,18 @@ export function FindParcel({
   parcels,
   takenOut = [],
   placeholder = "Where is a parcel?",
+  everywhere,
   onPick,
 }: {
-  parcels: (StudioLabel & { tracking_no?: string | null })[];
+  parcels: (Pick<StudioLabel, "id" | "code" | "name" | "city" | "phone1" | "phone2" | "ref"> & { tracking_no?: string | null })[];
   takenOut?: PostParcel[];
   placeholder?: string;
+  /** Offer to look through every month's sheets too. */
+  everywhere?: boolean;
   onPick: (id: string) => void;
 }) {
   const [text, setText] = useState("");
+  const [older, setOlder] = useState<{ q: string; list: FoundParcel[] | null } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -47,6 +56,17 @@ export function FindParcel({
   const pick = (id: string) => {
     setText("");
     onPick(id);
+  };
+  const months = older?.q === q ? older : null;
+  const lookEverywhere = async () => {
+    setOlder({ q, list: null });
+    const res = await attempt(() => findPostParcelsAction(q));
+    if (!res.ok) {
+      setOlder(null);
+      return void toast.error(res.error);
+    }
+    const here = new Set(parcels.map((p) => p.id));
+    setOlder({ q, list: res.data!.filter((p) => !here.has(p.id)) });
   };
 
   return (
@@ -88,11 +108,33 @@ export function FindParcel({
               </div>
             </li>
           ))}
-          {!found.length && !out.length && (
+          {months?.list?.map((p) => (
+            <li key={p.id}>
+              <Link href={`/admin/post/${p.roundId}?parcel=${p.id}`} onClick={() => setText("")}>
+                <span>
+                  {p.name} <small className="ps-q">{p.tracking}</small>
+                </span>
+                <span className="ps-q">
+                  {monthLabel(p.month, "short")}
+                  {p.kind === "top_up" && ", top-up"}
+                </span>
+              </Link>
+            </li>
+          ))}
+          {!found.length && !out.length && !months?.list?.length && (
             <li>
               <div className="ps-q">
-                <span>No parcel for “{text.trim()}”</span>
+                <span>
+                  {months?.list ? "Nobody in any month" : "Nobody on this sheet"} for “{text.trim()}”
+                </span>
               </div>
+            </li>
+          )}
+          {everywhere && q.length > 2 && !months?.list && (
+            <li>
+              <button type="button" className="ps-q" disabled={Boolean(months)} onClick={() => void lookEverywhere()}>
+                <span>{months ? "Looking" : "Look in every month"}</span>
+              </button>
             </li>
           )}
         </ul>

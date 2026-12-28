@@ -1211,33 +1211,6 @@ export type TutePlaceInput = z.input<typeof tutePlaceSchema>;
 // ---------------------------------------------------------------------------
 // Speed Post (Phase 3)
 // ---------------------------------------------------------------------------
-export const postAddressSchema = z.object({
-  student_key: z.string().trim().min(2).max(200),
-  address: trimmed(1, 500, "Address"),
-  checked: z.boolean().default(true),
-});
-export type PostAddressInput = z.input<typeof postAddressSchema>;
-
-/** One student on an uploaded Speed Post list (the address is saved privately). */
-const postListRowSchema = z.object({
-  student_key: trimmed(2, 200, "Student key"),
-  full_name: trimmed(1, 150, "Student name"),
-  whatsapp: z
-    .string()
-    .regex(/^[0-9]{9,15}$/)
-    .nullable(),
-  address: optionalText(500, "Address").default(""),
-  district: optionalText(100, "District").default(""),
-});
-
-export const postListUploadSchema = z.object({
-  class_id: z.uuid("Choose a class"),
-  month: monthKey,
-  file_name: importFileName,
-  rows: z.array(postListRowSchema).min(1, "The list has no students").max(5000, "At most 5,000 students"),
-});
-export type PostListUploadInput = z.input<typeof postListUploadSchema>;
-
 export const postCardSchema = z.object({
   id: uuid.nullable().default(null),
   batch_id: uuid,
@@ -1354,6 +1327,7 @@ export const postReleaseSchema = z.object({
   revision: z.number().int().min(0),
   fingerprint: z.string().regex(/^[0-9a-f]{32}$/),
   request_id: uuid,
+  confirm: z.boolean().default(false),
 });
 export type PostReleaseInput = z.input<typeof postReleaseSchema>;
 
@@ -1364,12 +1338,6 @@ export const postRowsPickSchema = z.object({
   yes: z.boolean(),
 });
 export type PostRowsPickInput = z.input<typeof postRowsPickSchema>;
-
-export const postListDeleteSchema = z.object({ class_id: uuid, month: monthKey });
-export type PostListDeleteInput = z.input<typeof postListDeleteSchema>;
-
-export const postRoundBuildSchema = z.object({ batch_id: uuid, month: monthKey, kind: z.enum(["main", "top_up"]) });
-export type PostRoundBuildInput = z.input<typeof postRoundBuildSchema>;
 
 /** What the post office prints: 13 characters, or the 6 digit reference on the receipt. */
 export const TRACKING_NUMBER = /^([A-Z]{2}\d{9}[A-Z]{2}|\d{6})$/;

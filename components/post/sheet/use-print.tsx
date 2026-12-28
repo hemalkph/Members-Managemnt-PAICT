@@ -7,18 +7,9 @@ import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { FitProbe, fitKey, groupsOf, PrintPortal, SheetPage, type Fit, type StudioLabel } from "@/components/post/label-sheet";
 import { createPostLabelJobAction, loadPostRoundLabelsAction } from "@/lib/actions/post";
-import type { ActionResult } from "@/lib/core/action-result";
+import { attempt } from "@/lib/core/action-result";
 import { sameLabels } from "@/lib/post/posting-sheet";
 import { DEFAULT_PRINT, paginate, type PrintOptions, type SheetCell, type SheetLayout } from "@/lib/post/sheets";
-
-/** A lost connection is an answer too: say so and let the person press again. */
-export async function attempt<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
-  try {
-    return await fn();
-  } catch {
-    return { ok: false, error: "No connection. Nothing was lost, try again in a moment." };
-  }
-}
 
 export type PrintJob = {
   labels: StudioLabel[];
