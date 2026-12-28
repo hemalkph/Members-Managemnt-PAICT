@@ -1,7 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchXIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
+
+/** Vercel can show this page on the students' address for a missing file, so it does not name the team's app. */
+export const metadata: Metadata = {
+  title: { absolute: "Page not found" },
+  description: null,
+  applicationName: null,
+  appleWebApp: null,
+  manifest: null,
+};
 
 export default function NotFound() {
   return (

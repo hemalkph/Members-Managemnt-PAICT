@@ -3,15 +3,16 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { CopyIcon, MessageCircleIcon, XIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
+import { Checkbox } from "@/components/ui/checkbox";
 import { formatDay } from "@/lib/core/format";
 import { dateInColombo } from "@/lib/core/month";
-import { daysWaiting, didWhat, doneMessage, holderOf, isLate, issueText, showPhone, ticketMessage, waited } from "@/lib/issues/rules";
-import type { About, Entry, FoundStudent, Issue, IssueDetail, IssuesSetup } from "@/lib/issues/types";
+import { daysWaiting, didWhat, doneMessage, holderOf, idIsOf, isLate, issueText, showPhone, ticketMessage, waited } from "@/lib/issues/rules";
+import type { About, Entry, FoundStudent, Issue, IssueDetail, IssuesSetup, SameSender } from "@/lib/issues/types";
 import { whatsAppLink } from "@/lib/tasks/whatsapp";
 import { cn } from "@/lib/utils";
 import type { IssuesApi } from "./api";
 import { wordsOf } from "./new-issue";
-import { Btn, copy, Face, FIELD, FOCUS, HolderPick, KindPick, KindTag, StatusPick, StatusTag, Tell, TextCell } from "./ui";
+import { Btn, copy, Face, FIELD, FOCUS, FromStudent, HolderPick, KindPick, KindTag, Stars, StatusPick, StatusTag, Tell, TextCell } from "./ui";
 import type { Issues } from "./use-issues";
 
 export function when(at: string | null, today: string): string {
@@ -93,6 +94,8 @@ function Ticket({ id, api, store, setup, me, today, years, onOpen, onClose, onAn
   const owner = setup.role === "owner";
   const entries = detail?.entries ?? [];
   const about = detail?.about;
+  const { url, names, stars } = setup.help;
+  const real = idIsOf(issue, names);
   const guess = issue.student_no ? undefined : setup.guesses[id];
   const mayWrite = store.mayWrite(issue) && !issue.removed_at;
   const mayRemove = !issue.removed_at && detail && (owner || (issue.created_by === me && entries.every((e) => e.author === me)));
@@ -109,6 +112,7 @@ function Ticket({ id, api, store, setup, me, today, years, onOpen, onClose, onAn
             <button type="button" aria-label="Copy the ticket number" onClick={() => copy(issue.ticket, "Ticket number")} className={cn("hover:bg-accent text-muted-foreground grid size-8 place-items-center rounded-md md:size-6", FOCUS)}>
               <CopyIcon className="size-3.5" />
             </button>
+            {issue.from_student && <FromStudent />}
           </p>
           <Dialog.Title className="text-base leading-snug font-medium">{issue.student_name}</Dialog.Title>
           {watching.length > 0 && <p className="text-muted-foreground text-xs">{watching.join(", ")} also {watching.length > 1 ? "have" : "has"} this open</p>}
@@ -142,6 +146,17 @@ function Ticket({ id, api, store, setup, me, today, years, onOpen, onClose, onAn
           </section>
         )}
 
+        {issue.photo &&
+          detail &&
+          (detail.photo ? (
+            <a href={detail.photo} target="_blank" rel="noreferrer" title="Open the photo" className={cn("w-fit rounded-lg", FOCUS)}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a private link that ends after ten minutes */}
+              <img src={detail.photo} alt="Photo from the student" className="max-h-56 rounded-lg border object-contain" />
+            </a>
+          ) : (
+            <p className="text-muted-foreground">The student added a photo, but it did not reach us</p>
+          ))}
+
         <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-y-0.5 [&>dt]:text-muted-foreground">
           <dt>Category</dt>
           <dd className="max-w-40 py-0.5">
@@ -156,6 +171,11 @@ function Ticket({ id, api, store, setup, me, today, years, onOpen, onClose, onAn
               </Btn>
             )}
           </dd>
+          {real && (
+            <dd className="text-destructive col-start-2 px-1 pb-1">
+              {issue.student_no} is {real} in our records. Ask the student before you use it
+            </dd>
+          )}
           <dt>WhatsApp</dt>
           <dd className="flex items-center tabular-nums">
             {issue.phone ? (
@@ -178,11 +198,19 @@ function Ticket({ id, api, store, setup, me, today, years, onOpen, onClose, onAn
           <dd className="tabular-nums">
             <TextCell value={issue.waybill ?? ""} label="Waybill" empty="Add" className="min-h-9 md:min-h-7" onSave={(v) => store.set(issue, "waybill", v || null)} />
           </dd>
+          {stars?.[id] && (
+            <>
+              <dt>Stars</dt>
+              <dd className="flex min-h-9 items-center px-1 md:min-h-7">
+                <Stars n={stars[id]} />
+              </dd>
+            </>
+          )}
         </dl>
 
         <section className="bg-muted/60 rounded-lg p-2">
           <p className="px-1 pb-1">{resolved ? "Tell the student it is done" : "Give the student this ticket number"}</p>
-          <Tell phone={issue.phone} message={resolved ? doneMessage(issue) : ticketMessage(issue)} className="bg-card border" />
+          <Tell phone={issue.phone} message={resolved ? doneMessage(issue, url) : ticketMessage(issue)} className="bg-card border" />
         </section>
 
         <Part title={others.length ? `All issues of this student (${others.length + 1})` : "No other issues of this student"}>
@@ -236,6 +264,8 @@ function Ticket({ id, api, store, setup, me, today, years, onOpen, onClose, onAn
           </details>
         )}
 
+        {detail?.sender && <SameSenderPart key={detail.sender.reports.map((r) => r.id).join()} id={id} sender={detail.sender} api={api} store={store} onClose={onClose} />}
+
         {mayRemove && (
           <Btn
             tone="plain"
@@ -256,6 +286,73 @@ function Ticket({ id, api, store, setup, me, today, years, onOpen, onClose, onAn
 
       {!issue.removed_at && <NoteBox onSave={(body) => store.note(id, body)} />}
     </>
+  );
+}
+
+/** For a flood of made-up reports. A school or a mobile network can share one connection, so the names are there to look at. */
+function SameSenderPart({ id, sender, api, store, onClose }: { id: string; sender: SameSender; api: IssuesApi; store: Issues; onClose: () => void }) {
+  const { blocked, reports } = sender;
+  const [keep, setKeep] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const ids = reports.map((r) => r.id).filter((r) => !keep.includes(r));
+  return (
+    <details>
+      <summary className={cn("text-muted-foreground cursor-pointer rounded", FOCUS)}>Is this spam?</summary>
+      <div className="mt-2 grid gap-2">
+        {reports.length > 0 && (
+          <>
+            <p>New reports from the same connection, within a day of this one. Real students can share a connection, so untick any that look real</p>
+            <ul className="max-h-60 divide-y overflow-y-auto rounded-md border" data-lenis-prevent>
+              {reports.map((r) => (
+                <li key={r.id}>
+                  <label className="hover:bg-accent/60 flex cursor-pointer items-start gap-2.5 px-2.5 py-2">
+                    <Checkbox className="mt-0.5" checked={!keep.includes(r.id)} onCheckedChange={(on) => setKeep((k) => (on ? k.filter((x) => x !== r.id) : [...k, r.id]))} />
+                    <span className="min-w-0">
+                      <span className="block truncate">
+                        {r.name} <span className="text-muted-foreground tabular-nums">{r.ticket}</span>
+                      </span>
+                      <span className="text-muted-foreground block truncate">{r.details}</span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {reports.length > 0 && (
+            <Btn
+              className="text-destructive font-normal"
+              disabled={busy || !ids.length}
+              onClick={() => {
+                const was = store.before(...ids);
+                setBusy(true);
+                void store.act({}, () => api.removeReports({ ids })).then((res) => {
+                  setBusy(false);
+                  if (!res.ok || !res.data?.length) return;
+                  const n = res.data.length;
+                  store.said(`${n} ${n === 1 ? "report is" : "reports are"} removed`, res.data, was);
+                  if (res.data.includes(id)) onClose();
+                });
+              }}
+            >
+              Remove {ids.length} {ids.length === 1 ? "report" : "reports"}
+            </Btn>
+          )}
+          <Btn
+            className="font-normal"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void store.act({}, () => api.blockSender({ id, on: !blocked })).then(() => setBusy(false));
+            }}
+          >
+            {blocked ? "Unblock" : "Block for a day"}
+          </Btn>
+        </div>
+        {blocked && <p className="text-muted-foreground">Blocked. New reports from this connection are asked to write on WhatsApp instead</p>}
+      </div>
+    </details>
   );
 }
 

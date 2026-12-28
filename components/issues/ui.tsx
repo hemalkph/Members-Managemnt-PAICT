@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { CheckIcon, ChevronDownIcon, CopyIcon, MessageCircleIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, CopyIcon, MessageCircleIcon, SmartphoneIcon, StarIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { Avatar } from "@/components/fx/people";
+import { KIND_TINT } from "@/lib/issues/tint";
 import { ISSUE_KINDS, ISSUE_STATUSES, KIND, STATUS, type IssueKind, type IssueStatus, type Teammate } from "@/lib/issues/types";
 import { whatsAppLink } from "@/lib/tasks/whatsapp";
 import { cn } from "@/lib/utils";
@@ -35,15 +36,6 @@ export function Btn({ tone = "soft", className, ...props }: ComponentProps<"butt
   );
 }
 
-const KIND_TINT: Record<IssueKind, string> = {
-  tute: "bg-violet-500/14 text-violet-800 dark:text-violet-200",
-  post: "bg-cyan-500/16 text-cyan-800 dark:text-cyan-200",
-  payment: "bg-orange-500/16 text-orange-800 dark:text-orange-200",
-  lms: "bg-lime-500/20 text-lime-800 dark:text-lime-200",
-  paper: "bg-fuchsia-500/14 text-fuchsia-800 dark:text-fuchsia-200",
-  returned: "bg-stone-500/18 text-stone-800 dark:text-stone-200",
-  other: "bg-slate-500/14 text-slate-700 dark:text-slate-200",
-};
 export const STATUS_TINT: Record<IssueStatus, string> = {
   pending: "bg-amber-400/25 text-amber-900 dark:bg-amber-400/20 dark:text-amber-200",
   in_progress: "bg-blue-500/15 text-blue-800 dark:bg-blue-400/22 dark:text-blue-200",
@@ -77,6 +69,21 @@ export const StatusTag = ({ status }: { status: IssueStatus }) => (
   <span className={cn(CHIP, "rounded-full px-2", STATUS_TINT[status])}>
     <StatusMark status={status} />
     {STATUS[status]}
+  </span>
+);
+
+/** The student sent it in themself. In a narrow cell only the icon, so the name keeps its room. */
+export const FromStudent = ({ small }: { small?: boolean }) => (
+  <span title="From student" className={cn("text-primary inline-flex h-5 shrink-0 items-center text-xs whitespace-nowrap", !small && "bg-primary/12 rounded-md px-1.5")}>
+    {small && <SmartphoneIcon aria-hidden className="size-3.5" />}
+    <span className={small ? "sr-only" : undefined}>From student</span>
+  </span>
+);
+
+export const Stars = ({ n }: { n: number }) => (
+  <span className="inline-flex items-center gap-1 tabular-nums">
+    <StarIcon aria-hidden className="size-3.5 fill-amber-400 text-amber-500" />
+    {n} <span className="sr-only">of 5 stars</span>
   </span>
 );
 

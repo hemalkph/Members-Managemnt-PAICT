@@ -104,6 +104,19 @@ export async function addIssueMemberAction(user: string) {
   return run(uuid, user, (db, v) => db.rpc("student_issues_member_save", { p_user: v, p_job: "whatsapp" }));
 }
 
+export async function switchHelpFormAction(open: boolean) {
+  return run(z.boolean(), open, (db, v) => db.rpc("student_help_switch", { p_open: v }));
+}
+
+/** The answer is the reports that went: one that somebody has started on stays. */
+export async function removeReportsAction(input: { ids: string[] }) {
+  return run(issueUndoSchema, input, (db, v) => db.rpc("student_help_remove", { p_ids: v.ids }));
+}
+
+export async function blockSenderAction(input: { id: string; on: boolean }) {
+  return run(z.object({ id: uuid, on: z.boolean() }), input, (db, v) => db.rpc("student_help_block", { p_id: v.id, p_on: v.on }));
+}
+
 /** The answer is how many of their issues wait for anyone again. */
 export async function removeIssueMemberAction(user: string) {
   return run(uuid, user, (db, v) => db.rpc("student_issues_member_remove", { p_user: v }));

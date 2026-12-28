@@ -45,13 +45,15 @@ export function useIssues(api: IssuesApi, setup: IssuesSetup, me: { id: string; 
   const all = useMemo(() => pending.reduce((r, p) => patched(r, p.change), rows), [rows, pending]);
   const issues = useMemo(() => Object.values(all).filter((i) => !i.removed_at), [all]);
 
-  const changed = useEffectEvent((incoming: Issue[]) =>
+  const changed = useEffectEvent((incoming: Issue[]) => {
+    // Whether the ID fits the name is only known to the server.
+    if (incoming.some((i) => i.from_student && !rows[i.id])) router.refresh();
     setRows((old) => {
       const out = { ...old };
       for (const i of incoming) if (!out[i.id] || Date.parse(i.updated_at) >= Date.parse(out[i.id].updated_at || "1970")) out[i.id] = i;
       return out;
-    }),
-  );
+    });
+  });
   const stale = useEffectEvent(() => router.refresh());
   const meName = me.name;
   useEffect(() => {
@@ -88,10 +90,10 @@ export function useIssues(api: IssuesApi, setup: IssuesSetup, me: { id: string; 
   const nameOf = (id: string | null) => (id === me.id ? "you" : (setup.team.find((t) => t.id === id)?.name.split(" ")[0] ?? "someone"));
 
   /** Says what happened, with one press to take it back. */
-  function said(message: string, id: string, was: Change, more?: ReactNode) {
+  function said(message: string, id: string | string[], was: Change, more?: ReactNode) {
     const undo = () => {
       toast.dismiss(key);
-      void act(was, () => api.undo({ ids: [id] }), Boolean).then((res) => {
+      void act(was, () => api.undo({ ids: [id].flat() }), Boolean).then((res) => {
         if (res.ok && !res.data) toast("Someone worked on it after you, so it stays as it is");
       });
     };
@@ -105,7 +107,7 @@ export function useIssues(api: IssuesApi, setup: IssuesSetup, me: { id: string; 
           </button>
         </div>
       </div>,
-      { duration: more ? 15000 : 7000 },
+      { duration: more || Array.isArray(id) ? 15000 : 7000 },
     );
   }
 
@@ -118,7 +120,7 @@ export function useIssues(api: IssuesApi, setup: IssuesSetup, me: { id: string; 
     return field === "waybill" ? `has waybill ${value}` : field === "phone" ? `has ${showPhone(value)}` : `has student ID ${value}`;
   };
 
-  const before = (id: string): Change => (all[id] ? { [id]: all[id] } : {});
+  const before = (...ids: string[]): Change => Object.fromEntries(ids.filter((id) => all[id]).map((id) => [id, all[id]]));
 
   return {
     issues,
@@ -166,7 +168,7 @@ export function useIssues(api: IssuesApi, setup: IssuesSetup, me: { id: string; 
         `${issue.ticket} ${now(field, to)}${whose}`,
         issue.id,
         was,
-        done && <Tell phone={issue.phone} message={doneMessage(issue)} />,
+        done && <Tell phone={issue.phone} message={doneMessage(issue, setup.help.url)} />,
       );
       return true;
     },

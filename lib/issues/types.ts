@@ -46,7 +46,7 @@ export type Issue = Omit<Row, "sheet">;
 export type Entry = Omit<Tables<"student_issue_entries">, "was" | "request_id">;
 
 export const ISSUE_COLS =
-  "id, no, ticket, status, exam_year, student_name, phone, student_no, kind, details, tutes, tutes_done, waybill, last_note, last_note_by, last_step, reported_on, waiting_since, state, holder, held_at, later_until, solved_by, solved_at, created_by, created_at, updated_at, removed_at, sheet_ref";
+  "id, no, ticket, status, exam_year, student_name, phone, student_no, kind, details, tutes, tutes_done, waybill, last_note, last_note_by, last_step, reported_on, waiting_since, state, holder, held_at, later_until, solved_by, solved_at, created_by, created_at, updated_at, removed_at, sheet_ref, link, from_student, photo";
 export const ENTRY_COLS =
   "id, issue_id, kind, author, author_name, body, tutes, waybill, to_user, to_name, until, at, edited_at, removed_at, from_sheet, field, old_value, new_value";
 
@@ -57,6 +57,18 @@ export type IssuesSetup = {
   tutes: string[];
   /** Issue id to the one student ID its name and exam year fit. A person confirms each. */
   guesses: Record<string, string>;
+  help: HelpSetup;
+};
+/** The student form as the team sees it. */
+export type HelpSetup = {
+  /** "https://the-students-address", or null while there is none. */
+  url: string | null;
+  open: boolean;
+  /** Issue id to whose student ID it really is, when the names do not fit. */
+  names: Record<string, string>;
+  /** Only main admins get these two: the stars of an issue, and of everything a person resolved. */
+  stars?: Record<string, number>;
+  people?: Record<string, { stars: number; n: number }>;
 };
 
 export type FoundStudent = { name: string; phone: string | null; student_no: string | null; year: number | null; places: string[] };
@@ -69,6 +81,8 @@ export type About = {
   given: { tute: string; owed: boolean; on: string | null }[];
   others: Pick<Issue, "id" | "ticket" | "kind" | "details" | "tutes" | "status" | "reported_on">[];
 };
-export type IssueDetail = { issue: Issue; sheet: Record<string, string> | null; entries: Entry[]; about: About };
+/** What else came from the connection of a student's report, and nobody has touched yet. Only for main admins. */
+export type SameSender = { blocked: boolean; reports: { id: string; ticket: string; name: string; details: string }[] };
+export type IssueDetail = { sender: SameSender | null; issue: Issue; sheet: Record<string, string> | null; entries: Entry[]; about: About; /** A private link to the student's photo, good for ten minutes. */ photo: string | null };
 
 export type HistoryEntry = Entry & { issue: Pick<Issue, "id" | "ticket" | "student_name" | "kind" | "details" | "tutes"> };

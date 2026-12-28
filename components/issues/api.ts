@@ -1,13 +1,16 @@
 import {
   addIssueAction,
   addIssueMemberAction,
+  blockSenderAction,
   editIssueAction,
   editIssueEntryAction,
   importIssuesAction,
   noteIssueAction,
   removeIssueAction,
   removeIssueMemberAction,
+  removeReportsAction,
   setIssueCellAction,
+  switchHelpFormAction,
   undoIssuesAction,
 } from "@/lib/actions/student-issues";
 import type { Found, HistoryEntry, Issue, IssueDetail } from "@/lib/issues/types";
@@ -46,6 +49,9 @@ export const liveApi = {
   addMember: addIssueMemberAction,
   removeMember: removeIssueMemberAction,
   importSheet: importIssuesAction,
+  switchForm: switchHelpFormAction,
+  removeReports: removeReportsAction,
+  blockSender: blockSenderAction,
   connect: connectIssues,
 };
 export type IssuesApi = typeof liveApi;
