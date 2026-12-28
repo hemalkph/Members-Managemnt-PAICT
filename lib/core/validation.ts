@@ -1098,17 +1098,13 @@ export const tuteCountSchema = z.object({
 });
 export type TuteCountInput = z.input<typeof tuteCountSchema>;
 
-export const tuteIssueSchema = z
-  .object({
-    tute_id: uuid,
-    qty: copies("Copies"),
-    kind: z.enum(["class_issue", "damaged"]),
-    class_id: uuid.nullable().default(null),
-    month: monthKey,
-    note: optionalText(300, "Note").default(""),
-  })
-  .refine((v) => v.kind !== "class_issue" || v.class_id, { message: "Pick the class", path: ["class_id"] });
-export type TuteIssueInput = z.input<typeof tuteIssueSchema>;
+export const tuteDamagedSchema = z.object({
+  tute_id: uuid,
+  qty: copies("Copies"),
+  month: monthKey,
+  note: optionalText(300, "Note").default(""),
+});
+export type TuteDamagedInput = z.input<typeof tuteDamagedSchema>;
 
 /** Count all: one shelf count per tute (blank rows are left out by the page). */
 export const tuteCountManySchema = z
@@ -1117,16 +1113,42 @@ export const tuteCountManySchema = z
   .max(300);
 export type TuteCountManyInput = z.input<typeof tuteCountManySchema>;
 
-/** Hand out by class: copies of several tutes given to one class in a month. */
-export const tuteHandOutSchema = z.object({
-  class_id: uuid,
-  month: monthKey,
-  items: z
-    .array(z.object({ tute_id: uuid, qty: copies("Copies") }))
-    .min(1, "Enter copies for at least one tute")
-    .max(100),
+const classMonth = { class_id: uuid, month: monthKey };
+/** Ticking names in a class folder. */
+export const tuteGiveSchema = z.object({
+  ...classMonth,
+  students: z.array(uuid).min(1, "Choose a student").max(5000),
+  request_id: uuid,
 });
-export type TuteHandOutInput = z.input<typeof tuteHandOutSchema>;
+export type TuteGiveInput = z.input<typeof tuteGiveSchema>;
+
+/** A class without a list: count the room. */
+export const tuteGiveHeadsSchema = z.object({
+  ...classMonth,
+  tute_ids: z.array(uuid).min(1, "Put a tute in this class first").max(50),
+  heads: z.number().int().min(1, "Count at least 1 student").max(5000, "That is too many students"),
+  request_id: uuid,
+});
+export type TuteGiveHeadsInput = z.input<typeof tuteGiveHeadsSchema>;
+
+export const tuteClassTuteSchema = z.object({ ...classMonth, tute_id: uuid });
+export type TuteClassTuteInput = z.input<typeof tuteClassTuteSchema>;
+export const tuteLaterSchema = tuteClassTuteSchema.extend({ later: z.boolean() });
+export type TuteLaterInput = z.input<typeof tuteLaterSchema>;
+
+/** One student's tutes, or everything one tap gave. */
+export const tuteTakeBackSchema = z.object({ ...classMonth, student: uuid.optional(), request_id: uuid.optional() });
+export type TuteTakeBackInput = z.input<typeof tuteTakeBackSchema>;
+
+export const tuteFindSchema = z.object({ month: monthKey, text: z.string().trim().min(2).max(60) });
+
+/** Copies that came without an order in the app. */
+export const tuteArrivedSchema = z.object({
+  tute_id: uuid,
+  qty: copies("Copies"),
+  cost: z.coerce.number().min(0, "Cost can't be negative").max(100000000).nullable().default(null),
+});
+export type TuteArrivedInput = z.input<typeof tuteArrivedSchema>;
 
 export const tuteSaveSchema = z.object({
   id: uuid.optional(),
@@ -1153,15 +1175,14 @@ export const tutePrinterSchema = z.object({
 });
 export type TutePrinterInput = z.input<typeof tutePrinterSchema>;
 
-export const tutePrintJobSchema = z.object({
-  tute_id: uuid,
-  qty: copies("Copies"),
+/** One order paper: several tutes to one printer. */
+export const tuteOrderSchema = z.object({
+  items: z.array(z.object({ tute_id: uuid, qty: copies("Copies") })).min(1, "Tick a tute to order").max(100),
   printer_id: uuid.nullable().default(null),
   due_date: isoDate.nullable().default(null),
-  cost: z.coerce.number().min(0, "Cost can't be negative").max(100000000).nullable().default(null),
   note: optionalText(300, "Note").default(""),
 });
-export type TutePrintJobInput = z.input<typeof tutePrintJobSchema>;
+export type TuteOrderInput = z.input<typeof tuteOrderSchema>;
 
 export const tutePrintJobUpdateSchema = z.object({
   id: uuid,

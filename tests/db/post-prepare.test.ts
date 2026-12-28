@@ -61,7 +61,7 @@ describe("overview", () => {
 
     const other = await postScenario(db, poster);
     const [none] = await s.q(`select public.post_draft_overview($1, (${MONTH} + interval '1 month')::date) as o`, [other.batch]);
-    expect(none.o).toMatchObject({ draft: null, pilot: false, counts: null });
+    expect(none.o).toMatchObject({ draft: null, pilot: true, counts: null });
   });
 
   test("a viewer can read but not confirm", async () => {

@@ -1,21 +1,18 @@
-import { cookies } from "next/headers";
-import { Skeleton } from "@/components/ui/skeleton";
-import { TuteStockSkeleton } from "@/components/tutes/tute-stock-skeleton";
-import { STOCK_VIEW_COOKIE, readStockView } from "@/lib/tutes/rack";
+import { Folder } from "@/components/paper/folder";
+import "@/components/tutes/desk/desk.css";
 
-export default async function Loading() {
-  const view = readStockView((await cookies()).get(STOCK_VIEW_COOKIE)?.value);
+/** Empty folders over an empty shelf, until the page has its numbers. */
+export default function TutesLoading() {
   return (
-    <div className="space-y-4">
-      {/* PageHeader */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1.5">
-          <Skeleton className="h-7 w-36" />
-          <Skeleton className="h-4 w-80 max-w-full" />
-        </div>
-        <Skeleton className="h-9 w-40 rounded-md" />
+    <div className="tt-desk" role="status" aria-label="Opening Tute stock">
+      <header className="tt-head">
+        <h1>Tute stock</h1>
+      </header>
+      <div className="tt-folders opacity-40">
+        {[290, 80, 18, 200, 245, 130, 52, 342].map((hue) => (
+          <Folder key={hue} hue={hue} books={[]} />
+        ))}
       </div>
-      <TuteStockSkeleton view={view} />
     </div>
   );
 }

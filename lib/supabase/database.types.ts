@@ -2363,6 +2363,8 @@ export type Database = {
           tute_id: string;
           sort_order: number;
           note: string;
+          /** In the folder, but not handed out yet (130). */
+          give_later: boolean;
           added_by: string | null;
           created_at: string;
         };
@@ -2373,6 +2375,7 @@ export type Database = {
           tute_id: string;
           sort_order?: number;
           note?: string;
+          give_later?: boolean;
           added_by?: string | null;
           created_at?: string;
         };
@@ -2383,6 +2386,7 @@ export type Database = {
           tute_id?: string;
           sort_order?: number;
           note?: string;
+          give_later?: boolean;
           added_by?: string | null;
           created_at?: string;
         };
@@ -4083,6 +4087,27 @@ export type Database = {
       };
       tute_stock_count: { Args: { p_tute: string; p_counted: number; p_note?: string }; Returns: number };
       tute_set_cover: { Args: { p_id: string; p_path?: string | null }; Returns: string | null };
+      tute_give: {
+        Args: { p_class: string; p_month: string; p_students: string[]; p_request: string };
+        Returns: { given: number; owed: number };
+      };
+      tute_give_heads: {
+        Args: { p_class: string; p_month: string; p_tutes: string[]; p_heads: number; p_request: string };
+        Returns: undefined;
+      };
+      tute_give_owed: { Args: { p_class: string; p_month: string; p_tute: string }; Returns: number };
+      tute_take_back: {
+        Args: { p_class: string; p_month: string; p_students?: string[] | null; p_request?: string | null };
+        Returns: number;
+      };
+      tute_give_later: { Args: { p_class: string; p_month: string; p_tute: string; p_later: boolean }; Returns: undefined };
+      tute_give_board: { Args: { p_month: string }; Returns: GiveClass[] };
+      tute_give_students: { Args: { p_class: string; p_month: string }; Returns: GiveStudent[] };
+      tute_give_find: {
+        Args: { p_month: string; p_text: string };
+        Returns: { id: string; name: string; class_id: string; class_name: string }[];
+      };
+      tute_slips_list: { Args: Record<PropertyKey, never>; Returns: TuteSlip[] };
       tute_set_place: { Args: { p_id: string; p_shelf?: string | null; p_slot?: number | null }; Returns: undefined };
       al_results_team: {
         Args: Record<PropertyKey, never>;
@@ -4464,6 +4489,33 @@ export type TuteClassNeed = {
   given: number;
   /** Copies handed out in class only (class_issue, excluding Speed Post post_out). */
   hall_given?: number;
+};
+
+/** A tute in a class folder this month (130). `heads` are copies given by counting the room. */
+export type GiveLink = { link: string; id: string; later: boolean; given: number; heads: number; owed: number };
+export type GiveClass = {
+  id: string;
+  name: string;
+  batch: string;
+  /** The paid list for the month is in. */
+  listed: boolean;
+  /** Students who come to the hall. The others get theirs by post. */
+  students: number;
+  waiting: number;
+  posted: number;
+  tutes: GiveLink[];
+};
+/** `end` is the last four digits of the phone, to tell two same names apart. */
+export type GiveStudent = { id: string; name: string; end: string; have: string[]; owed: string[] };
+export type TuteSlip = {
+  no: number;
+  day: string;
+  month: string;
+  class_id: string;
+  class: string;
+  by: string;
+  students: number;
+  tutes: { id: string; name: string; given: number; owed: number }[];
 };
 
 type PublicSchema = Database["public"];

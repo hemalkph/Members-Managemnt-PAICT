@@ -3,36 +3,50 @@
 import { revalidatePath } from "next/cache";
 import { getActionContext, NOT_ALLOWED } from "@/lib/auth";
 import { friendlyDbError, type ActionResult } from "@/lib/core/action-result";
-import { monthKeyToDate } from "@/lib/core/month";
+import { isMonthKey, monthKeyToDate } from "@/lib/core/month";
 import { TUTE_COVERS_BUCKET } from "@/lib/core/storage";
 import {
   firstError,
   idSchema,
   tuteCountManySchema,
   tuteCountSchema,
+  tuteArrivedSchema,
+  tuteClassTuteSchema,
   tuteCoverSchema,
+  tuteDamagedSchema,
+  tuteFindSchema,
+  tuteGiveHeadsSchema,
+  tuteGiveSchema,
+  tuteLaterSchema,
+  tuteOrderSchema,
   tutePlaceSchema,
-  tuteHandOutSchema,
-  tuteIssueSchema,
+  tuteTakeBackSchema,
   tuteJobStatusSchema,
   tutePrinterSchema,
-  tutePrintJobSchema,
   tutePrintJobUpdateSchema,
   tuteReceiveSchema,
   tuteSaveSchema,
   type TuteCountInput,
   type TuteCountManyInput,
+  type TuteArrivedInput,
+  type TuteClassTuteInput,
   type TuteCoverInput,
+  type TuteDamagedInput,
+  type TuteGiveHeadsInput,
+  type TuteGiveInput,
+  type TuteLaterInput,
+  type TuteOrderInput,
   type TutePlaceInput,
-  type TuteHandOutInput,
-  type TuteIssueInput,
+  type TuteTakeBackInput,
   type TuteJobStatusInput,
   type TutePrinterInput,
-  type TutePrintJobInput,
   type TutePrintJobUpdateInput,
   type TuteReceiveInput,
   type TuteSaveInput,
 } from "@/lib/core/validation";
+import type { GiveStudent } from "@/lib/supabase/database.types";
+
+export type FoundTuteStudent = { id: string; name: string; classId: string; className: string };
 
 const editor = () => getActionContext({ page: "tutes", edit: true });
 
@@ -60,8 +74,8 @@ export async function countTuteAction(input: TuteCountInput): Promise<ActionResu
     ok: true,
     message:
       change === 0
-        ? "Count matches — nothing changed"
-        : `Saved: ${parsed.data.counted} on hand (${change > 0 ? "+" : ""}${change})`,
+        ? "The count was right already"
+        : `${parsed.data.counted} on the shelf (${change > 0 ? "+" : ""}${change})`,
   };
 }
 
@@ -92,61 +106,127 @@ export async function countTutesAction(input: TuteCountManyInput): Promise<Actio
   return { ok: true, message: `${saved} count${saved === 1 ? "" : "s"} saved` };
 }
 
-/** Hand out by class: copies of several tutes to one class, saved in turn. */
-export async function handOutTutesAction(input: TuteHandOutInput): Promise<ActionResult> {
+/** Damaged copies leave the shelf. */
+export async function damagedTuteAction(input: TuteDamagedInput): Promise<ActionResult> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = tuteHandOutSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-
-  const month = monthKeyToDate(parsed.data.month);
-  let copies = 0;
-  let saved = 0;
-  for (const it of parsed.data.items) {
-    const { error } = await ctx.supabase.rpc("tute_stock_issue", {
-      p_tute: it.tute_id,
-      p_qty: it.qty,
-      p_kind: "class_issue",
-      p_class: parsed.data.class_id,
-      p_month: month,
-      p_note: "",
-    });
-    if (error) {
-      if (saved > 0) revalidate();
-      return {
-        ok: false,
-        error:
-          saved > 0
-            ? `${saved} tute${saved === 1 ? "" : "s"} saved, then: ${friendlyDbError(error)}`
-            : friendlyDbError(error),
-      };
-    }
-    copies += it.qty;
-    saved += 1;
-  }
-  revalidate();
-  return { ok: true, message: `${copies} copies of ${saved} tute${saved === 1 ? "" : "s"} given out` };
-}
-
-/** Copies given to a class, or damaged. */
-export async function issueTuteAction(input: TuteIssueInput): Promise<ActionResult> {
-  const ctx = await editor();
-  if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = tuteIssueSchema.safeParse(input);
+  const parsed = tuteDamagedSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
 
   const { data: left, error } = await ctx.supabase.rpc("tute_stock_issue", {
     p_tute: parsed.data.tute_id,
     p_qty: parsed.data.qty,
-    p_kind: parsed.data.kind,
-    p_class: parsed.data.class_id,
+    p_kind: "damaged",
+    p_class: null,
     p_month: monthKeyToDate(parsed.data.month),
     p_note: parsed.data.note,
   });
   if (error) return { ok: false, error: friendlyDbError(error) };
   revalidate();
-  const what = parsed.data.kind === "damaged" ? "marked damaged" : "given out";
-  return { ok: true, message: `${parsed.data.qty} ${what} · ${left} left` };
+  return { ok: true, message: `${parsed.data.qty} damaged, ${left} left` };
+}
+
+// ---------------------------------------------------------------------------
+// Giving out, class by class. These do not revalidate: names are ticked quickly one after another, and the page
+// reads everything again once when the person pauses.
+// ---------------------------------------------------------------------------
+
+/** The names in a class folder, with the tutes each one has. */
+export async function loadTuteStudentsAction(class_id: string, month: string): Promise<ActionResult<GiveStudent[]>> {
+  const ctx = await getActionContext({ page: "tutes" });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const id = idSchema.safeParse({ id: class_id });
+  if (!id.success || !isMonthKey(month)) return { ok: false, error: "Open the class again." };
+  const { data, error } = await ctx.supabase.rpc("tute_give_students", { p_class: id.data.id, p_month: monthKeyToDate(month) });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, data: data ?? [] };
+}
+
+/** Students of every class whose name or phone number matches. */
+export async function findTuteStudentsAction(month: string, text: string): Promise<ActionResult<FoundTuteStudent[]>> {
+  const ctx = await getActionContext({ page: "tutes" });
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = tuteFindSchema.safeParse({ month, text });
+  if (!parsed.success) return { ok: true, data: [] };
+  const { data, error } = await ctx.supabase.rpc("tute_give_find", { p_month: monthKeyToDate(parsed.data.month), p_text: parsed.data.text });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, data: (data ?? []).map((s) => ({ id: s.id, name: s.name, classId: s.class_id, className: s.class_name })) };
+}
+
+/** Give these students every tute of their folder they do not have yet. */
+export async function giveTutesAction(input: TuteGiveInput): Promise<ActionResult<{ given: number; owed: number }>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = tuteGiveSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { class_id, month, students, request_id } = parsed.data;
+  const { data, error } = await ctx.supabase.rpc("tute_give", {
+    p_class: class_id,
+    p_month: monthKeyToDate(month),
+    p_students: students,
+    p_request: request_id,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, data: data! };
+}
+
+/** Give a counted room its tutes, without names. */
+export async function giveHeadsAction(input: TuteGiveHeadsInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = tuteGiveHeadsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { class_id, month, tute_ids, heads, request_id } = parsed.data;
+  const { error } = await ctx.supabase.rpc("tute_give_heads", {
+    p_class: class_id,
+    p_month: monthKeyToDate(month),
+    p_tutes: tute_ids,
+    p_heads: heads,
+    p_request: request_id,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true };
+}
+
+/** New copies for the students who could not get one before. Answers how many got theirs. */
+export async function giveOwedTutesAction(input: TuteClassTuteInput): Promise<ActionResult<number>> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = tuteClassTuteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { class_id, month, tute_id } = parsed.data;
+  const { data, error } = await ctx.supabase.rpc("tute_give_owed", { p_class: class_id, p_month: monthKeyToDate(month), p_tute: tute_id });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true, data: data ?? 0 };
+}
+
+/** Put copies back: what one student got last, or everything one tap gave. */
+export async function takeBackTutesAction(input: TuteTakeBackInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = tuteTakeBackSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { class_id, month, student, request_id } = parsed.data;
+  const { error } = await ctx.supabase.rpc("tute_take_back", {
+    p_class: class_id,
+    p_month: monthKeyToDate(month),
+    p_students: student ? [student] : null,
+    p_request: request_id ?? null,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true };
+}
+
+/** Keep a tute in the folder without giving it yet, or start giving it. */
+export async function giveTuteLaterAction(input: TuteLaterInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = tuteLaterSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { class_id, month, tute_id, later } = parsed.data;
+  const { error } = await ctx.supabase.rpc("tute_give_later", { p_class: class_id, p_month: monthKeyToDate(month), p_tute: tute_id, p_later: later });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  return { ok: true };
 }
 
 /** Add a tute to the shelf, or edit one (name, code, in use, settings, Paper Library PDF). */
@@ -284,23 +364,31 @@ export async function savePrinterAction(input: TutePrinterInput): Promise<Action
   return { ok: true, message: parsed.data.id ? "Printer updated" : `Added printer "${parsed.data.name}"` };
 }
 
-export async function createPrintJobAction(input: TutePrintJobInput): Promise<ActionResult> {
+/** Order the ticked tutes from one printer. Answers the new orders, so Undo can cancel them. */
+export async function orderTutesAction(input: TuteOrderInput): Promise<ActionResult<string[]>> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
-  const parsed = tutePrintJobSchema.safeParse(input);
+  const parsed = tuteOrderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
 
-  const { error } = await ctx.supabase.rpc("tute_print_job_create", {
-    p_tute: parsed.data.tute_id,
-    p_qty: parsed.data.qty,
-    p_printer: parsed.data.printer_id,
-    p_due_date: parsed.data.due_date,
-    p_cost: parsed.data.cost,
-    p_note: parsed.data.note,
-  });
-  if (error) return { ok: false, error: friendlyDbError(error) };
+  const { items, printer_id, due_date, note } = parsed.data;
+  const ids: string[] = [];
+  for (const item of items) {
+    const { data: id, error } = await ctx.supabase.rpc("tute_print_job_create", {
+      p_tute: item.tute_id,
+      p_qty: item.qty,
+      p_printer: printer_id,
+      p_due_date: due_date,
+      p_note: note,
+    });
+    if (error || !id) {
+      if (ids.length) revalidate();
+      return { ok: false, error: ids.length ? `${ids.length} ordered, then: ${friendlyDbError(error)}` : friendlyDbError(error) };
+    }
+    ids.push(id);
+  }
   revalidate();
-  return { ok: true, message: `Print job for ${parsed.data.qty} copies added` };
+  return { ok: true, message: `${ids.length} ${ids.length === 1 ? "tute" : "tutes"} ordered`, data: ids };
 }
 
 export async function updatePrintJobAction(input: TutePrintJobUpdateInput): Promise<ActionResult> {
@@ -337,6 +425,25 @@ export async function receivePrintJobAction(input: TuteReceiveInput): Promise<Ac
   revalidate();
   if (error) return { ok: false, error: friendlyDbError(error) };
   return { ok: true, message: `Received ${parsed.data.qty} copies (${total} so far)` };
+}
+
+/** Copies that came without an order here: the order is written down and received in one go. */
+export async function receiveTuteAction(input: TuteArrivedInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = tuteArrivedSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+
+  const { data: job, error } = await ctx.supabase.rpc("tute_print_job_create", {
+    p_tute: parsed.data.tute_id,
+    p_qty: parsed.data.qty,
+    p_cost: parsed.data.cost,
+  });
+  if (error || !job) return { ok: false, error: friendlyDbError(error) };
+  const { error: late } = await ctx.supabase.rpc("tute_print_job_receive", { p_id: job, p_qty: parsed.data.qty, p_cost: parsed.data.cost });
+  revalidate();
+  if (late) return { ok: false, error: `The order is saved, but the copies are not on the shelf yet: ${friendlyDbError(late)}` };
+  return { ok: true, message: `${parsed.data.qty} new copies on the shelf` };
 }
 
 export async function setPrintJobStatusAction(input: TuteJobStatusInput): Promise<ActionResult> {

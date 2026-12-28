@@ -23,18 +23,11 @@ export const MOVE_KIND_LABEL: Record<TuteMoveKind, string> = {
   count_fix: "Count fix",
 };
 
+/** Copies that were given and came back are written with a plus. */
+export const moveLabel = (m: Pick<TuteMove, "kind" | "qty">): string => (m.kind === "class_issue" && m.qty > 0 ? "Taken back" : MOVE_KIND_LABEL[m.kind]);
+
 export function leftThisMonth(r: Pick<TuteStockRow, "need_this" | "given_this">): number {
   return Math.max(r.need_this - r.given_this, 0);
-}
-
-/** Hall copies still left to hand out for a class (excludes Online students who go by Speed Post). */
-export function hallRemaining(c: Pick<TuteClassNeed, "expected" | "online" | "given" | "hall_given">): number {
-  if (c.online > 0) {
-    const hallExpected = Math.max(c.expected - c.online, 0);
-    const hallGiven = c.hall_given ?? 0;
-    return Math.max(hallExpected - hallGiven, 0);
-  }
-  return Math.max(c.expected - c.given, 0);
 }
 
 /** Add days to an ISO calendar date ("YYYY-MM-DD") without timezone drift. */
@@ -88,7 +81,7 @@ export function historyToCsv(moves: TuteMove[]): string {
     formatDateTime(m.createdAt),
     m.tuteName,
     m.qty > 0 ? `+${m.qty}` : String(m.qty),
-    MOVE_KIND_LABEL[m.kind],
+    moveLabel(m),
     m.className ?? "",
     m.month ? monthLabel(m.month.slice(0, 7), "short") : "",
     m.note,
@@ -144,41 +137,6 @@ export function bookletBadgeLines(code: string, name: string): [string, string |
   const alphaPrefix = raw.match(/^([A-Za-z]{1,4})(\d+.*)$/);
   if (alphaPrefix) return [alphaPrefix[1], alphaPrefix[2].slice(0, 4)];
   return [raw.slice(0, 4), raw.slice(4, 8) || null];
-}
-
-export type ShelfVerdictTone = "destructive" | "warning" | "success" | "info" | "muted";
-
-/** One-glance shelf verdict telling the coordinator what's true without mental math. */
-export function shelfVerdict(
-  r: Pick<TuteStockRow, "status" | "on_hand" | "in_print" | "need_this" | "given_this" | "need_next" | "print_now">,
-): { label: string; tone: ShelfVerdictTone } {
-  if (r.status === "not_counted") return { label: "Needs shelf count", tone: "muted" };
-  if (r.status === "not_scheduled") {
-    return {
-      label: r.on_hand > 0 ? `${r.on_hand} on shelf` : "Not scheduled",
-      tone: "muted",
-    };
-  }
-  const left = leftThisMonth(r);
-  if (left === 0 && r.need_this > 0 && r.need_next === 0) {
-    return { label: r.on_hand > 0 ? `Done · ${r.on_hand} spare` : "Month complete", tone: "success" };
-  }
-  if (r.status === "out") {
-    const gap = Math.max(left + r.need_next - r.on_hand - r.in_print, left);
-    return { label: gap > 0 ? `Short ${gap}` : "Out of stock", tone: "destructive" };
-  }
-  if (r.status === "low") {
-    if (r.on_hand < left && r.in_print > 0 && r.print_now === 0) {
-      return { label: `+${r.in_print} at press`, tone: "info" };
-    }
-    const gap = Math.max(left + r.need_next - r.on_hand - r.in_print, 0);
-    return {
-      label: gap > 0 ? `Short ${gap}` : r.print_now > 0 ? `Order ${r.print_now}` : "Running low",
-      tone: "warning",
-    };
-  }
-  const spare = Math.max(r.on_hand - left, 0);
-  return { label: spare > 0 ? `Ready · ${spare} spare` : "Covered", tone: "success" };
 }
 
 /** Where a class's expected students come from, in words ("forecast (same as last month) · 103 paid so far"). */

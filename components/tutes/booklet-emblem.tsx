@@ -1,18 +1,14 @@
 "use client";
 
 import GlareHover from "@/components/reactbits/glare-hover";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { TuteStockRow } from "@/lib/supabase/database.types";
 import {
   bookletBadgeLines,
   inferTuteKind,
-  leftThisMonth,
-  type ShelfVerdictTone,
   type TuteBookletKind,
 } from "@/lib/tutes/helpers";
 import { cn } from "@/lib/utils";
 
-export const BOOKLET_KIND_META: Record<
+const BOOKLET_KIND_META: Record<
   TuteBookletKind,
   { label: string; surface: string; ink: string }
 > = {
@@ -39,14 +35,6 @@ export const BOOKLET_KIND_META: Record<
     surface: "bg-muted/70 border-border",
     ink: "text-foreground/80",
   },
-};
-
-export const VERDICT_TEXT_CLASS: Record<ShelfVerdictTone, string> = {
-  destructive: "text-destructive",
-  warning: "text-amber-600 dark:text-warning",
-  success: "text-success",
-  info: "text-primary",
-  muted: "text-muted-foreground",
 };
 
 /**
@@ -140,82 +128,4 @@ export function BookletEmblem({
     return <GlareHover className="shrink-0 rounded-md">{emblem}</GlareHover>;
   }
   return emblem;
-}
-
-/**
- * 10-block physical stack supply gauge: each block represents 10% of the copies
- * still needed this month. Solid = on shelf, tinted = at press, hollow = gap,
- * a shelf not counted yet reads "Not counted".
- */
-export function SupplyGauge({
-  row,
-  className,
-}: {
-  row: Pick<TuteStockRow, "status" | "on_hand" | "in_print" | "need_this" | "given_this">;
-  className?: string;
-}) {
-  const blocks = 10;
-  const left = leftThisMonth(row);
-  if (row.status === "not_counted") {
-    return <span className={cn("text-muted-foreground text-xs", className)}>Not counted</span>;
-  }
-
-  let tooltipText = "";
-  let cells: { kind: "solid" | "print" | "empty"; tone?: "destructive" | "warning" | "success" }[] = [];
-
-  if (row.status === "not_scheduled") {
-    const filled = row.on_hand > 0 ? Math.min(blocks, Math.max(2, Math.ceil(row.on_hand / 25))) : 0;
-    tooltipText = `${row.on_hand} on shelf · not scheduled this month`;
-    cells = Array.from({ length: blocks }, (_, i) =>
-      i < filled ? { kind: "solid", tone: "success" } : { kind: "empty" },
-    );
-  } else if (left === 0 && row.need_this > 0) {
-    tooltipText = `All ${row.need_this} copies handed out · ${row.on_hand} spare on shelf`;
-    cells = Array.from({ length: blocks }, () => ({ kind: "solid", tone: "success" }));
-  } else {
-    const denom = Math.max(left, 1);
-    const shelfBlocks = Math.min(blocks, Math.round((row.on_hand / denom) * blocks));
-    const printBlocks = Math.min(blocks - shelfBlocks, Math.round((row.in_print / denom) * blocks));
-    const tone = row.status === "out" ? "destructive" : row.status === "low" ? "warning" : "success";
-    tooltipText = `${row.on_hand} on shelf${row.in_print > 0 ? ` + ${row.in_print} at press` : ""} · ${left} still needed`;
-    cells = Array.from({ length: blocks }, (_, idx) => {
-      if (idx < shelfBlocks) return { kind: "solid", tone };
-      if (idx < shelfBlocks + printBlocks) return { kind: "print" };
-      return { kind: "empty", tone: row.status === "out" ? "destructive" : undefined };
-    });
-  }
-
-  return (
-    <TooltipProvider delayDuration={250}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div
-            className={cn("inline-flex items-center gap-1", className)}
-            role="img"
-            aria-label={tooltipText}
-          >
-            {cells.map((c, idx) => (
-              <span
-                key={idx}
-                className={cn(
-                  "h-3.5 w-2 rounded-[2px] transition-colors",
-                  c.kind === "solid" && c.tone === "success" && "bg-success",
-                  c.kind === "solid" && c.tone === "warning" && "bg-amber-500 dark:bg-warning",
-                  c.kind === "solid" && c.tone === "destructive" && "bg-destructive",
-                  c.kind === "print" && "border border-primary/70 bg-primary/35",
-                  c.kind === "empty" &&
-                    (c.tone === "destructive"
-                      ? "border border-destructive/40 bg-destructive/5"
-                      : "border border-border bg-background"),
-                )}
-              />
-            ))}
-          </div>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="text-xs tabular-nums">
-          {tooltipText}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
 }
