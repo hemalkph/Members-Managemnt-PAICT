@@ -1,5 +1,7 @@
 import "server-only";
 
+import { studentUrl } from "@/lib/help/address";
+import { PHOTOS, photoPath } from "@/lib/help/photos";
 import { allRows } from "@/lib/supabase/all-rows";
 import type { createClient } from "@/lib/supabase/server";
 import {
@@ -7,7 +9,9 @@ import {
   ISSUE_COLS,
   type About,
   type Entry,
+  type HelpSetup,
   type HistoryEntry,
+  type SameSender,
   type Issue,
   type IssueDetail,
   type IssuesSetup,
@@ -16,9 +20,10 @@ import {
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 export async function getIssuesSetup(supabase: Client): Promise<IssuesSetup> {
-  const { data, error } = await supabase.rpc("student_issues_setup");
+  const [setup, help] = await Promise.all([supabase.rpc("student_issues_setup"), supabase.rpc("student_help_setup")]);
+  const error = setup.error ?? help.error;
   if (error) throw new Error(error.message);
-  return data as IssuesSetup;
+  return { ...(setup.data as Omit<IssuesSetup, "help">), help: { ...(help.data as Omit<HelpSetup, "url">), url: studentUrl() } };
 }
 
 /** Resolved issues leave the page after this many days without a change. The page can still ask for all of them. */
@@ -45,7 +50,11 @@ export async function getIssue(supabase: Client, id: string): Promise<IssueDetai
   ]);
   if (issue.error || entries.error || about.error || !issue.data) return null;
   const { sheet, ...rest } = issue.data;
-  return { issue: rest, sheet: sheet as IssueDetail["sheet"], entries: entries.data as Entry[], about: about.data as About };
+  const [photo, sender] = await Promise.all([
+    rest.photo ? supabase.storage.from(PHOTOS).createSignedUrl(photoPath(id), 600) : null,
+    rest.from_student ? supabase.rpc("student_help_sender", { p_id: id }) : null,
+  ]);
+  return { issue: rest, sheet: sheet as IssueDetail["sheet"], entries: entries.data as Entry[], about: about.data as About, photo: photo?.data?.signedUrl ?? null, sender: (sender?.data ?? null) as SameSender | null };
 }
 
 export const HISTORY_PAGE = 60;

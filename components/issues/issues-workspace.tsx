@@ -13,6 +13,7 @@ import { BoardView } from "./board-view";
 import { HistoryView } from "./history-view";
 import { ImportDialog } from "./import-dialog";
 import { NewIssueForm, NewIssueRow, type Seed } from "./new-issue";
+import { FormDialog } from "./form-dialog";
 import { PhoneList, SheetView } from "./sheet-view";
 import { TeamDialog, type Candidate } from "./team-dialog";
 import { TicketPanel } from "./ticket-panel";
@@ -79,7 +80,7 @@ export function IssuesWorkspace({
   const owner = setup.role === "owner";
   const [view, setView] = useState<View>("sheet");
   const [open, setOpen] = useOpen();
-  const [dialog, setDialog] = useState<"team" | "import" | "new" | null>(null);
+  const [dialog, setDialog] = useState<"team" | "import" | "form" | "new" | null>(null);
   const [seed, setSeed] = useState<Seed | null>(null);
   const years = examYears(store.issues, today);
   // The year most of the open issues are in.
@@ -141,6 +142,9 @@ export function IssuesWorkspace({
           <div className="flex gap-2 sm:ml-auto">
             <Btn onClick={() => setDialog("import")} className="font-normal">
               Excel sheet
+            </Btn>
+            <Btn onClick={() => setDialog("form")} className="font-normal">
+              Student form
             </Btn>
             <Btn onClick={() => setDialog("team")} className="font-normal">
               Who works here
@@ -295,6 +299,7 @@ export function IssuesWorkspace({
       {owner && (
         <>
           <TeamDialog open={dialog === "team"} onOpenChange={(o) => setDialog(o ? "team" : null)} api={api} store={store} setup={setup} candidates={candidates} />
+          <FormDialog open={dialog === "form"} onOpenChange={(o) => setDialog(o ? "form" : null)} api={api} store={store} setup={setup} />
           <ImportDialog open={dialog === "import"} onOpenChange={(o) => setDialog(o ? "import" : null)} api={api} store={store} setup={setup} today={today} />
         </>
       )}

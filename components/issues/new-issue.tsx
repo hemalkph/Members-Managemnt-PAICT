@@ -157,6 +157,9 @@ function useNewIssue({ api, store, setup, me, today, year: tab, seed, onSaved }:
       updated_at: "",
       removed_at: null,
       sheet_ref: null,
+      link: "",
+      from_student: false,
+      photo: false,
     };
     // Ready for the next one at once.
     setDraft(EMPTY);
@@ -413,6 +416,7 @@ export function NewIssueRow(props: Props) {
         <td className={cell}>
           <HolderPick holder={n.holder} team={props.setup.team} me={props.me} label="Assigned to" onPick={(holder) => n.set({ holder })} />
         </td>
+        {props.setup.help.stars && <td className={cell} />}
         <td className={cn(cell, "text-muted-foreground")}>
           <span className="px-1">Today</span>
         </td>
@@ -420,7 +424,7 @@ export function NewIssueRow(props: Props) {
       </tr>
       {(n.problem || n.already.length > 0) && (
         <tr>
-          <td colSpan={12} className="bg-[color-mix(in_oklch,var(--primary)_10%,var(--card))] sticky top-[calc(4.5rem-2px)] z-20 border-b px-0 py-1.5 text-xs">
+          <td colSpan={props.setup.help.stars ? 13 : 12} className="bg-[color-mix(in_oklch,var(--primary)_10%,var(--card))] sticky top-[calc(4.5rem-2px)] z-20 border-b px-0 py-1.5 text-xs">
             <span role="status" className="sticky left-0 inline-block px-3">
               {n.problem ? <span className="text-destructive">{n.problem}</span> : <Already n={n} onOpen={onOpen} />}
             </span>

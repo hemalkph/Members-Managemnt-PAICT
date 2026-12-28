@@ -8,7 +8,7 @@ import { daysWaiting, holderOf, isLate, shortDay, sorted, waited } from "@/lib/i
 import { ISSUE_STATUSES, STATUS, type Issue, type IssuesSetup, type IssueStatus } from "@/lib/issues/types";
 import { cn } from "@/lib/utils";
 import { wordsOf } from "./new-issue";
-import { Btn, Face, FOCUS, KindTag, PickMenu, StatusMark, StatusTag } from "./ui";
+import { Btn, Face, FOCUS, FromStudent, KindTag, PickMenu, StatusMark, StatusTag } from "./ui";
 import type { Issues } from "./use-issues";
 
 /** Resolved issues stay on the board this long, then they are only in the sheet. */
@@ -143,7 +143,9 @@ function Card({ issue, setup, me, today }: { issue: Issue; setup: IssuesSetup; m
   const late = isLate(issue, today);
   return (
     <span className="grid grid-cols-[minmax(0,1fr)] gap-1 text-sm leading-snug">
-      <span className="text-muted-foreground text-xs tabular-nums">{issue.ticket}</span>
+      <span className="text-muted-foreground flex items-center justify-between text-xs tabular-nums">
+        {issue.ticket} {issue.from_student && <FromStudent />}
+      </span>
       <span className="truncate font-medium">{issue.student_name}</span>
       <span className="line-clamp-2">{wordsOf(issue)}</span>
       <span>

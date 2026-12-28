@@ -1,16 +1,17 @@
 "use client";
 
 import { useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowDownIcon, ArrowUpIcon, CheckIcon } from "lucide-react";
-import { daysWaiting, didWhat, holderOf, isLate, issuesPerStudent, issueText, shortDay, showPhone, sorted, waited, type Sort, type SortBy } from "@/lib/issues/rules";
+import { ArrowDownIcon, ArrowUpIcon, CheckIcon, TriangleAlertIcon } from "lucide-react";
+import { daysWaiting, didWhat, holderOf, idIsOf, isLate, issuesPerStudent, issueText, shortDay, showPhone, sorted, waited, type Sort, type SortBy } from "@/lib/issues/rules";
 import type { Issue, IssuesSetup, LastStep } from "@/lib/issues/types";
 import { whatsAppLink } from "@/lib/tasks/whatsapp";
 import { cn } from "@/lib/utils";
 import { wordsOf } from "./new-issue";
-import { Btn, FOCUS, HolderPick, KindPick, KindTag, StatusPick, StatusTag, TextCell } from "./ui";
+import { Btn, FOCUS, FromStudent, HolderPick, KindPick, KindTag, Stars, StatusPick, StatusTag, TextCell } from "./ui";
 import type { Issues } from "./use-issues";
 
-const COLS: { label: string; width: number; sort?: SortBy }[] = [
+type Col = { label: string; width: number; sort?: SortBy };
+const COLS: Col[] = [
   { label: "Ticket", width: 124, sort: "ticket" },
   { label: "Student", width: 164, sort: "student" },
   { label: "Student ID", width: 92 },
@@ -24,7 +25,8 @@ const COLS: { label: string; width: number; sort?: SortBy }[] = [
   { label: "Last action", width: 200 },
   { label: "Notes", width: 220 },
 ];
-const WIDTH = COLS.reduce((sum, c) => sum + c.width, 0);
+/** Only main admins see how students found the help. */
+const STARS: Col = { label: "Stars", width: 60 };
 const STEP = 100;
 
 const lastAction = (i: Issue): string => {
@@ -82,21 +84,23 @@ export function SheetView({ first, ...props }: Props & { first: ReactNode }) {
   const { rows, store, setup, me, today, open, onOpen } = props;
   const { sort, setSort, list, left, more } = usePage(props);
   const counts = issuesPerStudent(store.issues);
+  const { stars, names } = setup.help;
+  const cols = stars ? COLS.flatMap((c) => (c.label === "Assigned to" ? [c, STARS] : [c])) : COLS;
   const head = "bg-muted text-muted-foreground sticky top-0 z-20 h-8 border-r border-b px-1.5 text-left text-xs font-normal whitespace-nowrap";
   const td = "bg-card group-hover:bg-[color-mix(in_oklch,var(--muted)_55%,var(--card))] group-data-open:bg-[color-mix(in_oklch,var(--primary)_14%,var(--card))] h-9 border-r border-b px-1.5 whitespace-nowrap";
 
   return (
     <div data-lenis-prevent className="min-h-0 flex-1 scroll-pt-18 scroll-pl-[292px] overflow-auto overscroll-x-contain" onKeyDownCapture={moveBetweenCells}>
-      <table className="table-fixed border-separate border-spacing-0 text-sm" style={{ width: WIDTH }}>
+      <table className="table-fixed border-separate border-spacing-0 text-sm" style={{ width: cols.reduce((sum, c) => sum + c.width, 0) }}>
         <caption className="sr-only">Student issues. Arrow keys move between cells, Enter changes one</caption>
         <colgroup>
-          {COLS.map((c) => (
+          {cols.map((c) => (
             <col key={c.label} style={{ width: c.width }} />
           ))}
         </colgroup>
         <thead>
           <tr>
-            {COLS.map((c, i) => (
+            {cols.map((c, i) => (
               <th
                 key={c.label}
                 scope="col"
@@ -124,6 +128,7 @@ export function SheetView({ first, ...props }: Props & { first: ReactNode }) {
           {list.map((i) => {
             const guess = i.student_no ? undefined : setup.guesses[i.id];
             const late = isLate(i, today);
+            const real = idIsOf(i, names);
             const count = counts.get(i.id) ?? 1;
             const action = lastAction(i);
             const saving = !i.updated_at;
@@ -137,6 +142,7 @@ export function SheetView({ first, ...props }: Props & { first: ReactNode }) {
                 <td className={cn(td, "sticky left-[124px] z-10")}>
                   <button type="button" data-cell title={i.student_name} onClick={() => onOpen(i.id)} className={cn("hover:bg-accent flex h-7 w-full items-center gap-1.5 rounded-md px-1 text-left", FOCUS)}>
                     <span className="truncate font-medium">{i.student_name}</span>
+                    {i.from_student && <FromStudent small />}
                     {count > 1 && <span className="text-muted-foreground shrink-0 text-xs">{count} issues</span>}
                   </button>
                 </td>
@@ -153,7 +159,14 @@ export function SheetView({ first, ...props }: Props & { first: ReactNode }) {
                       {guess}? <CheckIcon className="text-primary size-3.5" />
                     </button>
                   ) : (
+                    <span className="flex items-center">
                     <TextCell value={i.student_no ?? ""} label={`Student ID of ${i.student_name}`} empty="No ID yet" inputMode="numeric" maxLength={10} onSave={(v) => store.set(i, "student_no", v || null)} />
+                    {real && (
+                      <button type="button" title={`${i.student_no} is ${real} in our records`} aria-label={`Check the ID. ${i.student_no} is ${real} in our records`} onClick={() => onOpen(i.id)} className={cn("text-destructive hover:bg-accent grid size-6 shrink-0 place-items-center rounded-md", FOCUS)}>
+                        <TriangleAlertIcon className="size-3.5" />
+                      </button>
+                    )}
+                    </span>
                   )}
                 </td>
                 <td className={cn(td, "tabular-nums")}>
@@ -183,6 +196,7 @@ export function SheetView({ first, ...props }: Props & { first: ReactNode }) {
                 <td className={td}>
                   <HolderPick holder={holderOf(i, setup.team)} team={setup.team} me={me} label={`${i.ticket} assigned to`} onPick={(id) => void store.set(i, "holder", id)} />
                 </td>
+                {stars && <td className={cn(td, "px-2.5")}>{stars[i.id] && <Stars n={stars[i.id]} />}</td>}
                 <td className={cn(td, "tabular-nums")}>
                   <span className="flex items-baseline justify-between gap-1 px-1">
                     {shortDay(i.reported_on, today)}
@@ -226,7 +240,10 @@ export function PhoneList(props: Props) {
             <li key={i.id} className={cn(!i.updated_at && "pointer-events-none opacity-60")}>
               <button type="button" onClick={() => onOpen(i.id)} className={cn("active:bg-accent grid w-full grid-cols-[minmax(0,1fr)] gap-1 px-3 py-2.5 text-left text-sm", FOCUS)}>
                 <span className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium">{i.student_name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-sm font-medium">{i.student_name}</span>
+                    {i.from_student && <FromStudent />}
+                  </span>
                   <StatusTag status={i.status} />
                 </span>
                 <span className="flex items-center gap-2">

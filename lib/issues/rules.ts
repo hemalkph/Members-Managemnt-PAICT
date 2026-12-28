@@ -2,6 +2,7 @@
 
 import { formatDay } from "@/lib/core/format";
 import { formatPhoneDisplay } from "@/lib/fees/phone";
+import { nameKey } from "@/lib/marks/names";
 import { KIND, STATUS, type Entry, type Issue, type IssueKind, type IssueStatus, type LastStep, type Teammate } from "@/lib/issues/types";
 
 /** A student waiting longer than this many days is waiting too long. */
@@ -35,6 +36,18 @@ export const shortDay = (iso: string, today: string) =>
 /** 077 099 0001, the way the team writes numbers. Another country keeps its code. */
 export const showPhone = (phone: string | null): string =>
   phone?.match(/^94\d{9}$/) ? `0${phone.slice(2, 4)} ${phone.slice(4, 7)} ${phone.slice(7)}` : formatPhoneDisplay(phone);
+
+/**
+ * Whose student ID a report has, when that is somebody else. Initials do not count, every other word the student
+ * wrote must be in the name we have: a warning too many costs a look, one too few puts an issue on the wrong student.
+ */
+export function idIsOf(i: Pick<Issue, "id" | "student_no" | "student_name">, names: Record<string, string>): string | null {
+  const ours = names[i.id];
+  if (!i.student_no || !ours) return null;
+  const words = nameKey(i.student_name).split(" ").filter((w) => w.length > 2);
+  const known = nameKey(ours).split(" ");
+  return words.length && words.every((w) => known.includes(w)) ? null : ours;
+}
 
 /** The same student: the same ID or the same number. Without either, the same name in the same exam year. */
 export function sameStudent(a: Who, b: Who): boolean {
@@ -168,12 +181,22 @@ export const ticketMessage = (i: Pick<Issue, "student_name" | "ticket" | "detail
     "Thank you.",
   ].join("\n");
 
-/** Tells the student it is done. */
-export const doneMessage = (i: Pick<Issue, "student_name" | "ticket" | "details" | "tutes" | "waybill">) =>
+/** What WhatsApp Business answers by itself: where to report a problem, in both languages. */
+export const formGreeting = (url: string) =>
+  [
+    "ආයුබෝවන්, මේ PA ICT කණ්ඩායමයි. ටියුට්, පාර්සල්, ගෙවීම්, LMS හෝ ප්‍රශ්න පත්‍ර ගැන ගැටලුවක්ද? මෙතැනින් දන්වා ඔබේ ටිකට් අංකය ලබාගන්න:",
+    url,
+    "",
+    "Hello, this is the PA ICT team. Have a problem with a tute, parcel, payment, LMS or paper? Report it with the link above and get your ticket number.",
+  ].join("\n");
+
+/** Tells the student it is done, with their own page when the students have an address. */
+export const doneMessage = (i: Pick<Issue, "student_name" | "ticket" | "details" | "tutes" | "waybill" | "link">, url: string | null) =>
   [
     `Hello ${callName(i.student_name)}, this is the PA ICT team.`,
     `Your ticket ${i.ticket} is done: ${sentence(issueText(i))}`,
     i.waybill ? `Speed Post tracking number: ${i.waybill}` : null,
+    url && i.link ? `See it here and tell us how we did: ${url}/${i.link}` : null,
     "If anything is still wrong, reply here with this number. Thank you.",
   ]
     .filter(Boolean)

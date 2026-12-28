@@ -1961,6 +1961,15 @@ export const issueAddSchema = z.object({
   for: uuid.nullable(),
 });
 export type IssueAddInput = z.input<typeof issueAddSchema>;
+/** The same from the student's own form. The number is needed there: it is how we answer. */
+export const helpReportSchema = issueAddSchema.omit({ for: true }).extend({
+  phone: issuePhone.refine((v) => v !== null, "Check the WhatsApp number"),
+  kind: issueKind.exclude(["returned"]),
+  /** They saw the ticket they have, and this is another problem. */
+  other: z.boolean(),
+});
+export type HelpReport = z.input<typeof helpReportSchema>;
+export const helpAnswerSchema = z.union([z.object({ stars: z.number().int().min(1).max(5) }), z.object({ again: trimmed(1, 1000, "The problem") })]);
 /** The words of an issue: only the person who wrote it down corrects them. */
 export const issueEditSchema = z.object({
   id: uuid,

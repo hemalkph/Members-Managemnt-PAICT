@@ -2321,6 +2321,9 @@ export type Database = {
           last_note: string | null;
           last_note_by: string | null;
           last_step: Json | null;
+          link: string;
+          from_student: boolean;
+          photo: boolean;
         };
         // Written only through the student_issue_* functions.
         Insert: Record<string, never>;
@@ -4228,6 +4231,30 @@ export type Database = {
       };
       student_issue_remove: { Args: { p_id: string }; Returns: undefined };
       student_issues_undo: { Args: { p_ids: string[] }; Returns: number };
+      student_help_open: { Args: Record<PropertyKey, never>; Returns: boolean };
+      student_help_send: {
+        Args: {
+          p_id: string;
+          p_sender: string;
+          p_year: number;
+          p_name: string;
+          p_phone: string;
+          p_student_no: string;
+          p_kind: string;
+          p_details: string;
+          p_photo: boolean;
+          p_other: boolean;
+        };
+        Returns: Json;
+      };
+      student_help_ticket: { Args: { p_link: string }; Returns: Json };
+      student_help_rate: { Args: { p_link: string; p_stars: number }; Returns: boolean };
+      student_help_again: { Args: { p_link: string; p_body: string }; Returns: boolean };
+      student_help_setup: { Args: Record<PropertyKey, never>; Returns: Json };
+      student_help_switch: { Args: { p_open: boolean }; Returns: undefined };
+      student_help_sender: { Args: { p_id: string }; Returns: Json };
+      student_help_remove: { Args: { p_ids: string[] }; Returns: string[] };
+      student_help_block: { Args: { p_id: string; p_on: boolean }; Returns: undefined };
       al_my_helper_campaigns: {
         Args: Record<PropertyKey, never>;
         Returns: { id: string; title: string; exam_year: number }[];

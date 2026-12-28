@@ -4,6 +4,8 @@ import {
   daysWaiting,
   didWhat,
   doneMessage,
+  formGreeting,
+  idIsOf,
   isLate,
   issuesPerStudent,
   matches,
@@ -57,6 +59,9 @@ const issue = (more: Partial<Issue> = {}): Issue => ({
   updated_at: "",
   removed_at: null,
   sheet_ref: null,
+  link: "",
+  from_student: false,
+  photo: false,
   ...more,
 });
 
@@ -128,14 +133,28 @@ test("what somebody did reads as a sentence after their name", () => {
 });
 
 test("the messages to the student carry the ticket number", () => {
-  const i = { student_name: "W. A. Nimal Example", ticket: "27MRISS-00149", details: "Networking tute missing", tutes: [], waybill: "EX990001" };
+  const i = { student_name: "W. A. Nimal Example", ticket: "27MRISS-00149", details: "Networking tute missing", tutes: [], waybill: "EX990001", link: "the-secret" };
   expect(callName(i.student_name)).toBe("Nimal");
   expect(ticketMessage(i)).toBe(
     "Hello Nimal, this is the PA ICT team.\nWe have your message: Networking tute missing.\nYour ticket number is 27MRISS-00149. Please write this number when you ask us about it.\nThank you.",
   );
-  expect(doneMessage(i)).toBe(
+  expect(doneMessage(i, null)).toBe(
     "Hello Nimal, this is the PA ICT team.\nYour ticket 27MRISS-00149 is done: Networking tute missing.\nSpeed Post tracking number: EX990001\nIf anything is still wrong, reply here with this number. Thank you.",
   );
+  expect(doneMessage(i, "https://help.example")).toContain("\nSee it here and tell us how we did: https://help.example/the-secret\n");
+  // Saved a moment ago: the page does not have its link yet.
+  expect(doneMessage({ ...i, link: "" }, "https://help.example")).not.toContain("https://");
+  expect(formGreeting("https://help.example").match(/https:\/\/help\.example/g)).toHaveLength(1);
+});
+
+test("a student ID that belongs to somebody else is noticed", () => {
+  const of = (student_name: string, ours: string) => idIsOf(issue({ id: "a", student_no: "990001", student_name }), { a: ours });
+  for (const [typed, ours] of [["Kasun Perera", "PERERA K.A. KASUN"], ["Kasun", "Kasun Tharindu Perera"], ["W.M. Kavindu Example", "Kavindu Lakshan Example"], ["dinuki s", "Dinuki Senanayake"]])
+    expect(of(typed, ours)).toBeNull();
+  for (const [typed, ours] of [["Kasun Perera", "Tharindu Perera"], ["Amal Silva", "Kamal Silva"], ["Dinuki Fernando", "Sanduni Fernando"], ["Al", "Kasun Perera"]])
+    expect(of(typed, ours)).toBe(ours);
+  expect(idIsOf(issue({ id: "a", student_no: null }), { a: "Kasun Perera" })).toBeNull();
+  expect(idIsOf(issue({ id: "b", student_no: "990001" }), {})).toBeNull();
 });
 
 describe("tute names", () => {

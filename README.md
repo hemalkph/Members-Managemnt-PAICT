@@ -183,7 +183,8 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_SUPABASE_URL` | Everything. The Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Everything. The anon / publishable key (RLS protects the data) |
 | `NEXT_PUBLIC_SITE_URL` | Links in emails, e.g. `http://localhost:3000` |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Server only.** Inviting, creating and deactivating members |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Server only.** Inviting, creating and deactivating members, and the student form |
+| `STUDENT_HOST` | The students' own address for the problem form, e.g. `your-name.vercel.app`. Empty means no form |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Phone alerts (create the keys with `npx web-push generate-vapid-keys`) |
 | `APP_HOOK_SECRET` | **Server only.** At least 32 characters; the database sends it when it calls `/api/hooks/*` |
 | `GOOGLE_SERVICE_ACCOUNT_KEY`, `GOOGLE_DRIVE_VIDEOS_FOLDER_ID` | **Server only.** The video picker (a view-only Google service account) |

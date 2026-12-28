@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/animate-ui/components/radix/dialog";
 import type { IssuesSetup } from "@/lib/issues/types";
 import type { IssuesApi } from "./api";
-import { Btn, Face } from "./ui";
+import { Btn, Face, Stars } from "./ui";
 import type { Issues } from "./use-issues";
 
 export type Candidate = { id: string; full_name: string };
@@ -41,6 +41,7 @@ export function TeamDialog({
   };
 
   const team = setup.team.filter((t) => !t.owner);
+  const rated = setup.help.people;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -55,6 +56,11 @@ export function TeamDialog({
             <li key={t.id} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
               <Face name={t.name} />
               <span className="min-w-0 flex-1 truncate">{t.name}</span>
+              {rated?.[t.id] && (
+                <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                  <Stars n={rated[t.id].stars} /> from {rated[t.id].n} {rated[t.id].n === 1 ? "student" : "students"}
+                </span>
+              )}
               <Btn tone="plain" className="font-normal" disabled={busy === t.id} onClick={() => void remove(t.id, t.name)}>
                 Remove
               </Btn>
