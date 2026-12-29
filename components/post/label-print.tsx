@@ -36,6 +36,7 @@ const statusOf = (line: SheetLine, own: RoundLabel[]) => {
 /** The labels of a released round: pick a line of the posting sheet, see its real sheets, print them in one press. */
 export function LabelPrintSetup({
   data,
+  roundNo,
   trays,
   batch,
   layouts,
@@ -45,6 +46,7 @@ export function LabelPrintSetup({
   initialTray,
 }: {
   data: PostRoundLabels;
+  roundNo: number;
   trays: PackingSummary["trays"];
   batch: string;
   layouts: PostLabelLayout[];
@@ -56,10 +58,10 @@ export function LabelPrintSetup({
 }) {
   const router = useRouter();
   const { round } = data;
-  const all: RoundLabel[] = useMemo(() => withCodes(data.parcels), [data.parcels]);
+  const all: RoundLabel[] = useMemo(() => withCodes(data.parcels, roundNo), [data.parcels, roundNo]);
   const ready = useMemo(() => printable(all), [all]);
   const left = useMemo(() => toPrint(ready), [ready]);
-  const lines = useMemo(() => linesOf(trays), [trays]);
+  const lines = useMemo(() => linesOf(trays, roundNo), [trays, roundNo]);
 
   const [picked, setPicked] = useState(initialTray === undefined ? "" : String(initialTray));
   const [codes, setCodes] = useState("");
@@ -145,7 +147,7 @@ export function LabelPrintSetup({
           </Button>
         }
         title={<h1 className="text-xl font-medium tracking-tight">Labels</h1>}
-        description={`${batch}, ${monthLabel(round.month)}${round.kind === "top_up" ? " top-up" : ""}`}
+        description={`${batch}, ${monthLabel(round.month)}, round ${roundNo}`}
         actions={
           canViewList && (
             <Link href={`/admin/post/${round.id}/print?view=list`} className="ps-ghost">

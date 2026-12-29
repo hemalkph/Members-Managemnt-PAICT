@@ -24,7 +24,7 @@ export function MySheets({ sheets }: { sheets: MyPostRound[] }) {
                 </span>
                 <b>
                   {monthLabel(s.month)}
-                  {s.kind === "top_up" && ", top-up"}
+                  , round {s.round_no}
                 </b>
                 <span>{s.batch}</span>
                 <span>{s.duties.map((d) => DUTY[d]).join(", ")}</span>

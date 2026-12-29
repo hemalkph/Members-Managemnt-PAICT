@@ -1,15 +1,14 @@
 import { rackPlace } from "@/components/post/sheet/pack";
 import { monthLabel } from "@/lib/core/month";
-import { trayLetter } from "@/lib/post/contents";
+import { trayCode } from "@/lib/post/contents";
 import type { PackingSummary } from "@/lib/post/queries";
 
 /** The printed store-room list: how many of each tute to fetch and where they are, then what goes in each pile. */
-export function PickSheet({ summary }: { summary: PackingSummary }) {
+export function PickSheet({ summary, round }: { summary: PackingSummary; round: number }) {
   return (
     <div className="space-y-6 bg-white p-[14mm] text-sm text-black">
       <h1 className="text-lg font-medium">
-        Store-room list, {summary.round.batch}, {monthLabel(summary.round.month)}
-        {summary.round.kind === "top_up" && " top-up"}
+        Store-room list, {summary.round.batch}, {monthLabel(summary.round.month)}, round {round}
       </h1>
       <table className="w-full border-collapse tabular-nums">
         <thead>
@@ -36,7 +35,7 @@ export function PickSheet({ summary }: { summary: PackingSummary }) {
           <div key={t.tray} className="break-inside-avoid rounded-lg border border-neutral-400 p-3">
             <div className="flex justify-between border-b border-neutral-300 pb-1.5 font-medium">
               <span>
-                {trayLetter(t.tray - 1)}
+                {trayCode(round, t.tray)}
                 {t.special && ", special"}
               </span>
               <span className="tabular-nums">

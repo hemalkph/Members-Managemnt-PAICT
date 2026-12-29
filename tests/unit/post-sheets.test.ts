@@ -189,6 +189,12 @@ describe("parseCodes", () => {
     expect(parseCodes("A-012, a15 to A-17, C-3, A-12", labels)).toEqual({ ids: ["a12", "a15", "a16", "a17", "c3"], unknown: [] });
     expect(parseCodes("A-18 – A-20", labels).ids).toEqual(["a18", "a19", "a20"]);
   });
+  test("a code of round 2 is never the same letter in round 1", () => {
+    const second = [{ id: "x1", code: "2A-001" }, { id: "x2", code: "2A-002" }];
+    expect(parseCodes("2a1 to 2A-002", second)).toEqual({ ids: ["x1", "x2"], unknown: [] });
+    expect(parseCodes("A-001", second).unknown).toEqual(["A-001"]);
+    expect(parseCodes("2A-001", labels).unknown).toEqual(["2A-001"]);
+  });
   test("unknown codes and cross-tray ranges are reported, not guessed", () => {
     expect(parseCodes("B-001, A-019 to C-002, A-99", labels)).toEqual({ ids: [], unknown: ["B-001", "A-019 to C-002", "A-99"] });
   });

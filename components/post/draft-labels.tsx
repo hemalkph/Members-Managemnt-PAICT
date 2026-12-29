@@ -14,7 +14,7 @@ import { DEFAULT_LAYOUT } from "@/lib/post/sheets";
 
 type Loaded = { labels: PostDraftLabel[]; layouts: PostLabelLayout[]; fits: string[] };
 
-type Props = { draftId: string; batchId: string; revision: number; canEdit: boolean };
+type Props = { draftId: string; /** The number this round gets. */ round: number; batchId: string; revision: number; canEdit: boolean };
 
 /** The Labels tab: this draft's receiver labels, or the team's sender sheet. */
 export function DraftLabels({ parcels, canEditSender, ...draft }: Props & { parcels: number; canEditSender: boolean }) {
@@ -26,7 +26,7 @@ export function DraftLabels({ parcels, canEditSender, ...draft }: Props & { parc
 }
 
 /** Before release: the draft's real labels to check and edit, and a test sheet to print. */
-function ReceiverLabels({ draftId, batchId, revision, canEdit }: Props) {
+function ReceiverLabels({ draftId, round, batchId, revision, canEdit }: Props) {
   const router = useRouter();
   const [data, setData] = useState<{ revision: number; loaded: Loaded } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +55,7 @@ function ReceiverLabels({ draftId, batchId, revision, canEdit }: Props) {
   return (
     <LabelStudio
       stage="draft"
-      labels={withCodes(data.loaded.labels)}
+      labels={withCodes(data.loaded.labels, round)}
       batchId={batchId}
       layouts={data.loaded.layouts}
       fits={data.loaded.fits}

@@ -7,9 +7,11 @@ import { Folder } from "@/components/paper/folder";
 import { SOFT } from "@/components/paper/kit";
 import { plural, useDesk } from "@/components/post/desk/context";
 import { BoxFill, LabelToRead, LabelToWrite, labelToSave, MonthPick, type LabelValues } from "@/components/post/desk/parts";
+import { EarlierCode, Seal } from "@/components/post/sheet/rounds";
 import {
   decidePostExtrasAction,
   postHouseholdAction,
+  postSentBeforeAction,
   removePostClassRowsAction,
   samePostLearnerAction,
   savePostChoicesAction,
@@ -18,10 +20,10 @@ import {
 } from "@/lib/actions/post";
 import { monthLabel } from "@/lib/core/month";
 import type { PostBlocker } from "@/lib/post/contents";
-import { boxOf, choicesFor, type BoxItem, type Question } from "@/lib/post/desk";
-import type { PostDraftRow } from "@/lib/post/queries";
+import { boxOf, choicesFor, labelMatch, type BoxItem, type Question } from "@/lib/post/desk";
+import type { PostDraftRow, PostMaybe } from "@/lib/post/queries";
 
-const phones = (r: PostDraftRow) => [r.phone1, r.phone2].filter(Boolean).join(" / ");
+const phones = (r: Pick<PostDraftRow, "phone1" | "phone2">) => [r.phone1, r.phone2].filter(Boolean).join(" / ");
 export const valuesOf = (r: PostDraftRow): LabelValues => ({
   display_name: r.display_name,
   address: r.address,
@@ -55,12 +57,68 @@ export function Questions({ list }: { list: Question[] }) {
 }
 
 function Ask({ q }: { q: Question }) {
+  if (q.before) return <AskBefore q={q} before={q.before} />;
   if (q.kind === "address") return <AskAddress q={q} />;
   if (q.kind === "two") return <AskTwo rows={q.rows} question={q.id} />;
   if (q.kind === "home") return <AskHome q={q} />;
   if (q.kind === "month") return <AskMonth q={q} />;
   if (q.kind === "new") return <AskNew q={q} />;
   return <AskContents q={q} />;
+}
+
+const and = (list: string[]) => list.join(" and ");
+
+/** A parcel of an earlier round looks like this student's, under another name or number. */
+function AskBefore({ q, before }: { q: Question; before: PostMaybe }) {
+  const { act, busy, month, round } = useDesk();
+  const r = q.rows[0];
+  const now = valuesOf(r);
+  const match = labelMatch(before, { ...now, name: r.display_name });
+  const lines = ["name", "address", "phone"] as const;
+  const say = (list: readonly (typeof lines)[number][]) => and(list.map((k) => (k === "phone" ? "phone number" : k)));
+  const same = lines.filter((k) => match[k]);
+  const differs = lines.filter((k) => !match[k]);
+  const answer = (yes: boolean) =>
+    void act(() => postSentBeforeAction({ row_id: r.id, key: before.key, same: yes }), {
+      say: yes ? `${r.display_name} stays in round ${before.round_no} only` : `${r.display_name} gets a parcel`,
+      undo: () => postSentBeforeAction({ row_id: r.id, key: before.key, same: null }),
+      question: q.id,
+    });
+  return (
+    <div>
+      <div className="dk-pair">
+        <div>
+          <p>
+            <Seal no={before.round_no} />
+            In round {before.round_no}
+            <EarlierCode sent={before} month={month} />
+          </p>
+          <LabelToRead name={before.name} address={before.address} city={before.city} phones={phones(before)} mark={differs} />
+        </div>
+        <div>
+          <p>
+            <Seal no={round} />
+            In the new list
+          </p>
+          <LabelToRead name={r.display_name} address={r.address} city={r.city} phones={phones(now)} mark={differs} />
+        </div>
+      </div>
+      <h2>Is this the same student?</h2>
+      <p className="ps-q">
+        {differs.length
+          ? `The ${say(same)} ${same.length === 1 ? "matches" : "match"}, but the ${say(differs)} ${differs.length === 1 ? "is" : "are"} different.`
+          : "Everything on the two labels matches, but they have different Student IDs."}
+      </p>
+      <div className="ps-act">
+        <button type="button" className="ps-pill" disabled={busy} onClick={() => answer(true)}>
+          Same, don’t send again
+        </button>
+        <button type="button" className="ps-ghost" disabled={busy} onClick={() => answer(false)}>
+          Different student
+        </button>
+      </div>
+    </div>
+  );
 }
 
 const WRONG: Record<string, { text: string; mark: (keyof LabelValues)[] }> = {

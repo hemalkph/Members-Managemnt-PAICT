@@ -7,12 +7,13 @@ import { SheetNav } from "@/components/post/desk/nav";
 import { MySheets } from "@/components/post/desk/my-sheets";
 import { PrepareDesk } from "@/components/post/desk/desk";
 import { DraftLabels } from "@/components/post/draft-labels";
-import { monthTabs, RoundSheet } from "@/components/post/round-sheet";
+import { RoundSheet } from "@/components/post/round-sheet";
 import { Button } from "@/components/ui/button";
 import { requirePostAccess } from "@/lib/auth";
 import { isMonthKey, monthLabel, todayISO } from "@/lib/core/month";
 import { previewPost } from "@/lib/post/contents";
-import { getMyPostRounds, getPostOverview, getPostRows, getPostSheets, getPostTutes } from "@/lib/post/queries";
+import { roundTabs } from "@/lib/post/posting-sheet";
+import { getMyPostRounds, getPostEarlier, getPostMonthRounds, getPostOverview, getPostRows, getPostSheets, getPostTutes } from "@/lib/post/queries";
 import { createClient } from "@/lib/supabase/server";
 import { getTuteBatches } from "@/lib/tutes/queries";
 
@@ -79,8 +80,10 @@ export default async function PostPage({ searchParams }: PageProps<"/admin/post"
 
   if (round && want !== "draft" && want !== "labels") return <RoundSheet supabase={supabase} id={round.id} nav={nav} />;
 
-  const [preview, removed, tutes] = await Promise.all([
+  const [preview, earlier, rounds, removed, tutes] = await Promise.all([
     draft && rows.length ? previewPost(supabase, draft.id) : null,
+    draft && rows.length ? getPostEarlier(supabase, draft.id) : { sent: [], ask: [] },
+    getPostMonthRounds(supabase, batchId, month),
     // shortcut: every student of the sheet is read at once, page through them above 5000 a month.
     draft ? getPostRows(supabase, draft.id, { filter: "removed", limit: 5000 }) : null,
     getPostTutes(supabase),
@@ -98,10 +101,11 @@ export default async function PostPage({ searchParams }: PageProps<"/admin/post"
             </Button>
           }
           title={<h1 className="text-xl font-medium tracking-tight">Labels</h1>}
-          description={`${monthLabel(month)}, before packing starts`}
+          description={`${monthLabel(month)}, round ${rounds.next}, before packing starts`}
         />
         <DraftLabels
           draftId={draft.id}
+          round={rounds.next}
           batchId={batchId}
           revision={draft.revision}
           canEdit={canEdit}
@@ -111,17 +115,18 @@ export default async function PostPage({ searchParams }: PageProps<"/admin/post"
       </div>
     );
 
-  const tabs = monthTabs(sheets, batchId, month, false);
   return (
     <PrepareDesk
-      key={`${batchId} ${month} ${overview.has_main}`}
+      key={`${batchId} ${month} ${rounds.next}`}
       batches={batches}
       batchId={batchId}
       month={month}
       sheets={sheets}
-      tabs={[...tabs, { id: "draft", label: overview.has_main ? "New top-up" : monthLabel(month).split(" ")[0] }]}
+      tabs={roundTabs({ ...rounds, preparing: false }, batchId, month, false)}
+      round={rounds.next}
       overview={overview}
       preview={preview}
+      earlier={earlier}
       rows={removed ? [...rows, ...removed.rows] : rows}
       tutes={tutes}
       canEdit={canEdit}

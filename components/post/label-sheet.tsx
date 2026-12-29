@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { trayLetter } from "@/lib/post/contents";
+import { trayCode } from "@/lib/post/contents";
 import type { PostLabelData } from "@/lib/post/queries";
 import { geometry, MIN_FONT_PT, slotCode, STANDARD_MIN_PT, type LabelGroup, type SheetCell, type SheetLayout } from "@/lib/post/sheets";
 import "./label-sheet.css";
@@ -46,9 +46,9 @@ export type StudioLabel = PostLabelData & { code: string; letter: string; sender
  *  overflow: does not fit even then, so the text or the grid must change. */
 export type Fit = { pt: number; state: "ok" | "small" | "tight" | "overflow" };
 
-export const withCodes = <T extends PostLabelData>(labels: T[]): (T & { code: string; letter: string })[] =>
+export const withCodes = <T extends PostLabelData>(labels: T[], round: number): (T & { code: string; letter: string })[] =>
   labels.map((l) => {
-    const letter = trayLetter(l.tray - 1);
+    const letter = trayCode(round, l.tray);
     return { ...l, letter, code: slotCode(letter, l.slot) };
   });
 

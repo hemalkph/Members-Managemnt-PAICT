@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cleanNumber, lineName, linesOf, nextLine, numberQueue, printable, sameLabels, stageOf, toPrint, trackingMessage } from "@/lib/post/posting-sheet";
+import { cleanNumber, lineName, linesOf, nextLine, numberQueue, printable, roundSays, roundTabs, sameLabels, stageOf, toPrint, trackingMessage } from "@/lib/post/posting-sheet";
 import type { PackingTray, PostRoundLabel } from "@/lib/post/queries";
 
 const tray = (n: number, o: Partial<PackingTray> = {}): PackingTray => ({
@@ -13,12 +13,16 @@ const label = (id: string, o: Partial<PostRoundLabel> = {}): PostRoundLabel => (
 
 describe("lines", () => {
   test("each pile is a line and the special parcels share the last one", () => {
-    const lines = linesOf([tray(1), tray(2, { special: true, total: 1 }), tray(3), tray(4, { special: true, total: 1, packed: 1 })]);
+    const lines = linesOf([tray(1), tray(2, { special: true, total: 1 }), tray(3), tray(4, { special: true, total: 1, packed: 1 })], 1);
     expect(lines.map((l) => [l.key, l.letter, l.name, l.packed, l.total])).toEqual([
       ["1", "A", "Class 1", 0, 10],
       ["3", "C", "Class 3", 0, 10],
       ["special", "B–D", "Special parcels", 1, 2],
     ]);
+  });
+
+  test("from round 2 the round comes before the letter", () => {
+    expect(linesOf([tray(1), tray(2, { special: true, total: 1 }), tray(3, { special: true, total: 1 })], 2).map((l) => l.letter)).toEqual(["2A", "2B–2C"]);
   });
 
   test("a class and its full payment twin read as one name", () => {
@@ -51,7 +55,24 @@ describe("lines", () => {
     expect(nextLine([lines[2]], { pack: true, label: true })).toBeNull();
     const shared = [{ k: 1, stage: "pack" as const, busy: "Sample Packer" }, { k: 2, stage: "pack" as const }];
     expect(nextLine(shared, { pack: true, label: true })?.k).toBe(2);
-    expect(linesOf([tray(1, { owner: "Sample Packer" }), tray(2, { owner: "Me", mine: true })]).map((l) => l.busy)).toEqual(["Sample Packer", null]);
+    expect(linesOf([tray(1, { owner: "Sample Packer" }), tray(2, { owner: "Me", mine: true })], 1).map((l) => l.busy)).toEqual(["Sample Packer", null]);
+  });
+});
+
+describe("the tabs above the sheet", () => {
+  const round = { id: "one", round_no: 1, status: "packing" as const, handed_over_at: null, parcels: 9, to_pack: 0, to_label: 0 };
+  test("each says what is left on its round", () => {
+    expect(roundSays({ ...round, to_pack: 4, to_label: 9 })).toBe("4 to pack");
+    expect(roundSays({ ...round, to_label: 2 })).toBe("2 to label");
+    expect(roundSays(round)).toBe("9 ready to post");
+    expect(roundSays({ ...round, status: "handed_over", handed_over_at: "2026-12-28T20:00:00Z" })).toBe("Posted 29 Dec");
+  });
+  test("a new round starts only while none is being prepared, and only for coordinators", () => {
+    const says = (preparing: boolean, canEdit: boolean) => roundTabs({ rounds: [round], next: 3, preparing }, "b", "2026-12", canEdit).map((t) => [t.no, t.says]);
+    expect(says(false, true)).toEqual([[1, "9 ready to post"], [3, undefined]]);
+    expect(says(true, true)).toEqual([[1, "9 ready to post"], [3, "Getting ready"]]);
+    expect(says(false, false)).toEqual([[1, "9 ready to post"]]);
+    expect(roundTabs({ rounds: [], next: 1, preparing: false }, "b", "2026-12", true)).toEqual([]);
   });
 });
 

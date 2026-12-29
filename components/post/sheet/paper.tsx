@@ -1,12 +1,11 @@
 "use client";
 
 import { useState, type ReactNode, type Ref } from "react";
-import Link from "next/link";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { SlidingNumber } from "@/components/animate-ui/components/texts/sliding-number";
 import { Booklet, PenTick, SOFT } from "@/components/paper/kit";
-import { APP_TIME_ZONE } from "@/lib/core/month";
-import type { LineStage, SheetLine } from "@/lib/post/posting-sheet";
+import { RoundTabs } from "@/components/post/sheet/rounds";
+import { shortDate, type LineStage, type RoundTab, type SheetLine } from "@/lib/post/posting-sheet";
 
 export type Row = SheetLine & { stage: LineStage; unprinted: number | null };
 
@@ -23,31 +22,8 @@ export function todoText(row: Row, can: { label: boolean }): string {
   return row.unprinted !== null && row.unprinted < row.total ? `Print ${row.unprinted} label${row.unprinted === 1 ? "" : "s"}` : "Print labels";
 }
 
-const shortDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: APP_TIME_ZONE }).format(new Date(iso));
-
 /** Four booklets fit beside the name; a longer list shows three and counts the rest. */
 const fits = (n: number) => (n > 4 ? 3 : n);
-
-export type SheetTab = { id: string; label: string; href?: string };
-
-/** The tabs sticking out above the paper. */
-export function PaperTabs({ tabs, here }: { tabs: SheetTab[]; here: string }) {
-  return (
-    <nav className="ps-tabs" aria-label="Sheets this month">
-      {tabs.map((t) =>
-        t.id === here ? (
-          <span key={t.id} aria-current="page">
-            {t.label}
-          </span>
-        ) : (
-          <Link key={t.id} href={t.href ?? `/admin/post/${t.id}`}>
-            {t.label}
-          </Link>
-        ),
-      )}
-    </nav>
-  );
-}
 
 /** The posting sheet. Everything else on the page follows it, and the yellow mark says what is next. */
 export function Paper({
@@ -67,7 +43,7 @@ export function Paper({
   stamp,
   spotRef,
 }: {
-  tabs: SheetTab[];
+  tabs: RoundTab[];
   roundId: string;
   /** "Dec 26" */
   month: string;
@@ -93,7 +69,7 @@ export function Paper({
   return (
     <LayoutGroup id="posting-sheet">
       <div className="ps-top">
-        <PaperTabs tabs={tabs} here={roundId} />
+        <RoundTabs tabs={tabs} here={roundId} />
         <div className="ps-corner">{corner}</div>
       </div>
       <div className="ps-paper">

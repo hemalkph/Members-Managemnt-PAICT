@@ -10,7 +10,7 @@ import { Box } from "@/components/post/sheet/parcels";
 import { spoken, type Row } from "@/components/post/sheet/paper";
 import { claimPostTrayAction, savePostPackedAction, undoPostPackedAction } from "@/lib/actions/post";
 import { attempt } from "@/lib/core/action-result";
-import { trayLetter } from "@/lib/post/contents";
+import { trayCode } from "@/lib/post/contents";
 import type { PackingTray, TrayState } from "@/lib/post/queries";
 
 export const rackPlace = (shelf: number | null, slot: number | null) =>
@@ -63,6 +63,7 @@ export function usePackSave({ roundId, onTray, onSync }: { roundId: string; onTr
 
 export function Pack({
   row,
+  round,
   roundId,
   canPack,
   canTakeOver,
@@ -71,6 +72,7 @@ export function Pack({
   onDone,
 }: {
   row: Row;
+  round: number;
   roundId: string;
   canPack: boolean;
   canTakeOver: boolean;
@@ -166,6 +168,7 @@ export function Pack({
       ) : (
         <p className="ps-q">
           {plural(each, "tute")} in each parcel. Slide as you go, it saves by itself.
+          {round > 1 && ` Labels in round ${round} start with ${round}, so they never mix with another round.`}
         </p>
       )}
 
@@ -183,7 +186,7 @@ export function Pack({
                     disabled={!usable || busy || (done && !t.undo)}
                     onClick={() => (done ? void undo(t) : void saveSpecials([t]))}
                   >
-                    <span className="ps-letter">{trayLetter(t.tray - 1)}</span>
+                    <span className="ps-letter">{trayCode(round, t.tray)}</span>
                     <span>
                       <span className="ps-books">
                         {t.items.map((i) => (

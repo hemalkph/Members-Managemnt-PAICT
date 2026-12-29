@@ -159,7 +159,7 @@ export function shorterName(name: string): string | null {
   return short.length < name.trim().length ? short : null;
 }
 
-const CODE = /^([A-Za-z]{1,3})-?(\d{1,6})$/;
+const CODE = /^(\d{0,2}[A-Za-z]{1,3})-?(\d{1,6})$/;
 
 /** Read "A-012, A-15 to A-20, C-3" into label IDs in label order. Anything unclear is reported back. */
 export function parseCodes(input: string, labels: { id: string; code: string }[]): { ids: string[]; unknown: string[] } {
@@ -205,7 +205,7 @@ export function sheetRange(cells: SheetCell[]): string {
 }
 
 /** Same rule as post_address_key in SQL: letters and digits only, lower case. */
-const addressKey = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+export const addressKey = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 type Destination = { id: string; code: string; name: string; address: string; phone1: string | null; phone2: string | null };
 

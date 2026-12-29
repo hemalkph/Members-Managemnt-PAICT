@@ -7,18 +7,23 @@ import { SlidingNumber } from "@/components/animate-ui/components/texts/sliding-
 import { FolderMark } from "@/components/paper/folder";
 import { Booklet, PenTick } from "@/components/paper/kit";
 import { plural, useDesk } from "@/components/post/desk/context";
-import { PaperTabs, type SheetTab } from "@/components/post/sheet/paper";
 import { Pile } from "@/components/post/sheet/parcels";
-import type { DeskLine } from "@/lib/post/desk";
+import { RoundTabs } from "@/components/post/sheet/rounds";
+import { whereSent, type DeskLine } from "@/lib/post/desk";
+import type { RoundTab } from "@/lib/post/posting-sheet";
 
-const todo = (l: DeskLine) =>
+const todo = (l: DeskLine, month: string) =>
   l.stage === "ask"
     ? plural(l.questions.length, "question")
     : l.stage === "list"
       ? "No list yet"
       : l.stage === "tutes"
         ? "Choose the tutes"
-        : "Ready";
+        : !l.sent.length
+          ? "Ready"
+          : l.sent.length === l.students
+            ? `All ${l.students} are ${whereSent(l.sent, month)}`
+            : `Ready, ${l.sent.length} ${l.sent.length === 1 ? "is" : "are"} ${whereSent(l.sent, month)}`;
 
 /** The posting sheet before packing: a folder per class that fills when its list lands on it. */
 export function DeskPaper({
@@ -38,7 +43,7 @@ export function DeskPaper({
   toCheck,
   start,
 }: {
-  tabs: SheetTab[];
+  tabs: RoundTab[];
   month: string;
   corner: ReactNode;
   lines: DeskLine[];
@@ -56,11 +61,11 @@ export function DeskPaper({
   /** Set when packing can start. */
   start: (() => void) | null;
 }) {
-  const { canEdit, hues } = useDesk();
+  const { canEdit, hues, month: now } = useDesk();
   return (
     <LayoutGroup id="posting-sheet">
       <div className="ps-top">
-        <PaperTabs tabs={tabs} here="draft" />
+        <RoundTabs tabs={tabs} here="draft" />
         <div className="ps-corner">{corner}</div>
       </div>
       <div className="ps-paper">
@@ -78,8 +83,9 @@ export function DeskPaper({
             {lines.map((l) => {
               const { card } = l;
               const students = l.students || (arrived.get(card.id) ?? 0);
-              const text = !l.students && students ? "Just in" : todo(l);
+              const text = !l.students && students ? "Just in" : todo(l, now);
               const books = card.base;
+              const toSend = students - l.sent.length;
               return (
                 <li key={card.id} data-drop={card.id}>
                     <button
@@ -106,7 +112,7 @@ export function DeskPaper({
                         ))}
                         {books.length > 4 && <small>+{books.length - 3}</small>}
                       </span>
-                      <span className="ps-count ps-n">{students || ""}</span>
+                      <span className="ps-count ps-n">{students ? toSend : ""}</span>
                       <span className="ps-check">
                         <PenTick on={students > 0} />
                       </span>

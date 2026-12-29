@@ -7,6 +7,7 @@ import { FolderMark } from "@/components/paper/folder";
 import { useDesk } from "@/components/post/desk/context";
 import { LabelToWrite, labelToSave, MonthPick, Stepper } from "@/components/post/desk/parts";
 import { AskTwo, StudentBox, valuesOf } from "@/components/post/desk/questions";
+import { EarlierCode, Seal } from "@/components/post/sheet/rounds";
 import { removePostClassRowsAction, removePostOneOffAction, savePostDraftRowAction } from "@/lib/actions/post";
 import { monthLabel } from "@/lib/core/month";
 import { boxOf } from "@/lib/post/desk";
@@ -16,7 +17,8 @@ type Edit = "box" | "month" | "two" | null;
 
 /** One student on the lists: the label to write on, and everything that can be different about the parcel. */
 export function Student({ row: r, onBack }: { row: PostDraftRow; onBack: () => void }) {
-  const { act, busy, canEdit, cards, hues, month, rows, tutes, withDraft } = useDesk();
+  const { act, busy, canEdit, cards, hues, month, rows, sent, tutes, withDraft } = useDesk();
+  const earlier = r.removed || r.hold_reason ? undefined : sent.get(r.id);
   const start = valuesOf(r);
   const [v, setV] = useState(start);
   const [edit, setEdit] = useState<Edit>(null);
@@ -74,6 +76,16 @@ export function Student({ row: r, onBack }: { row: PostDraftRow; onBack: () => v
         <p className="ps-q">The list had: {[r.source.address, r.source.city].filter(Boolean).join(", ") || "no address"}</p>
       )}
       <ul className="ps-need dk-facts">
+        {earlier && (
+          <li>
+            <Seal no={earlier.round_no} />
+            <span>
+              Already in round {earlier.round_no}
+              <small>{earlier.covered ? "These tutes were sent, so nothing goes again" : "Gets only the tutes that were not sent before"}</small>
+            </span>
+            <EarlierCode sent={earlier} month={month} />
+          </li>
+        )}
         <li>
           <FolderMark hue={hues.get(r.card_id) ?? 255} full />
           <span>

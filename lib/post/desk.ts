@@ -1,5 +1,6 @@
 import type { PostBlocker, PostPreview } from "@/lib/post/contents";
-import type { PostCardSummary, PostChoice, PostDraftRow, PostOverview } from "@/lib/post/queries";
+import type { PostCardSummary, PostChoice, PostDraftRow, PostEarlier, PostMaybe, PostOverview, PostSent } from "@/lib/post/queries";
+import { addressKey } from "@/lib/post/sheets";
 
 // The sheet before packing starts: which class a dropped file belongs to, what each line still needs,
 // the questions on it, and what goes in one parcel.
@@ -57,17 +58,19 @@ export function matchCard<C extends Pick<PostCardSummary, "id" | "name" | "code"
 
 export type Question = {
   id: string;
-  kind: "two" | "address" | "home" | "month" | "new" | "contents";
+  kind: "before" | "two" | "address" | "home" | "month" | "new" | "contents";
   cardId: string;
   rows: PostDraftRow[];
   /** Why the parcel's contents need a look. */
   issue?: PostBlocker;
+  /** The parcel of an earlier round that may be this student's. */
+  before?: PostMaybe;
 };
 
-const ORDER: Question["kind"][] = ["two", "address", "home", "month", "new", "contents"];
+const ORDER: Question["kind"][] = ["before", "two", "address", "home", "month", "new", "contents"];
 
 /** Everything only a person can answer, one card of the deck each. */
-export function questionsOf(rows: PostDraftRow[], blockers: PostPreview["blockers"], cards: PostCardSummary[], month: string): Question[] {
+export function questionsOf(rows: PostDraftRow[], blockers: PostPreview["blockers"], cards: PostCardSummary[], month: string, earlier: PostEarlier): Question[] {
   const live = new Map(rows.filter((r) => !r.hold_reason && !r.removed).map((r) => [r.id, r]));
   const card = new Map(cards.map((c) => [c.id, c]));
   const out = new Map<string, Question>();
@@ -76,8 +79,20 @@ export function questionsOf(rows: PostDraftRow[], blockers: PostPreview["blocker
     if (!out.has(id)) out.set(id, { id, kind, cardId: list[0].card_id, rows: list, issue });
   };
 
+  for (const before of earlier.ask) {
+    const row = live.get(before.row_id);
+    if (!row) continue;
+    const id = `before:${row.id}:${before.key}`;
+    out.set(id, { id, kind: "before", cardId: row.card_id, rows: [row], before });
+    // Nothing else matters about this student until it is known whether they get a parcel.
+    live.delete(row.id);
+  }
+
+  // Everything was sent in an earlier round, so there is no label or parcel to ask about.
+  const finished = new Set(earlier.sent.filter((s) => !s.more).map((s) => s.row_id));
   for (const row of live.values()) {
-    const others = (ids: string[]) => ids.flatMap((id) => live.get(id) ?? []);
+    if (finished.has(row.id)) continue;
+    const others = (ids: string[]) => ids.flatMap((id) => (finished.has(id) ? [] : (live.get(id) ?? [])));
     const same = others(row.matches);
     if (same.length) add("two", [row, ...same]);
     const home = others(row.homes);
@@ -108,22 +123,47 @@ export type DeskLine = {
   card: PostCardSummary;
   /** Students from the list, without extra parcels. */
   students: number;
+  /** Those of them who were sent this class's tutes in an earlier round. */
+  sent: PostSent[];
   questions: Question[];
   stage: "list" | "ask" | "tutes" | "ready";
 };
 
-export function deskLines(cards: PostCardSummary[], rows: PostDraftRow[], questions: Question[]): DeskLine[] {
+export function deskLines(cards: PostCardSummary[], rows: PostDraftRow[], questions: Question[], covered: Map<string, PostSent>): DeskLine[] {
   const students = new Map<string, number>();
-  for (const r of rows) if (!r.source.one_off && !r.removed) students.set(r.card_id, (students.get(r.card_id) ?? 0) + 1);
+  const sent = new Map<string, PostSent[]>();
+  for (const r of rows) {
+    if (r.source.one_off || r.removed) continue;
+    students.set(r.card_id, (students.get(r.card_id) ?? 0) + 1);
+    const s = covered.get(r.id);
+    if (s) sent.set(r.card_id, [...(sent.get(r.card_id) ?? []), s]);
+  }
   return cards
     .filter((c) => !c.archived || students.has(c.id))
     .map((card) => {
       const own = questions.filter((q) => q.cardId === card.id);
       const n = students.get(card.id) ?? 0;
       const stage = own.length ? "ask" : n === 0 ? "list" : card.class_id && !card.base.length ? "tutes" : "ready";
-      return { card, students: n, questions: own, stage };
+      return { card, students: n, sent: sent.get(card.id) ?? [], questions: own, stage };
     });
 }
+
+/** "in round 1" while that is where all of them are. */
+export function whereSent(sent: PostSent[], month: string): string {
+  const [first] = sent;
+  return first?.month === month && sent.every((s) => s.month === month && s.round_no === first.round_no) ? `in round ${first.round_no}` : "in earlier rounds";
+}
+
+/** Whether two labels say the same name, address and phone. One number in common is enough. */
+export function labelMatch(a: LabelText, b: LabelText) {
+  const phones = (l: LabelText) => [l.phone1, l.phone2].flatMap((p) => p?.replace(/\D/g, "").slice(-9) || []);
+  return {
+    name: addressKey(a.name) === addressKey(b.name),
+    address: addressKey(a.address) === addressKey(b.address),
+    phone: phones(a).some((p) => phones(b).includes(p)),
+  };
+}
+type LabelText = Pick<PostMaybe, "name" | "address" | "phone1" | "phone2">;
 
 /** The line to work on, "lists" while there is nothing yet, or "start" when packing can begin. */
 export function nextUp(lines: DeskLine[], parcels: number): string {
