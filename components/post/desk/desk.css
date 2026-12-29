@@ -390,6 +390,38 @@
   rotate: 0.9deg;
   margin-left: 26px;
 }
+.dk-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin: 26px 0 24px;
+  text-align: left;
+}
+.dk-pair > div > p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin-bottom: 9px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.dk-pair > div > p > .ps-earlier {
+  margin-left: auto;
+}
+.dk-pair > div > p > .ps-earlier > .ps-seal {
+  display: none;
+}
+.dk-pair > :last-child > .ps-label {
+  rotate: 0.8deg;
+}
+.dk-pair mark {
+  margin-left: -3px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #ffe45c;
+  color: inherit;
+}
 .dk-deck > div > div > .ps-label {
   margin-inline: auto;
 }
@@ -552,6 +584,14 @@
   }
   .dk-two {
     gap: 16px;
+  }
+  .dk-pair {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .dk-pair .ps-label {
+    width: 100%;
   }
   .dk-carton {
     padding: 44px 16px 18px;

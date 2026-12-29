@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boxOf, choicesFor, classCode, deskLines, fileCode, isSpecial, matchCard, nextUp, questionsOf } from "@/lib/post/desk";
-import type { PostCardSummary, PostChoice, PostDraftRow } from "@/lib/post/queries";
+import { boxOf, choicesFor, classCode, deskLines, fileCode, isSpecial, labelMatch, matchCard, nextUp, questionsOf, whereSent } from "@/lib/post/desk";
+import type { PostCardSummary, PostChoice, PostDraftRow, PostEarlier, PostSent } from "@/lib/post/queries";
 
 const MONTH = "2026-12";
 const card = (id: string, name: string, over: Partial<PostCardSummary> = {}): PostCardSummary => ({
@@ -14,6 +14,7 @@ const row = (id: string, over: Partial<PostDraftRow> = {}): PostDraftRow => ({
   address_ok: true, edited: false, hold_reason: null, household: null, extras_decision: null, stable: false, needs_fix: false, matches: [], twins: [],
   removed: false, homes: [], choices: [], cursor: id, ...over,
 });
+const NONE: PostEarlier = { sent: [], ask: [] };
 const pick = (action: PostChoice["action"], tute_id: string, qty: number | null = 1, month: string | null = null): PostChoice => ({ action, tute_id, qty, month });
 
 describe("which class a file belongs to", () => {
@@ -64,20 +65,52 @@ describe("questions and lines", () => {
       ...["r5", "r6"].map((row_id) => ({ row_id, issue: "extras-pending" as const })),
     ];
     const cards = [card("a", "A"), card("b", "B"), card("c", "C")];
-    const questions = questionsOf(rows, blockers, cards, MONTH);
+    const questions = questionsOf(rows, blockers, cards, MONTH, NONE);
     expect(questions.map((q) => [q.kind, q.rows.map((r) => r.id)])).toEqual([["two", ["r1", "r2"]], ["address", ["r3"]], ["new", ["r5", "r6"]]]);
-    const lines = deskLines(cards, rows, questions);
+    const lines = deskLines(cards, rows, questions, new Map());
     expect(lines.map((l) => l.stage)).toEqual(["ask", "ready", "list"]);
     expect(nextUp(lines, 5)).toBe("a");
-    expect(nextUp(deskLines(cards, rows, []), 5)).toBe("start");
-    expect(nextUp(deskLines(cards, [], []), 0)).toBe("lists");
+    expect(nextUp(deskLines(cards, rows, [], new Map()), 5)).toBe("start");
+    expect(nextUp(deskLines(cards, [], [], new Map()), 0)).toBe("lists");
   });
   it("puts missing class tutes on the line, and one student's empty parcel in the deck", () => {
     const cards = [card("a", "A", { base: [] }), card("b", "B")];
     const rows = [row("r1"), row("r2", { card_id: "b", content_month: "2026-10" })];
-    const questions = questionsOf(rows, rows.map((r) => ({ row_id: r.id, issue: "empty-set" as const })), cards, MONTH);
+    const questions = questionsOf(rows, rows.map((r) => ({ row_id: r.id, issue: "empty-set" as const })), cards, MONTH, NONE);
     expect(questions.map((q) => q.rows[0].id)).toEqual(["r2"]);
-    expect(deskLines(cards, rows, questions).map((l) => l.stage)).toEqual(["tutes", "ask"]);
+    expect(deskLines(cards, rows, questions, new Map()).map((l) => l.stage)).toEqual(["tutes", "ask"]);
+  });
+});
+
+describe("a round after the first", () => {
+  const cards = [card("a", "A"), card("b", "B")];
+  const sent = (row_id: string, over: Partial<PostSent> = {}): PostSent => ({ row_id, round_no: 1, month: MONTH, tray: 1, slot: 4, more: false, covered: true, ...over });
+  const maybe = { round_no: 1, month: MONTH, tray: 1, slot: 42, key: "k9", name: "Student 990009", address: "9 Road", city: "Galle", phone1: "0700000009", phone2: null };
+  const bad = { address_ok: false, needs_fix: true };
+  const asked = (rows: PostDraftRow[], earlier: PostEarlier, blockers: Parameters<typeof questionsOf>[1] = []) =>
+    questionsOf(rows, blockers, cards, MONTH, earlier).map((q) => [q.kind, q.rows.map((r) => r.id)]);
+
+  it("asks nothing about a student who gets no parcel, and still asks when they joined another class", () => {
+    const rows = [row("r1", { ...bad, homes: ["r2"] }), row("r2", { homes: ["r1"] }), row("r3", bad)];
+    expect(asked(rows, { sent: [sent("r1"), sent("r3", { more: true })], ask: [] })).toEqual([["address", ["r3"]]]);
+  });
+  it("asks who somebody is before anything else about them", () => {
+    const rows = [row("r1", bad), row("r9", { ...bad, matches: ["r1"] })];
+    const ask = [{ ...maybe, row_id: "r9" }];
+    expect(asked(rows, { sent: [], ask }, [{ row_id: "r9", issue: "sent-before" }, { row_id: "r9", issue: "extras-pending" }])).toEqual([["before", ["r9"]], ["address", ["r1"]]]);
+    expect(asked([row("r9", { hold_reason: "Left out" })], { sent: [], ask })).toEqual([]);
+  });
+  it("counts who was sent a class already, and where", () => {
+    const rows = [row("r1"), row("r2"), row("r3", { card_id: "b" })];
+    const lines = deskLines(cards, rows, [], new Map([["r1", sent("r1")]]));
+    expect(lines.map((l) => [l.students, l.sent.length, l.stage])).toEqual([[2, 1, "ready"], [1, 0, "ready"]]);
+    expect(whereSent([sent("r1"), sent("r2")], MONTH)).toBe("in round 1");
+    expect(whereSent([sent("r1"), sent("r2", { round_no: 2 })], MONTH)).toBe("in earlier rounds");
+    expect(whereSent([sent("r1", { month: "2026-11" })], MONTH)).toBe("in earlier rounds");
+  });
+  it("says what is different on two labels", () => {
+    expect(labelMatch(maybe, { ...maybe, address: "9, ROAD", phone1: "0710000009" })).toEqual({ name: true, address: true, phone: false });
+    expect(labelMatch(maybe, { name: "Somebody", address: "", phone1: null, phone2: "+94 70 000 0009" })).toEqual({ name: false, address: false, phone: true });
   });
 });
 

@@ -253,7 +253,7 @@ describe("removing a top-up", () => {
     const [log] = await own("select count(*)::int as n from public.activity_log where action = 'post.top_up_removed' and entity_id = $1", [topUp]);
     expect(log.n).toBe(1);
 
-    // One with students stays, and so does one opened by someone who can only look.
+    // Someone who can only look can't remove one. One with students goes too (post-two-rounds.test.ts).
     const next = await open();
     expect(next).not.toBe(topUp);
     await asOwner(db);
@@ -264,8 +264,8 @@ describe("removing a top-up", () => {
     await actAs(db, poster);
     const up = (await q(stage, [next, s.card, JSON.stringify([s.row(990262)])]))[0].id;
     await q("select public.post_draft_apply($1, $2, 0)", [next, up]);
-    expect(await outcome(db, remove, [next])).toBe("P0001");
-    expect(await shown(s.batch)).toMatchObject({ id: next, state: "open" });
+    await q(remove, [next]);
+    expect(await shown(s.batch)).toMatchObject({ id: s.draft, state: "released" });
   });
 });
 

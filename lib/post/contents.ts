@@ -11,7 +11,8 @@ export type PostBlocker =
   | "qty-range"
   | "qty-differs"
   | "prior-qty"
-  | "choice-stale";
+  | "choice-stale"
+  | "sent-before";
 
 /** One tray: parcels with identical contents (bulk), or one special parcel. */
 export type PostGroup = { tray: number; key: string; kind: "bulk" | "special"; parcels: number; books: number; titles: number };
@@ -44,6 +45,9 @@ export async function previewPost(supabase: Client, draftId: string): Promise<Po
   if (error) throw error;
   return data as unknown as PostPreview;
 }
+
+/** A tray as its labels show it. From round 2 the round comes first, "2A", so piles of two rounds never mix. */
+export const trayCode = (round: number, tray: number) => `${round > 1 ? round : ""}${trayLetter(tray - 1)}`;
 
 /** Tray letters in packing order: A–Z, then AA, AB… */
 export function trayLetter(index: number): string {

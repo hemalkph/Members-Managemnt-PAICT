@@ -1,6 +1,27 @@
-import { monthLabel } from "@/lib/core/month";
-import { trayLetter } from "@/lib/post/contents";
-import type { PackingTray, PostParcel, PostRoundLabel } from "@/lib/post/queries";
+import { APP_TIME_ZONE, monthLabel } from "@/lib/core/month";
+import { trayCode } from "@/lib/post/contents";
+import type { PackingTray, PostMonthRound, PostMonthRounds, PostParcel, PostRoundLabel } from "@/lib/post/queries";
+
+export const shortDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: APP_TIME_ZONE }).format(new Date(iso));
+
+/** One round on the tabs above the sheet. `says` is missing on the one that starts a new round. */
+export type RoundTab = { id: string; no: number; href: string; says?: string };
+
+/** What is left on a round. */
+export function roundSays(r: Pick<PostMonthRound, "status" | "handed_over_at" | "parcels" | "to_pack" | "to_label">): string {
+  if (r.status === "handed_over") return r.handed_over_at ? `Posted ${shortDate(r.handed_over_at)}` : "Posted";
+  if (!r.parcels) return "No parcels";
+  if (r.to_pack) return `${r.to_pack} to pack`;
+  return r.to_label ? `${r.to_label} to label` : `${r.parcels} ready to post`;
+}
+
+/** The month's rounds, then the one being prepared, or for coordinators a way to start the next. */
+export function roundTabs(m: PostMonthRounds, batchId: string, month: string, canEdit: boolean): RoundTab[] {
+  const tabs: RoundTab[] = m.rounds.map((r) => ({ id: r.id, no: r.round_no, href: `/admin/post/${r.id}`, says: roundSays(r) }));
+  const next = { id: "draft", no: m.next, href: `/admin/post?batch=${batchId}&month=${month}&sheet=draft` };
+  if (m.preparing) return [...tabs, { ...next, says: "Getting ready" }];
+  return canEdit && tabs.length ? [...tabs, next] : tabs;
+}
 
 /** One line of the posting sheet: a pile of identical parcels, or every special parcel together. */
 export type SheetLine = {
@@ -30,7 +51,7 @@ export function lineName(classes: { name: string }[], letter: string): string {
 }
 
 /** Each bulk tray is a line. Special parcels, one tray each in the database, share the last line. */
-export function linesOf(trays: PackingTray[]): SheetLine[] {
+export function linesOf(trays: PackingTray[], round: number): SheetLine[] {
   const line = (key: string, letter: string, name: string, list: PackingTray[]): SheetLine => {
     const sum = (f: (t: PackingTray) => number) => list.reduce((n, t) => n + f(t), 0);
     return {
@@ -50,12 +71,12 @@ export function linesOf(trays: PackingTray[]): SheetLine[] {
   const lines = trays
     .filter((t) => !t.special)
     .map((t) => {
-      const letter = trayLetter(t.tray - 1);
+      const letter = trayCode(round, t.tray);
       return line(String(t.tray), letter, lineName(t.classes ?? [], letter), [t]);
     });
   const specials = trays.filter((t) => t.special);
   if (specials.length) {
-    const letters = [specials[0], specials[specials.length - 1]].map((t) => trayLetter(t.tray - 1));
+    const letters = [specials[0], specials[specials.length - 1]].map((t) => trayCode(round, t.tray));
     lines.push(line("special", specials.length > 1 ? letters.join("–") : letters[0], "Special parcels", specials));
   }
   return lines;

@@ -115,8 +115,7 @@ export function FindParcel({
                   {p.name} <small className="ps-q">{p.tracking}</small>
                 </span>
                 <span className="ps-q">
-                  {monthLabel(p.month, "short")}
-                  {p.kind === "top_up" && ", top-up"}
+                  {monthLabel(p.month, "short")}, round {p.roundNo}
                 </span>
               </Link>
             </li>

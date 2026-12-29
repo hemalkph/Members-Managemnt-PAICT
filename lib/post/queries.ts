@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { monthKeyToDate, monthLabel } from "@/lib/core/month";
+import { monthKeyToDate } from "@/lib/core/month";
 import { DEFAULT_LAYOUT, sheetLayoutSchema, type SheetLayout } from "@/lib/post/sheets";
 import type { Database, PostParcelStatus, PostRoundStatus } from "@/lib/supabase/database.types";
 
@@ -7,7 +7,7 @@ type Client = SupabaseClient<Database>;
 
 export type PostRoundSummary = {
   id: string;
-  kind: "main" | "top_up";
+  roundNo: number;
   status: PostRoundStatus;
   createdAt: string;
   handedOverAt: string | null;
@@ -87,7 +87,7 @@ export async function getPostRound(supabase: Client, id: string): Promise<PostRo
     id: round.id,
     batchId: round.batch_id,
     month: round.month.slice(0, 7),
-    kind: round.kind,
+    roundNo: round.round_no,
     status: round.status,
     createdAt: round.created_at,
     handedOverAt: round.handed_over_at,
@@ -144,9 +144,31 @@ export type PostOverview = {
   stock: { tute_id: string; name: string; code: string; free: number }[];
   /** Off while Speed Post works without Tute stock: no free counts, no shortages, nothing held. */
   uses_stock: boolean;
-  /** The month's rounds that were not cancelled, oldest first. */
-  rounds: { id: string; kind: "main" | "top_up"; status: PostRoundStatus }[];
 };
+
+/** A student of this sheet who has a parcel in an earlier round. */
+export type PostSent = {
+  row_id: string;
+  round_no: number;
+  /** The month of that round, "2026-12". */
+  month: string;
+  tray: number | null;
+  slot: number | null;
+  /** The student still gets something this time. */
+  more: boolean;
+  /** Everything of this class is sent already, so this row adds nothing. */
+  covered: boolean;
+};
+/** An earlier parcel that may be the same student under another name or number. */
+export type PostMaybe = Pick<PostSent, "row_id" | "round_no" | "month" | "tray" | "slot"> & {
+  key: string;
+  name: string;
+  address: string;
+  city: string;
+  phone1: string | null;
+  phone2: string | null;
+};
+export type PostEarlier = { sent: PostSent[]; ask: PostMaybe[] };
 
 export type PostChoice = { action: "only" | "add" | "exclude" | "final"; tute_id: string; month: string | null; qty: number | null };
 
@@ -186,21 +208,20 @@ export type PostDraftRow = {
 export type PostRowPage = { rows: PostDraftRow[]; next: string | null };
 
 export async function getPostOverview(supabase: Client, batchId: string, month: string): Promise<PostOverview> {
-  const [{ data, error }, link, rounds] = await Promise.all([
+  const [{ data, error }, link] = await Promise.all([
     supabase.rpc("post_draft_overview", { p_batch: batchId, p_month: monthKeyToDate(month) }),
     supabase.rpc("post_stock_link"),
-    supabase
-      .from("post_rounds")
-      .select("id, kind, status")
-      .eq("batch_id", batchId)
-      .eq("month", monthKeyToDate(month))
-      .neq("status", "cancelled")
-      .order("created_at"),
   ]);
   if (error) throw new Error(error.message);
-  if (rounds.error) throw new Error(rounds.error.message);
   // Unreadable (migration 127 not run yet) means linked, as the database then still checks stock.
-  return { ...(data as unknown as PostOverview), uses_stock: link.data ?? true, rounds: rounds.data };
+  return { ...(data as unknown as PostOverview), uses_stock: link.data ?? true };
+}
+
+/** Who on this sheet was sent something already, and who may have been. */
+export async function getPostEarlier(supabase: Client, draftId: string): Promise<PostEarlier> {
+  const { data, error } = await supabase.rpc("post_draft_earlier", { p_draft: draftId });
+  if (error) throw new Error(error.message);
+  return data as unknown as PostEarlier;
 }
 
 export async function getPostRows(
@@ -327,12 +348,14 @@ export type PostRoundAccess = {
   label: boolean;
   pilot: boolean;
   status: PostRoundStatus;
+  round_no: number;
+  batch_id: string;
 };
 
 export type MyPostRound = {
   id: string;
   month: string;
-  kind: "main" | "top_up";
+  round_no: number;
   status: PostRoundStatus;
   batch: string;
   duties: PostDuty[];
@@ -414,29 +437,43 @@ export async function getMyPostRounds(supabase: Client): Promise<MyPostRound[]> 
   return (data as unknown as MyPostRound[]) ?? [];
 }
 
-export type PostSheet = { id: string; month: string; kind: "main" | "top_up"; status: PostRoundStatus };
+export type PostSheet = { id: string; month: string; status: PostRoundStatus };
 
-/** Every sheet of a batch, oldest first within its month. Empty for packing staff, who only see their own rounds. */
+/** Every sheet of a batch, in the order of its rounds within each month. */
 export async function getPostSheets(supabase: Client, batchId: string): Promise<PostSheet[]> {
   const { data, error } = await supabase
     .from("post_rounds")
-    .select("id, month, kind, status")
+    .select("id, month, status")
     .eq("batch_id", batchId)
     .neq("status", "cancelled")
     .order("month", { ascending: false })
-    .order("created_at");
+    .order("round_no");
   if (error) throw new Error(error.message);
   return data.map((r) => ({ ...r, month: r.month.slice(0, 7) }));
 }
 
-/** The tabs on the paper: the month's main sheet, then its top-ups. */
-export function sheetTabs(sheets: PostSheet[], month: string): { id: string; label: string }[] {
-  const own = sheets.filter((s) => s.month === month);
-  const tops = own.filter((s) => s.kind === "top_up");
-  return [
-    ...own.filter((s) => s.kind === "main").map((s) => ({ id: s.id, label: monthLabel(month).split(" ")[0] })),
-    ...tops.map((s, i) => ({ id: s.id, label: tops.length > 1 ? `Top-up ${i + 1}` : "Top-up" })),
-  ];
+export type PostMonthRound = {
+  id: string;
+  round_no: number;
+  status: PostRoundStatus;
+  handed_over_at: string | null;
+  parcels: number;
+  to_pack: number;
+  to_label: number;
+};
+export type PostMonthRounds = {
+  rounds: PostMonthRound[];
+  /** The number the next round of this month gets. */
+  next: number;
+  /** Somebody is preparing that round now. */
+  preparing: boolean;
+};
+
+/** The rounds of one month with what is left on each. Packing staff get only their own. */
+export async function getPostMonthRounds(supabase: Client, batchId: string, month: string): Promise<PostMonthRounds> {
+  const { data, error } = await supabase.rpc("post_month_rounds", { p_batch: batchId, p_month: monthKeyToDate(month) });
+  if (error) throw new Error(error.message);
+  return data as unknown as PostMonthRounds;
 }
 
 /** Safe packing view: trays, classes, books, rack locations and counts only. Never includes names, addresses or phones. */

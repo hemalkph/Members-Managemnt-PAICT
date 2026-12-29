@@ -62,6 +62,7 @@ export default async function PostPrintPage({ params, searchParams }: PageProps<
     return (
       <LabelPrintSetup
         data={labels}
+        roundNo={access.round_no}
         trays={summary.trays}
         batch={summary.round.batch}
         layouts={layouts}
@@ -113,7 +114,7 @@ export default async function PostPrintPage({ params, searchParams }: PageProps<
       {list ? (
         <div className="space-y-2 text-sm">
           <h1 className="text-lg font-semibold">
-            Speed Post list · {monthLabel(round.month)} {round.kind === "main" ? "main round" : "top-up round"} · {parcels.length}{" "}
+            Speed Post list · {monthLabel(round.month)} round {round.roundNo} · {parcels.length}{" "}
             parcels
           </h1>
           <table className="w-full border-collapse text-left">

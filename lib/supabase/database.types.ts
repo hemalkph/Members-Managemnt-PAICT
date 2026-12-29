@@ -2631,6 +2631,8 @@ export type Database = {
           grouping: "contents" | "card" | null;
           /** Whether the round was released while linked to Tute stock; never changes afterwards. */
           uses_stock: boolean;
+          /** Counted within the batch's month; a cancelled round keeps its number. */
+          round_no: number;
         };
         Insert: never;
         Update: never;
@@ -3934,6 +3936,7 @@ export type Database = {
         }[];
       };
       post_top_up_remove: { Args: { p_draft: string }; Returns: undefined };
+      post_top_up_restore: { Args: { p_draft: string }; Returns: undefined };
       post_stock_link: { Args: Record<string, never>; Returns: boolean };
       post_stock_link_set: { Args: { p_on: boolean }; Returns: undefined };
       post_round_build: { Args: { p_batch: string; p_month: string; p_kind: "main" | "top_up" }; Returns: string };
@@ -3975,6 +3978,8 @@ export type Database = {
       post_draft_row_save: { Args: { p_row: string; p_values: Json }; Returns: number };
       post_draft_rows_confirm: { Args: { p_draft: string; p_ids: string[] }; Returns: number };
       post_draft_preview: { Args: { p_draft: string }; Returns: Json };
+      post_draft_earlier: { Args: { p_draft: string }; Returns: Json };
+      post_draft_sent_before: { Args: { p_row: string; p_key: string; p_same: boolean | null }; Returns: number };
       post_draft_overview: { Args: { p_batch: string; p_month: string }; Returns: Json };
       post_draft_rows_page: {
         Args: {
@@ -4059,6 +4064,7 @@ export type Database = {
       post_label_fit_approve: { Args: { p_batch: string; p_key: string; p_code: string }; Returns: undefined };
       post_round_access: { Args: { p_round: string }; Returns: Json };
       post_my_rounds: { Args: Record<string, never>; Returns: Json };
+      post_month_rounds: { Args: { p_batch: string; p_month: string }; Returns: Json };
       post_round_staff: { Args: { p_round: string }; Returns: Json };
       post_round_assign: { Args: { p_round: string; p_staff: string; p_duty: "pack" | "label"; p_on?: boolean }; Returns: undefined };
       post_packing_summary: { Args: { p_round: string }; Returns: Json };

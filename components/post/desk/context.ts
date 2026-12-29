@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 import type { ActionResult } from "@/lib/core/action-result";
 import type { PostTute } from "@/lib/post/desk";
-import type { PostCardSummary, PostDraftRow } from "@/lib/post/queries";
+import type { PostCardSummary, PostDraftRow, PostSent } from "@/lib/post/queries";
 
 export type View =
   | { kind: "card"; id: string }
@@ -11,11 +11,16 @@ export type View =
   | { kind: "students"; card?: string; only?: StudentGroup }
   | { kind: "lists" | "start" | "one-more" | "folders" | "new-folder" };
 
-export type StudentGroup = "held" | "different" | "new" | "off";
+export type StudentGroup = "held" | "different" | "new" | "off" | "sent" | "more";
 
 export type Desk = {
   batchId: string;
   month: string;
+  /** The number this round gets, and the month's rounds before it. */
+  round: number;
+  before: number[];
+  /** Students of this sheet who have a parcel in an earlier round, by row ID. */
+  sent: Map<string, PostSent>;
   cards: PostCardSummary[];
   /** Colour of each class by card ID. */
   hues: Map<string, number>;

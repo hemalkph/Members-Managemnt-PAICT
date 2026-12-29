@@ -7,15 +7,16 @@ import { FolderMark } from "@/components/paper/folder";
 import { plural, useDesk, type StudentGroup } from "@/components/post/desk/context";
 import { BoxFill, LabelToWrite, labelToSave, type LabelValues } from "@/components/post/desk/parts";
 import { Back } from "@/components/post/desk/student";
+import { EarlierCode } from "@/components/post/sheet/rounds";
 import { addPostOneOffAction } from "@/lib/actions/post";
-import { isSpecial, type BoxItem } from "@/lib/post/desk";
+import { isSpecial, whereSent, type BoxItem } from "@/lib/post/desk";
 import type { PostDraftRow } from "@/lib/post/queries";
 
 const STEP = 60;
 
 /** Everybody on the sheet. The buttons on top appear only when there is somebody behind them. */
 export function Students({ card, only, onBack }: { card?: string; only?: StudentGroup; onBack: () => void }) {
-  const { cards, hues, month, open, rows } = useDesk();
+  const { cards, hues, month, open, round, rows, sent } = useDesk();
   const [find, setFind] = useState("");
   const [group, setGroup] = useState<StudentGroup | null>(only ?? null);
   const [shown, setShown] = useState(STEP);
@@ -26,13 +27,20 @@ export function Students({ card, only, onBack }: { card?: string; only?: Student
     different: (r) => !r.removed && !r.hold_reason && isSpecial(r, byId.get(r.card_id), month),
     new: (r) => r.new_student && !r.removed,
     off: (r) => r.removed,
+    // In one class, everybody who has its tutes. On the whole sheet, only students who get nothing at all.
+    sent: (r) => !r.removed && !r.hold_reason && Boolean(sent.get(r.id)?.covered && (card || !sent.get(r.id)!.more)),
+    more: (r) => !r.removed && !r.hold_reason && Boolean(sent.has(r.id) && !sent.get(r.id)!.covered),
   };
+  const covered = own.filter(inGroup.sent).map((r) => sent.get(r.id)!);
+  const where = covered.length ? whereSent(covered, month) : "";
   const groups = (
     [
       ["held", "Left out"],
       ["different", "Different box"],
       ["new", "New"],
       ["off", "Taken off a class"],
+      ["sent", `Already ${where}`],
+      ["more", "Something new"],
     ] as const
   )
     .map(([key, text]) => ({ key, text, n: own.filter(inGroup[key]).length }))
@@ -46,7 +54,8 @@ export function Students({ card, only, onBack }: { card?: string; only?: Student
 
   return (
     <div className="ps-b">
-      <h2>{card ? byId.get(card)?.name : "Everybody on this sheet"}</h2>
+      <h2>{group === "sent" ? `Already ${where}` : card ? byId.get(card)?.name : "Everybody on this sheet"}</h2>
+      {group === "sent" && <p className="ps-q">They were sent these tutes, so round {round} leaves them out.</p>}
       <div className="dk-find">
         <label>
           <SearchIcon className="size-4 shrink-0" aria-hidden />
@@ -81,7 +90,7 @@ export function Students({ card, only, onBack }: { card?: string; only?: Student
                 {r.display_name}
                 <small>{[r.source.one_off ? "Not on a list" : !card && byId.get(r.card_id)?.name, r.city].filter(Boolean).join(", ")}</small>
               </span>
-              {r.hold_reason ? <em>Left out</em> : r.removed ? <em>Taken off</em> : null}
+              {r.hold_reason ? <em>Left out</em> : r.removed ? <em>Taken off</em> : sent.has(r.id) ? <em><EarlierCode sent={sent.get(r.id)!} month={month} /></em> : null}
             </button>
           </li>
         ))}

@@ -80,6 +80,7 @@ export type Confirm = "cancel" | { takeOut: string; name: string } | { returned:
 /** Only for the three things Undo can't take back. */
 export function ConfirmRound({
   what,
+  round,
   usesStock,
   busy,
   onClose,
@@ -88,6 +89,7 @@ export function ConfirmRound({
   onReturned,
 }: {
   what: Confirm | null;
+  round: number;
   usesStock: boolean;
   busy: boolean;
   onClose: () => void;
@@ -102,7 +104,7 @@ export function ConfirmRound({
     <AlertDialog open={what !== null} onOpenChange={(v) => !v && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{cancel ? "Cancel this round?" : out ? `Take ${out.name} out?` : "The parcel came back"}</AlertDialogTitle>
+          <AlertDialogTitle>{cancel ? `Cancel round ${round}?` : out ? `Take ${out.name} out?` : "The parcel came back"}</AlertDialogTitle>
           <AlertDialogDescription>
             {cancel
               ? `${usesStock ? "Its held copies become free again and its" : "Its"} students can go in another round.`
@@ -128,7 +130,7 @@ export function ConfirmRound({
               if (back) onReturned(back.returned, usesStock);
             }}
           >
-            {cancel ? "Cancel round" : out ? "Take out" : usesStock ? "Good, back on the shelf" : "Mark as back"}
+            {cancel ? `Cancel round ${round}` : out ? "Take out" : usesStock ? "Good, back on the shelf" : "Mark as back"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -219,8 +219,8 @@ export async function archivePostCardAction(input: { id: string; archived: boole
 }
 
 /**
- * The open draft for this month, or a new one: the main sheet first, a top-up once the main one is released.
- * Late students get what everyone else got, so a new top-up starts with the main sheet's own class sets.
+ * The open draft for this month, or a new one: another round once the first is released.
+ * Late students get what everyone else got, so a new round starts with the class sets of the one before it.
  */
 export async function openPostDraftAction(input: { batch_id: string; month: string }): Promise<ActionResult<{ id: string }>> {
   const ctx = await editor();
@@ -261,15 +261,35 @@ export async function openPostDraftAction(input: { batch_id: string; month: stri
   }
 }
 
-/** Close a top-up opened by mistake. The database refuses one that has students. */
-export async function removeTopUpAction(input: { draft_id: string }): Promise<ActionResult> {
+/** Take away a round before its packing starts. restorePostRoundAction brings it back with its lists. */
+export async function removePostRoundAction(input: { draft_id: string }): Promise<ActionResult> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };
   const parsed = z.object({ draft_id: uuid }).safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const { error } = await ctx.supabase.rpc("post_top_up_remove", { p_draft: parsed.data.draft_id });
   if (error) return { ok: false, error: friendlyDbError(error) };
-  return { ok: true, message: "Top-up removed" };
+  return { ok: true, message: "Round removed" };
+}
+
+export async function restorePostRoundAction(input: { draft_id: string }): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = z.object({ draft_id: uuid }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("post_top_up_restore", { p_draft: parsed.data.draft_id });
+  return done(error, "The round is back");
+}
+
+/** Is this student already in an earlier round? `same: null` takes the answer back. */
+export async function postSentBeforeAction(input: { row_id: string; key: string; same: boolean | null }): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = z.object({ row_id: uuid, key: z.string().min(1).max(1000), same: z.boolean().nullable() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const d = parsed.data;
+  const { error } = await ctx.supabase.rpc("post_draft_sent_before", { p_row: d.row_id, p_key: d.key, p_same: d.same });
+  return done(error, "Saved");
 }
 
 /** Put a checked list on its class, then confirm the addresses with nothing wrong. */
@@ -515,7 +535,7 @@ export async function releasePostAction(input: PostReleaseInput): Promise<Action
   }
 }
 
-export type FoundParcel = { id: string; roundId: string; name: string; month: string; kind: "main" | "top_up"; status: PostParcelStatus; tracking: string | null };
+export type FoundParcel = { id: string; roundId: string; name: string; month: string; roundNo: number; status: PostParcelStatus; tracking: string | null };
 
 /** Any parcel of any month, by name, phone or tracking number. Newest months first. */
 export async function findPostParcelsAction(query: string): Promise<ActionResult<FoundParcel[]>> {
@@ -527,7 +547,7 @@ export async function findPostParcelsAction(query: string): Promise<ActionResult
   const digits = q.replace(/\D/g, "").replace(/^0/, "");
   const { data, error } = await ctx.supabase
     .from("post_parcels")
-    .select("id, round_id, full_name, status, tracking_no, post_rounds!inner(month, kind, status)")
+    .select("id, round_id, full_name, status, tracking_no, post_rounds!inner(month, round_no, status)")
     .neq("status", "void")
     .neq("post_rounds.status", "cancelled")
     .or([`full_name.ilike."%${q}%"`, `tracking_no.ilike."%${q}%"`, ...(digits.length >= 6 ? [`whatsapp.ilike."%${digits}%"`] : [])].join(","))
@@ -539,7 +559,7 @@ export async function findPostParcelsAction(query: string): Promise<ActionResult
     roundId: p.round_id,
     name: p.full_name,
     month: p.post_rounds.month.slice(0, 7),
-    kind: p.post_rounds.kind,
+    roundNo: p.post_rounds.round_no,
     status: p.status,
     tracking: p.tracking_no,
   }));

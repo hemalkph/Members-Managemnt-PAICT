@@ -14,7 +14,7 @@ import { Bench, BenchTray } from "@/components/post/sheet/bench";
 import { Labels, Reprint } from "@/components/post/sheet/labels";
 import { Numbers } from "@/components/post/sheet/numbers";
 import { Pack } from "@/components/post/sheet/pack";
-import { Paper, todoText, type Row, type SheetTab } from "@/components/post/sheet/paper";
+import { Paper, todoText, type Row } from "@/components/post/sheet/paper";
 import { FindParcel, ParcelPage, type SheetParcel } from "@/components/post/sheet/parcel";
 import { Pile } from "@/components/post/sheet/parcels";
 import { ConfirmRound, RoundStaff, type Confirm } from "@/components/post/sheet/round-dialogs";
@@ -36,7 +36,7 @@ import {
 } from "@/lib/actions/post";
 import { attempt, type ActionResult } from "@/lib/core/action-result";
 import { monthLabel } from "@/lib/core/month";
-import { linesOf, nextLine, numberQueue, stageOf, toPrint } from "@/lib/post/posting-sheet";
+import { linesOf, nextLine, numberQueue, roundSays, stageOf, toPrint, type RoundTab } from "@/lib/post/posting-sheet";
 import type { PackingSummary, PostRound, PostRoundAccess, PostRoundLabels, PostRoundStaff } from "@/lib/post/queries";
 import { DEFAULT_PRINT, type SheetLayout } from "@/lib/post/sheets";
 import "./sheet.css";
@@ -83,7 +83,7 @@ export function PostingSheet({
   /** The layout to print with when this round has not printed anything yet. */
   layout: SheetLayout;
   fits: string[];
-  tabs: SheetTab[];
+  tabs: RoundTab[];
   /** Class year and month, for people who see every sheet. Without it there is an arrow back. */
   nav?: ReactNode;
   /** A parcel found from somewhere else, to open at once. */
@@ -133,6 +133,7 @@ export function PostingSheet({
   const packing = summary.round.status === "packing";
   const posted = summary.round.status === "handed_over";
   const usesStock = round?.usesStock ?? true;
+  const no = access.round_no;
   const can = { pack: access.pack && packing, label: access.label };
 
   const layout = useMemo(() => {
@@ -142,24 +143,32 @@ export function PostingSheet({
 
   const parcels: SheetParcel[] = useMemo(() => {
     const info = new Map((round?.parcelList ?? []).map((p) => [p.id, p]));
-    return withCodes(labels?.parcels ?? []).map((l) => {
+    return withCodes(labels?.parcels ?? [], no).map((l) => {
       const i = info.get(l.id);
       return { ...l, tracking_no: (numbers[l.id] ?? l.tracking_no) || null, info: i, sent_wa: messages[l.id] ?? Boolean(i?.waSentAt) };
     });
-  }, [labels, round, numbers, messages]);
+  }, [labels, no, round, numbers, messages]);
 
   const rows: Row[] = useMemo(
     () =>
-      linesOf(summary.trays).map((line) => {
+      linesOf(summary.trays, no).map((line) => {
         if (!labels) return { ...line, unprinted: null, stage: stageOf(line, null) };
         const own = parcels.filter((p) => line.trays.some((t) => t.tray === p.tray));
         const labelled = own.filter((p) => p.applied_rev === p.label_rev).length;
         const unprinted = toPrint(own).length;
         return { ...line, labelled, numbers: own.filter((p) => p.tracking_no).length, unprinted, stage: stageOf({ ...line, labelled }, unprinted) };
       }),
-    [summary.trays, labels, parcels],
+    [summary.trays, no, labels, parcels],
   );
   const total = rows.reduce((n, r) => n + r.total, 0);
+  // This round's own tab counts along with the work; the others are as the page loaded them.
+  const here = roundSays({
+    status: summary.round.status,
+    handed_over_at: summary.round.handed_over_at,
+    parcels: total,
+    to_pack: total - rows.reduce((n, r) => n + r.packed, 0),
+    to_label: total - rows.reduce((n, r) => n + r.labelled, 0),
+  });
   const allReady = packing && total > 0 && rows.every((r) => r.stage === "ready");
   const chosen = rows.find((r) => r.key === picked) ?? null;
   const current = packing ? (chosen ?? nextLine(rows, can)) : null;
@@ -362,10 +371,10 @@ export function PostingSheet({
     );
   } else if (posted) {
     key = "posted";
-    bench = <Say pile={total} labelled title="This sheet is posted" text="The label team adds the tracking numbers now." />;
+    bench = <Say pile={total} labelled title={`Round ${no} is posted`} text="The label team adds the tracking numbers now." />;
   } else if (!packing) {
     key = "cancelled";
-    bench = <Say pile={0} title="This round was cancelled" text="Its students can go in another round." />;
+    bench = <Say pile={0} title={`Round ${no} was cancelled`} text="Its students can go in another round." />;
   } else if (!current) {
     key = "all";
     const risky = parcels.filter((p) => risks[p.id]);
@@ -413,6 +422,7 @@ export function PostingSheet({
     bench = (
       <Pack
         row={current}
+        round={no}
         roundId={id}
         canPack={can.pack}
         canTakeOver={access.edit}
@@ -489,7 +499,7 @@ export function PostingSheet({
             {nav}
           </div>
         }
-        description={!nav && `${summary.round.batch}, ${monthLabel(month)}${summary.round.kind === "top_up" ? " top-up" : ""}`}
+        description={!nav && `${summary.round.batch}, ${monthLabel(month)}, round ${no}`}
         actions={
           labels && (
             <FindParcel
@@ -508,7 +518,7 @@ export function PostingSheet({
       <div className="ps-desk">
         <section aria-label="Posting sheet" className="min-w-0">
           <Paper
-            tabs={tabs}
+            tabs={tabs.map((t) => (t.id === id ? { ...t, says: here } : t))}
             roundId={id}
             month={shortMonth(month)}
             rows={rows}
@@ -559,10 +569,10 @@ export function PostingSheet({
                       <button type="button">More</button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      {packing && <DropdownMenuItem onSelect={() => setStaffOpen(true)}>Who works on this round</DropdownMenuItem>}
+                      {packing && <DropdownMenuItem onSelect={() => setStaffOpen(true)}>Who works on round {no}</DropdownMenuItem>}
                       {packing && (
                         <DropdownMenuItem variant="destructive" onSelect={() => setConfirm("cancel")}>
-                          Cancel this round
+                          Cancel round {no}
                         </DropdownMenuItem>
                       )}
                       {posted && (
@@ -616,7 +626,7 @@ export function PostingSheet({
       {printing.node}
       {printPick && (
         <PrintPortal orientation="portrait" onDone={() => setPrintPick(false)}>
-          <PickSheet summary={summary} />
+          <PickSheet summary={summary} round={no} />
         </PrintPortal>
       )}
       {staff && (
@@ -630,6 +640,7 @@ export function PostingSheet({
       )}
       <ConfirmRound
         what={confirm}
+        round={no}
         usesStock={usesStock}
         busy={pending}
         onClose={() => setConfirm(null)}

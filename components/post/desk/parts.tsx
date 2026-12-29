@@ -82,12 +82,13 @@ export function LabelToWrite({ value, onChange, mark = [], disabled, tag, childr
 }
 
 /** A plain label, to read. */
-export function LabelToRead({ name, address, city, phones, children }: { name: string; address: string; city: string; phones?: string; children?: ReactNode }) {
+export function LabelToRead({ name, address, city, phones, mark = [], children }: { name: string; address: string; city: string; phones?: string; /** Lines under the highlighter. */ mark?: ("name" | "address" | "phone")[]; children?: ReactNode }) {
+  const line = (key: (typeof mark)[number], text: string) => (mark.includes(key) ? <mark>{text}</mark> : text);
   return (
     <div className="ps-label">
-      <b>{name}</b>
-      <p>{[address, city].filter(Boolean).join("\n") || "No address"}</p>
-      {phones && <p className="ps-n">{phones}</p>}
+      <b>{line("name", name)}</b>
+      <p>{line("address", [address, city].filter(Boolean).join("\n") || "No address")}</p>
+      {phones && <p className="ps-n">{line("phone", phones)}</p>}
       {children}
     </div>
   );

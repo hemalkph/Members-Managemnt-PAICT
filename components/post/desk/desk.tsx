@@ -20,14 +20,14 @@ import { OneMore, Students } from "@/components/post/desk/students";
 import { useLists } from "@/components/post/desk/use-lists";
 import { PageHeader } from "@/components/page-header";
 import { Bench, BenchTray } from "@/components/post/sheet/bench";
-import type { SheetTab } from "@/components/post/sheet/paper";
 import { FindParcel } from "@/components/post/sheet/parcel";
-import { openPostDraftAction, releasePostAction, removeTopUpAction, setPostGroupingAction, setPostStockLinkAction } from "@/lib/actions/post";
+import { openPostDraftAction, releasePostAction, removePostRoundAction, restorePostRoundAction, setPostGroupingAction, setPostStockLinkAction } from "@/lib/actions/post";
 import { attempt } from "@/lib/core/action-result";
 import { monthLabel } from "@/lib/core/month";
 import type { PostPreview } from "@/lib/post/contents";
 import { deskLines, nextUp, questionsOf, shortagesOf, type PostTute } from "@/lib/post/desk";
-import type { PostDraftRow, PostOverview, PostSheet } from "@/lib/post/queries";
+import type { RoundTab } from "@/lib/post/posting-sheet";
+import type { PostDraftRow, PostEarlier, PostOverview, PostSheet } from "@/lib/post/queries";
 import "./desk.css";
 
 const WIDE = "(min-width: 1160px)";
@@ -47,8 +47,10 @@ export function PrepareDesk({
   month,
   sheets,
   tabs,
+  round,
   overview,
   preview,
+  earlier,
   rows,
   tutes,
   canEdit,
@@ -58,10 +60,14 @@ export function PrepareDesk({
   batchId: string;
   month: string;
   sheets: PostSheet[];
-  tabs: SheetTab[];
+  /** The month's other rounds. */
+  tabs: RoundTab[];
+  /** The number this one gets. */
+  round: number;
   overview: PostOverview;
   /** Null until this sheet has something on it. */
   preview: PostPreview | null;
+  earlier: PostEarlier;
   rows: PostDraftRow[];
   tutes: PostTute[];
   canEdit: boolean;
@@ -70,7 +76,7 @@ export function PrepareDesk({
   const router = useRouter();
   const draft = overview.draft?.state === "open" ? overview.draft : null;
   const { cards } = overview;
-  const topUp = overview.has_main;
+  const later = tabs.length > 0;
   const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => true);
 
   // Where the person went by hand, newest last. Empty: the bench follows the highlighter.
@@ -162,8 +168,10 @@ export function PrepareDesk({
     const byName = classHues(cards.map((c) => c.name));
     return new Map(cards.map((c) => [c.id, byName.get(c.name)!]));
   }, [cards]);
-  const questions = useMemo(() => questionsOf(rows, preview?.blockers ?? [], cards, month), [rows, preview, cards, month]);
-  const lines = deskLines(cards, rows, questions.filter((q) => !answered[q.id]));
+  const questions = useMemo(() => questionsOf(rows, preview?.blockers ?? [], cards, month, earlier), [rows, preview, cards, month, earlier]);
+  const sent = useMemo(() => new Map(earlier.sent.map((s) => [s.row_id, s])), [earlier]);
+  const covered = new Map([...sent].filter(([, s]) => s.covered));
+  const lines = deskLines(cards, rows, questions.filter((q) => !answered[q.id]), covered);
   const parcels = preview?.totals.parcels ?? 0;
   const next = nextUp(lines, parcels);
   const toCheck = lines.reduce((n, l) => n + l.questions.length, 0);
@@ -204,17 +212,17 @@ export function PrepareDesk({
   };
 
   const label =
-    next === "lists" ? "Add the lists" : next === "start" ? "Start packing" : `${cardOf.get(next)?.name}, ${plural(lines.find((l) => l.card.id === next)?.questions.length ?? 0, "question")}`;
+    next === "lists" ? `Add the lists${later ? ` for round ${round}` : ""}` : next === "start" ? `Start packing${later ? ` round ${round}` : ""}` : `${cardOf.get(next)?.name}, ${plural(lines.find((l) => l.card.id === next)?.questions.length ?? 0, "question")}`;
   const nextLabel = lines.find((l) => l.card.id === next)?.stage === "tutes" ? `${cardOf.get(next)?.name}, choose the tutes` : label;
   const onAuto = trail.length === 0 || (view.kind === auto.kind && (view.kind !== "card" || (auto.kind === "card" && view.id === auto.id)));
 
   const benchId = [view.kind, "id" in view ? view.id : "", view.kind === "card" ? Boolean(line?.questions.length) : ""].join(":");
   const bench = (
     <Bench id={benchId} wide={wide}>
-      {view.kind === "lists" && <Lists lists={{ ...lists, add: addLists }} over={Boolean(over)} first={!rows.length} topUp={topUp} />}
+      {view.kind === "lists" && <Lists lists={{ ...lists, add: addLists }} over={Boolean(over)} first={!rows.length} nobody={rows.length > 0 && !parcels && covered.size > 0} />}
       {view.kind === "card" && line && (line.questions.length > 0 && canEdit ? <Questions list={line.questions} /> : <ClassPage key={line.card.id} line={line} onFiles={addLists} />)}
       {view.kind === "start" && preview && (
-        <Start preview={preview} lines={lines} held={held} shortages={shortagesOf(preview, overview)} topUp={topUp} onStart={(id) => void start(id)} />
+        <Start preview={preview} lines={lines} held={held} shortages={shortagesOf(preview, overview)} onStart={(id) => void start(id)} />
       )}
       {view.kind === "student" && student && <Student key={student.id} row={student} onBack={back} />}
       {view.kind === "students" && <Students key={view.card ?? view.only} card={view.card} only={view.only} onBack={back} />}
@@ -231,7 +239,7 @@ export function PrepareDesk({
     </Bench>
   );
 
-  const desk: Desk = { batchId, month, cards, hues, rows, tutes, canEdit, busy: saving > 0, withDraft, act, open: go };
+  const desk: Desk = { batchId, month, round, before: tabs.map((t) => t.no), sent, cards, hues, rows, tutes, canEdit, busy: saving > 0, withDraft, act, open: go };
   const base = `/admin/post?batch=${batchId}&month=${month}`;
 
   return (
@@ -256,14 +264,14 @@ export function PrepareDesk({
         <div className="ps-desk">
           <section aria-label="Posting sheet">
             <DeskPaper
-              tabs={tabs}
+              tabs={[...tabs, { id: "draft", no: round, href: `${base}&sheet=draft`, says: toCheck ? `${toCheck} to check` : next === "start" ? "Ready to pack" : "Getting ready" }]}
               month={monthLabel(month, "short")}
               lines={lines}
               marked={marked}
               over={over}
               arrived={new Map(jobs.flatMap((j) => (j.state === "saved" && j.cardId ? [[j.cardId, j.students] as [string, number]] : [])))}
               specials={specials}
-              oneMore={rows.length > 0 || topUp}
+              oneMore={rows.length > 0 || later}
               parcels={parcels}
               toCheck={toCheck}
               start={next === "start" && canEdit ? () => jump({ kind: "start" }) : null}
@@ -311,15 +319,16 @@ export function PrepareDesk({
                           Take copies from Tute stock
                         </MenuSwitch>
                       )}
-                      {draft?.kind === "top_up" && !rows.length && (
+                      {draft?.kind === "top_up" && (
                         <MenuItem
                           onSelect={async () => {
-                            if (!(await act(() => removeTopUpAction({ draft_id: draft.id }), { say: "The empty top-up is removed" }))) return;
+                            const input = { draft_id: draft.id };
+                            if (!(await act(() => removePostRoundAction(input), { say: `Round ${round} is removed`, undo: () => restorePostRoundAction(input) }))) return;
                             opened.current = undefined;
                             router.push(base);
                           }}
                         >
-                          Remove this empty top-up
+                          Remove round {round}
                         </MenuItem>
                       )}
                     </PaperMenu>

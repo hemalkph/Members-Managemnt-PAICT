@@ -35,8 +35,8 @@ export function ChooseFiles({ onFiles, className = "ps-pill", children }: { onFi
 }
 
 /** Drop every list at once. Each sheet finds its own class folder; only one that can't is asked about. */
-export function Lists({ lists, over, first, topUp }: { lists: ReturnType<typeof useLists>; over: boolean; first: boolean; topUp: boolean }) {
-  const { canEdit } = useDesk();
+export function Lists({ lists, over, first, nobody }: { lists: ReturnType<typeof useLists>; over: boolean; first: boolean; /** Lists are here, and everybody on them was sent everything already. */ nobody: boolean }) {
+  const { before, canEdit, round } = useDesk();
   const { jobs } = lists;
   const working = jobs.length > 0;
   return (
@@ -75,11 +75,27 @@ export function Lists({ lists, over, first, topUp }: { lists: ReturnType<typeof 
         </ul>
       ) : (
         <>
-          <h2>{over ? "Let go to add the lists" : !canEdit ? "The lists are not here yet" : first ? (topUp ? "Drop the late students' lists here" : "Drop this month's lists here") : "Drop more lists here"}</h2>
+          <h2>
+            {over
+              ? "Let go to add the lists"
+              : !canEdit
+                ? "The lists are not here yet"
+                : nobody
+                  ? "Nobody new in these lists"
+                  : !first
+                    ? "Drop more lists here"
+                    : before.length
+                      ? `Drop the lists for round ${round} here`
+                      : "Drop this month's lists here"}
+          </h2>
           <p className="ps-q">
-            {canEdit
-              ? "The Speed Post files from the LMS, all together. Each one goes to its own class."
-              : "Somebody who prepares Speed Post adds them first."}
+            {!canEdit
+              ? "Somebody who prepares Speed Post adds them first."
+              : nobody
+                ? "Everybody was sent these tutes already. Add another list when more students come."
+                : before.length
+                  ? `The whole list from the LMS is fine. Students already in ${before.length === 1 ? `round ${before[0]}` : "an earlier round"} are found and left out.`
+                  : "The Speed Post files from the LMS, all together. Each one goes to its own class."}
           </p>
         </>
       )}
