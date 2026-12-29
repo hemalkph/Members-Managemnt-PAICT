@@ -24,6 +24,7 @@ import {
   postRoundAssignSchema,
   postRowsPickSchema,
   postSetSchema,
+  postSpecialsSchema,
   postStageSchema,
   postTightFitSchema,
   postTrackingSchema,
@@ -46,6 +47,7 @@ import {
   type PostRoundAssignInput,
   type PostRowsPickInput,
   type PostSetInput,
+  type PostSpecialsInput,
   type PostStageInput,
   type PostTrackingInput,
   type PostTrayClaimInput,
@@ -386,6 +388,21 @@ export async function savePostChoicesAction(input: PostChoicesInput): Promise<Re
     p_items: parsed.data.items,
   });
   return revised(error, data, parsed.data.items.length ? "Parcel contents saved" : "Back to the class set");
+}
+
+/** Add special students, change what they get, or make them ordinary again. Undo is the same call with what was there. */
+export async function savePostSpecialsAction(input: PostSpecialsInput): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = postSpecialsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { draft_id, rows } = parsed.data;
+  const { error } = await ctx.supabase.rpc("post_draft_special_save", { p_draft: draft_id, p_rows: rows });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  if (rows.every((r) => "row_id" in r)) return { ok: true, message: "Saved" };
+  // New labels with nothing wrong need no look, as on a class list.
+  const { error: unread } = await ctx.supabase.rpc("post_draft_confirm_clean", { p_draft: draft_id });
+  return done(unread, "Special students saved");
 }
 
 /** A parcel for someone with no uploaded row. It goes as its own special with exactly these books. */

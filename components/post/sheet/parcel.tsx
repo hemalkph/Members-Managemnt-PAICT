@@ -6,7 +6,7 @@ import { SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { StudioLabel } from "@/components/post/label-sheet";
 import { numberProblem, SendNumber } from "@/components/post/sheet/numbers";
-import { Box } from "@/components/post/sheet/parcels";
+import { Parcel } from "@/components/post/sheet/parcels";
 import { findPostParcelsAction, type FoundParcel } from "@/lib/actions/post";
 import { attempt } from "@/lib/core/action-result";
 import { monthLabel } from "@/lib/core/month";
@@ -192,9 +192,7 @@ export function ParcelPage({
 
   return (
     <div className="ps-b">
-      <div className="ps-obj !min-h-44">
-        <Box width={170} label={labelled} code={p.code} />
-      </div>
+      <Parcel books={[]} width={150} closed label={labelled ? { code: p.code, name: p.name, city: p.city } : undefined} />
       <h2>{p.name}</h2>
       <p className="ps-q whitespace-pre-line">{[p.code, p.address, p.city].filter(Boolean).join("\n")}</p>
       <p className="ps-q ps-n">{[p.phone1, p.phone2].filter(Boolean).join(" / ")}</p>

@@ -2,13 +2,14 @@
 
 import { useState, type ReactNode } from "react";
 import { MinusIcon, PlusIcon, SearchIcon } from "lucide-react";
-import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { Booklet, SOFT, SPRING } from "@/components/paper/kit";
+import { AnimatePresence, motion } from "motion/react";
+import { Booklet, SPRING } from "@/components/paper/kit";
 import { plural, useDesk } from "@/components/post/desk/context";
-import { Box } from "@/components/post/sheet/parcels";
+import { Parcel } from "@/components/post/sheet/parcels";
 import { monthLabel, shiftMonth } from "@/lib/core/month";
-import type { BoxItem } from "@/lib/post/desk";
+import type { BoxItem, PostTute } from "@/lib/post/desk";
 import { localPhone } from "@/lib/post/roster";
+import { nearness } from "@/lib/post/special";
 
 /** − 2 + */
 export function Stepper({ value, min = 1, max = 10, label, disabled, onChange }: { value: number; min?: number; max?: number; label: string; disabled?: boolean; onChange: (n: number) => void }) {
@@ -112,11 +113,45 @@ export function MonthPick({ month, value, onPick }: { month: string; value?: str
   );
 }
 
+/** Every tute in stock, to add with a tap. The likely ones come first. */
+export function Shelf({ taken, last = [], likely = [], hint, onAdd, onClose }: { taken: string[]; /** In the parcel already, so hardly wanted twice. */ last?: string[]; likely?: string[]; /** Words of a list that may mean one of these. */ hint?: string; onAdd: (tute_id: string) => void; onClose: () => void }) {
+  const { cards, tutes } = useDesk();
+  const [find, setFind] = useState("");
+  // What other classes get this month is most likely what is wanted here.
+  const used = new Set(cards.flatMap((c) => c.base.map((t) => t.tute_id)));
+  const rank = (t: PostTute) => (likely.includes(t.id) ? 9 : 0) + (hint ? nearness(hint, t) * 2 : 0) + (last.includes(t.id) ? -9 : Number(used.has(t.id)));
+  const q = find.trim().toLowerCase();
+  const rest = tutes.filter((t) => !taken.includes(t.id) && (!q || `${t.code} ${t.name}`.toLowerCase().includes(q))).sort((a, b) => rank(b) - rank(a));
+  return (
+    <div className="dk-shelf">
+      <label>
+        <SearchIcon className="size-4 shrink-0" aria-hidden />
+        <input value={find} placeholder="Find a tute" aria-label="Find a tute to add" autoComplete="off" onChange={(e) => setFind(e.target.value)} />
+        <button type="button" className="ps-link" onClick={onClose}>
+          Close
+        </button>
+      </label>
+      <ul>
+        {rest.slice(0, 18).map((t) => (
+          <li key={t.id}>
+            <button type="button" onClick={() => onAdd(t.id)}>
+              <Booklet code={t.code} name={t.name} width={46} />
+              <span>{t.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rest.length > 18 && <p className="ps-q">{plural(rest.length - 18, "more tute")}. Type a name to find one.</p>}
+      {!rest.length && <p className="ps-q">{q ? `No tute called “${find.trim()}”.` : "Every tute is in the parcel."}</p>}
+    </div>
+  );
+}
+
 const same = (a: BoxItem[], b: BoxItem[]) => a.length === b.length && a.every((x) => b.some((y) => y.tute_id === x.tute_id && y.qty === x.qty));
 
 /**
- * An open box and what stands in it. Tutes fly in from the shelf below and out again with a tap.
- * Nothing is saved until the button says so, because one box here can mean 200 parcels.
+ * An open parcel and what stands in it. Tutes go in from the shelf below and out again with a tap.
+ * Nothing is saved until the button says so, because one parcel here can mean 200.
  */
 export function BoxFill({
   items,
@@ -145,7 +180,6 @@ export function BoxFill({
     if (same(box, from)) setBox(items);
   }
   const [shelf, setShelf] = useState(items.length === 0 && canEdit);
-  const [find, setFind] = useState("");
   const byId = new Map(tutes.map((t) => [t.id, t]));
   const nameOf = (id: string) => {
     const known = byId.get(id) ?? cards.flatMap((c) => [...c.base, ...c.extras]).find((t) => t.tute_id === id);
@@ -155,39 +189,11 @@ export function BoxFill({
     setBox(next);
     onChange?.(next);
   };
-  // What other classes get this month comes first: it is most likely what is wanted here.
-  const used = new Set(cards.flatMap((c) => c.base.map((t) => t.tute_id)));
-  const q = find.trim().toLowerCase();
-  const rest = tutes
-    .filter((t) => !box.some((b) => b.tute_id === t.id) && (!q || `${t.code} ${t.name}`.toLowerCase().includes(q)))
-    .sort((a, b) => Number(used.has(b.id)) - Number(used.has(a.id)));
   const changed = !same(box, items);
-  const rows = box.length > 4 ? [box.slice(0, Math.ceil(box.length / 2)), box.slice(Math.ceil(box.length / 2))] : [box];
 
   return (
-    <LayoutGroup>
-      <div className="ps-obj ps-pack dk-box">
-        <Box width={250} open half="back" />
-        <div className="ps-in-box">
-          {rows.map((list, back, all) =>
-            list.map((t, i) => {
-              const at = i - (list.length - 1) / 2;
-              const { name, code } = nameOf(t.tute_id);
-              return (
-                <span
-                  key={t.tute_id}
-                  style={{ transform: `translate(${at * Math.min(62, 210 / list.length)}px, ${all.length > 1 && back === 0 ? -46 : 0}px) rotate(${at * 5}deg)` }}
-                >
-                  <motion.span className="block" layoutId={`book-${t.tute_id}`} transition={SOFT}>
-                    <Booklet code={code} name={name} width={62} />
-                  </motion.span>
-                </span>
-              );
-            }),
-          )}
-        </div>
-        <Box width={250} open half="front" />
-      </div>
+    <>
+      <Parcel books={box.map((t) => ({ ...t, ...nameOf(t.tute_id) }))} width={168} />
       {box.length > 0 ? (
         <ul className="ps-need dk-in">
           <AnimatePresence initial={false}>
@@ -234,30 +240,16 @@ export function BoxFill({
         </div>
       )}
       {shelf && canEdit && (
-        <div className="dk-shelf">
-          <label>
-            <SearchIcon className="size-4 shrink-0" aria-hidden />
-            <input value={find} placeholder="Find a tute" aria-label="Find a tute to add" autoComplete="off" onChange={(e) => setFind(e.target.value)} />
-            <button type="button" className="ps-link" onClick={() => setShelf(false)}>
-              Close
-            </button>
-          </label>
-          <ul>
-            {rest.slice(0, 18).map((t) => (
-              <li key={t.id}>
-                <button type="button" onClick={() => box.length < 50 && put([...box, { tute_id: t.id, qty: 1 }])}>
-                  <motion.span className="block" layoutId={`book-${t.id}`} transition={SOFT}>
-                    <Booklet code={t.code} name={t.name} width={46} />
-                  </motion.span>
-                  <span>{t.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {rest.length > 18 && <p className="ps-q">{plural(rest.length - 18, "more tute")}. Type a name to find one.</p>}
-          {!rest.length && <p className="ps-q">{q ? `No tute called “${find.trim()}”.` : "Every tute is in the box."}</p>}
-        </div>
+        <Shelf taken={box.map((b) => b.tute_id)} onAdd={(tute_id) => box.length < 50 && put([...box, { tute_id, qty: 1 }])} onClose={() => setShelf(false)} />
       )}
-    </LayoutGroup>
+    </>
+  );
+}
+
+export function Back({ onClick, children = "Back" }: { onClick: () => void; children?: string }) {
+  return (
+    <button type="button" className="ps-link mt-4" onClick={onClick}>
+      {children}
+    </button>
   );
 }

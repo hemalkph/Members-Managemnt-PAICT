@@ -1314,19 +1314,41 @@ export const postSetSchema = z
   .refine((v) => (v.kind === "base") === (v.month !== null), "A standard set needs its month");
 export type PostSetInput = z.input<typeof postSetSchema>;
 
+const postChoiceItems = z
+  .array(
+    z.discriminatedUnion("action", [
+      z.object({ action: z.literal("exclude"), tute_id: uuid, month: monthKey.optional() }),
+      z.object({ action: z.enum(["only", "add", "final"]), tute_id: uuid, month: monthKey.optional(), qty: z.number().int().min(1).max(10) }),
+    ]),
+  )
+  .max(50);
+
 /** One row's own contents. Empty resets it to the class set. */
-export const postChoicesSchema = z.object({
-  row_id: uuid,
-  items: z
+export const postChoicesSchema = z.object({ row_id: uuid, items: postChoiceItems });
+export type PostChoicesInput = z.input<typeof postChoicesSchema>;
+
+const postSpecial = z.object({
+  /** The words of the list. Null makes the student ordinary again. */
+  special: z.string().max(300).nullable(),
+  ok: z.boolean(),
+  content_month: monthKey.nullable().optional(),
+  sets: z.number().int().min(1).max(10),
+  choices: postChoiceItems,
+});
+/** Special students: rows already on the sheet, or lines of the special list. */
+export const postSpecialsSchema = z.object({
+  draft_id: uuid,
+  rows: z
     .array(
-      z.discriminatedUnion("action", [
-        z.object({ action: z.literal("exclude"), tute_id: uuid, month: monthKey.optional() }),
-        z.object({ action: z.enum(["only", "add", "final"]), tute_id: uuid, month: monthKey.optional(), qty: z.number().int().min(1).max(10) }),
+      z.union([
+        postSpecial.extend({ row_id: uuid }),
+        postSpecial.extend(postStageRowSchema.omit({ card_code: true, content_month: true, sets: true }).shape).extend({ card_id: uuid }),
       ]),
     )
-    .max(50),
+    .min(1, "Choose at least one student")
+    .max(1000, "At most 1,000 special students at a time"),
 });
-export type PostChoicesInput = z.input<typeof postChoicesSchema>;
+export type PostSpecialsInput = z.input<typeof postSpecialsSchema>;
 
 /** A parcel for someone with no uploaded row: their label details and the books they get. */
 export const postOneOffSchema = z.object({

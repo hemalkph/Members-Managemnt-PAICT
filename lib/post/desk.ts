@@ -2,6 +2,9 @@ import type { PostBlocker, PostPreview } from "@/lib/post/contents";
 import type { PostCardSummary, PostChoice, PostDraftRow, PostEarlier, PostMaybe, PostOverview, PostSent } from "@/lib/post/queries";
 import { addressKey } from "@/lib/post/sheets";
 
+/** The line of the special students, where other lines have the ID of a class. */
+export const SPECIAL = "special";
+
 // The sheet before packing starts: which class a dropped file belongs to, what each line still needs,
 // the questions on it, and what goes in one parcel.
 
@@ -58,7 +61,8 @@ export function matchCard<C extends Pick<PostCardSummary, "id" | "name" | "code"
 
 export type Question = {
   id: string;
-  kind: "before" | "two" | "address" | "home" | "month" | "new" | "contents";
+  kind: "before" | "two" | "address" | "home" | "special" | "month" | "new" | "contents";
+  /** The line it is on: a class, or SPECIAL. */
   cardId: string;
   rows: PostDraftRow[];
   /** Why the parcel's contents need a look. */
@@ -67,7 +71,7 @@ export type Question = {
   before?: PostMaybe;
 };
 
-const ORDER: Question["kind"][] = ["before", "two", "address", "home", "month", "new", "contents"];
+const ORDER: Question["kind"][] = ["before", "two", "address", "home", "special", "month", "new", "contents"];
 
 /** Everything only a person can answer, one card of the deck each. */
 export function questionsOf(rows: PostDraftRow[], blockers: PostPreview["blockers"], cards: PostCardSummary[], month: string, earlier: PostEarlier): Question[] {
@@ -76,14 +80,14 @@ export function questionsOf(rows: PostDraftRow[], blockers: PostPreview["blocker
   const out = new Map<string, Question>();
   const add = (kind: Question["kind"], list: PostDraftRow[], issue?: PostBlocker) => {
     const id = `${kind}:${list.map((r) => r.id).sort().join(",")}`;
-    if (!out.has(id)) out.set(id, { id, kind, cardId: list[0].card_id, rows: list, issue });
+    if (!out.has(id)) out.set(id, { id, kind, cardId: kind === "special" ? SPECIAL : lineOf(list[0]), rows: list, issue });
   };
 
   for (const before of earlier.ask) {
     const row = live.get(before.row_id);
     if (!row) continue;
     const id = `before:${row.id}:${before.key}`;
-    out.set(id, { id, kind: "before", cardId: row.card_id, rows: [row], before });
+    out.set(id, { id, kind: "before", cardId: lineOf(row), rows: [row], before });
     // Nothing else matters about this student until it is known whether they get a parcel.
     live.delete(row.id);
   }
@@ -101,17 +105,26 @@ export function questionsOf(rows: PostDraftRow[], blockers: PostPreview["blocker
   }
 
   const fresh = new Map<string, PostDraftRow[]>();
+  const wordings = new Map<string, PostDraftRow[]>();
   for (const b of blockers) {
     const row = live.get(b.row_id);
     if (!row || b.issue === "address") continue;
-    if (b.issue === "month") add("month", [row]);
+    if (b.issue === "special") {
+      const same = `${row.card_id} ${bare(row.special ?? "")}`;
+      wordings.set(same, [...(wordings.get(same) ?? []), row]);
+    } else if (b.issue === "month") add("month", [row]);
     else if (b.issue === "extras-pending") fresh.set(row.card_id, [...(fresh.get(row.card_id) ?? []), row]);
     else if (!(b.issue === "empty-set" && needsClassSet(row, card.get(row.card_id), month))) add("contents", [row], b.issue);
   }
+  // The same words mean the same parcel, so they are checked once for everybody who has them.
+  for (const list of wordings.values()) add("special", list);
   // Every new student of a class gets the same answer, so it is asked once.
   for (const list of fresh.values()) add("new", list);
   return [...out.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 }
+
+/** Somebody who is only on the special list has no place on the line of a class. */
+const lineOf = (row: PostDraftRow) => (row.off_list ? SPECIAL : row.card_id);
 
 /** Empty because the whole class has no tutes yet, not because of this student. */
 const needsClassSet = (row: PostDraftRow, card: PostCardSummary | undefined, month: string) =>
@@ -133,7 +146,7 @@ export function deskLines(cards: PostCardSummary[], rows: PostDraftRow[], questi
   const students = new Map<string, number>();
   const sent = new Map<string, PostSent[]>();
   for (const r of rows) {
-    if (r.source.one_off || r.removed) continue;
+    if (r.source.one_off || r.off_list || r.removed) continue;
     students.set(r.card_id, (students.get(r.card_id) ?? 0) + 1);
     const s = covered.get(r.id);
     if (s) sent.set(r.card_id, [...(sent.get(r.card_id) ?? []), s]);
@@ -166,8 +179,8 @@ export function labelMatch(a: LabelText, b: LabelText) {
 type LabelText = Pick<PostMaybe, "name" | "address" | "phone1" | "phone2">;
 
 /** The line to work on, "lists" while there is nothing yet, or "start" when packing can begin. */
-export function nextUp(lines: DeskLine[], parcels: number): string {
-  return lines.find((l) => l.stage === "ask")?.card.id ?? lines.find((l) => l.stage === "tutes")?.card.id ?? (parcels ? "start" : "lists");
+export function nextUp(lines: DeskLine[], specialQuestions: number, parcels: number): string {
+  return lines.find((l) => l.stage === "ask")?.card.id ?? (specialQuestions ? SPECIAL : undefined) ?? lines.find((l) => l.stage === "tutes")?.card.id ?? (parcels ? "start" : "lists");
 }
 
 /** One student sent in two classes: the pair was answered and still belongs together. */
@@ -175,7 +188,18 @@ const alsoIn = (row: PostDraftRow) => (row.matches.length ? [] : row.twins);
 
 /** A parcel that is different from the rest of its class goes in the last pile, by itself. */
 export const isSpecial = (row: PostDraftRow, card: PostCardSummary | undefined, month: string) =>
-  !card?.class_id || row.sets > 1 || Boolean(row.household) || (row.content_month ?? month) !== month || row.choices.length > 0 || alsoIn(row).length > 0;
+  row.special != null || !card?.class_id || row.sets > 1 || Boolean(row.household) || (row.content_month ?? month) !== month || row.choices.length > 0 || alsoIn(row).length > 0;
+
+/** Special because somebody chose what goes in, and not because two classes or one home share the parcel. */
+export const isChosen = (row: PostDraftRow) => row.special != null || Boolean(row.source.one_off) || row.sets > 1 || row.choices.length > 0;
+
+/** Different parcels nobody chose: two classes in one, one home, or another month. Students who share one count once. */
+export function sharedParcels(rows: PostDraftRow[], cards: Map<string, PostCardSummary>, month: string): number {
+  const live = rows.filter((r) => !r.removed && !r.hold_reason);
+  const by = (r: PostDraftRow) => r.household ?? [r.id, ...alsoIn(r).map((t) => t.id)].sort()[0];
+  const chosen = new Set(live.filter(isChosen).map(by));
+  return new Set(live.filter((r) => !isChosen(r) && isSpecial(r, cards.get(r.card_id), month)).map(by).filter((k) => !chosen.has(k))).size;
+}
 
 export function shortagesOf(preview: PostPreview | null, overview: PostOverview) {
   if (!overview.uses_stock) return [];

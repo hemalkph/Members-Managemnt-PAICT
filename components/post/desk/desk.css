@@ -38,9 +38,6 @@
 .dk-row .ps-letter {
   display: flex;
 }
-.dk-gift {
-  width: 27px;
-}
 .ps-do[data-quiet] {
   color: var(--paper-soft);
 }
@@ -299,18 +296,7 @@
   width: min(400px, 100%);
   min-height: 0;
   margin: 0 auto 20px;
-  padding: 44px 24px 24px;
-}
-.dk-carton::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 40px;
-  height: 44px;
-  margin-left: -20px;
-  background: oklch(0.86 0.05 82);
-  opacity: 0.9;
+  padding: 58px 24px 24px;
 }
 .dk-label {
   width: 100%;
@@ -476,6 +462,122 @@
   justify-content: flex-start;
 }
 
+/* Special students */
+.sp-words {
+  width: min(400px, 100%);
+  margin: 2px auto 18px;
+  padding: 13px 18px 12px;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  text-align: left;
+  rotate: -0.6deg;
+  box-shadow: 0 6px 16px var(--lift), 0 0 0 1px oklch(0.3 0.03 258 / 0.08);
+}
+.sp-words small {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--paper-soft);
+}
+.sp-words b {
+  display: block;
+  margin: 3px 0 5px;
+  font: 500 15px/1.45 var(--font-geist-mono), monospace;
+  overflow-wrap: anywhere;
+}
+.sp-words mark {
+  margin: 0 -1px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #ffe45c;
+  color: inherit;
+}
+.sp-words > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  max-height: 104px;
+  overflow-y: auto;
+  font-size: 14px;
+}
+.sp-words > div button {
+  padding: 2px 0;
+}
+.sp-words > div button:hover {
+  color: var(--pen);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sp-switch {
+  display: inline-flex;
+  max-width: 100%;
+  margin-top: 14px;
+  padding: 3px;
+  border-radius: 19px;
+  background: var(--muted);
+}
+.sp-switch button {
+  position: relative;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.sp-switch [aria-pressed="true"] {
+  color: var(--foreground);
+}
+.sp-switch i {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: var(--background);
+  box-shadow: 0 1px 4px var(--lift);
+}
+.sp-switch span {
+  position: relative;
+}
+.sp-which {
+  width: min(440px, 100%);
+  margin-top: 16px;
+  text-align: left;
+  font-size: 14px;
+}
+.sp-which b {
+  font-size: 15px;
+  font-weight: 500;
+}
+.sp-months {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 14px;
+}
+.sp-months button {
+  min-height: 34px;
+  padding: 4px 13px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  background: var(--muted);
+}
+.sp-months button:hover {
+  background: color-mix(in oklch, var(--muted) 80%, var(--foreground) 10%);
+}
+.ps-specials.sp-list button {
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  gap: 14px;
+}
+.sp-list small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--paper-soft);
+}
+.sp-list b {
+  font-size: 15px;
+  font-weight: 500;
+}
+
 /* Students */
 .dk-find {
   width: min(440px, 100%);
@@ -505,6 +607,7 @@
   color: inherit;
 }
 .dk-names button {
+  column-gap: 6px;
   grid-template-columns: 40px minmax(0, 1fr) auto;
 }
 .dk-names button:hover {

@@ -121,6 +121,8 @@ export type PostCardSummary = {
   base_explicit: boolean;
   base: PostSetItem[];
   extras: PostSetItem[];
+  /** The class's tutes of the months around this one, newest first. Missing until migration 135 is run. */
+  months?: { month: string; items: PostSetItem[] }[];
   file_name: string | null;
   uploaded_at: string | null;
 };
@@ -202,6 +204,12 @@ export type PostDraftRow = {
   removed: boolean;
   homes: string[];
   choices: PostChoice[];
+  /** The words of the special list, "" when picked by hand, null for an ordinary student. */
+  special?: string | null;
+  /** A person has checked what those words mean. */
+  special_ok?: boolean;
+  /** On the special list only, not on the list of the class. */
+  off_list?: boolean;
   cursor: string;
 };
 
@@ -368,6 +376,8 @@ export type PackingTrayItem = {
   qty: number;
   rack_shelf: number | null;
   rack_slot: number | null;
+  /** The month these tutes are of, "2026-11". Missing until migration 135 is run. */
+  month?: string;
 };
 
 export type PackingTray = {
@@ -386,6 +396,8 @@ export type PackingTray = {
   numbers: number;
   /** The classes these parcels are for, most parcels first. */
   classes: { name: string; parcels: number }[];
+  /** Tutes of the class that must not go in. Missing until migration 135 is run. */
+  left_out?: Pick<PackingTrayItem, "tute_id" | "name" | "code">[];
 };
 
 export type PackingPickItem = {

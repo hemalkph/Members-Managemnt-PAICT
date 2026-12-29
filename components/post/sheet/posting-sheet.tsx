@@ -107,6 +107,8 @@ export function PostingSheet({
 
   const [picked, setPicked] = useState<string | null>(null);
   const [settling, setSettling] = useState(false);
+  // The last special parcel is seen closing before the bench moves on.
+  const [closing, setClosing] = useState<string | null>(null);
   const [view, setView] = useState<View>(initialParcel ? { kind: "parcel", id: initialParcel } : null);
   const [trayOpen, setTrayOpen] = useState(Boolean(initialParcel));
   const [staffOpen, setStaffOpen] = useState(false);
@@ -417,16 +419,22 @@ export function PostingSheet({
     ) : (
       <Say pile={0} title="No parcels on this sheet" text="Every parcel was taken out of this round." />
     );
-  } else if (current.stage === "pack") {
+  } else if (current.stage === "pack" || closing === current.key) {
     key = `${current.key}-pack`;
     bench = (
       <Pack
         row={current}
         round={no}
         roundId={id}
+        month={month}
+        labels={inLine(current)}
         canPack={can.pack}
         canTakeOver={access.edit}
         onSync={() => void refreshSummary()}
+        onClosing={(on) => {
+          setClosing(on ? current.key : null);
+          if (on) setPicked(current.key);
+        }}
         onDone={() => (access.label ? setPicked(current.key) : finished(current.key))}
         onTray={(tray, next, { undo }) =>
           setSummary((s) => ({ ...s, trays: s.trays.map((t) => (t.tray === tray ? { ...t, ...next, mine: true, undo } : t)) }))
@@ -436,7 +444,7 @@ export function PostingSheet({
   } else if (current.stage === "ready" && !settling) {
     key = `${current.key}-ready`;
     bench = (
-      <Say pile={current.total} labelled letter={current.special ? "" : current.letter} title={current.special ? "The special parcels are ready" : `${current.name} is ready`} text={`${plural(current.total, "parcel")} packed and labelled.`}>
+      <Say pile={current.total} labelled title={current.special ? "The special parcels are ready" : `${current.name} is ready`} text={`${plural(current.total, "parcel")} packed and labelled.`}>
         {access.label && (
           <>
             <button type="button" className="ps-link" onClick={() => setView({ kind: "numbers" })}>
@@ -681,12 +689,12 @@ const shortMonth = (key: string) => {
   return `${new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)))} ${String(y).slice(2)}`;
 };
 
-function Say({ pile, labelled, letter, title, text, children }: { pile: number; labelled?: boolean; letter?: string; title: string; text: string; children?: ReactNode }) {
+function Say({ pile, labelled, title, text, children }: { pile: number; labelled?: boolean; title: string; text: string; children?: ReactNode }) {
   return (
     <div className="ps-b">
       {pile > 0 && (
         <div className="ps-obj">
-          <Pile count={pile} label={labelled} letter={letter} />
+          <Pile count={pile} label={labelled} />
         </div>
       )}
       <h2>{title}</h2>

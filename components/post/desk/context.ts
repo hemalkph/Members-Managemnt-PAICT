@@ -6,12 +6,14 @@ import type { PostTute } from "@/lib/post/desk";
 import type { PostCardSummary, PostDraftRow, PostSent } from "@/lib/post/queries";
 
 export type View =
+  /** A class, or SPECIAL for the special students. */
   | { kind: "card"; id: string }
   | { kind: "student"; id: string }
   | { kind: "students"; card?: string; only?: StudentGroup }
-  | { kind: "lists" | "start" | "one-more" | "folders" | "new-folder" };
+  | { kind: "special-group"; rows: string[] }
+  | { kind: "lists" | "start" | "one-more" | "folders" | "new-folder" | "pick" };
 
-export type StudentGroup = "held" | "different" | "new" | "off" | "sent" | "more";
+export type StudentGroup = "held" | "special" | "different" | "new" | "off" | "sent" | "more";
 
 export type Desk = {
   batchId: string;

@@ -12,7 +12,8 @@ export type PostBlocker =
   | "qty-differs"
   | "prior-qty"
   | "choice-stale"
-  | "sent-before";
+  | "sent-before"
+  | "special";
 
 /** One tray: parcels with identical contents (bulk), or one special parcel. */
 export type PostGroup = { tray: number; key: string; kind: "bulk" | "special"; parcels: number; books: number; titles: number };

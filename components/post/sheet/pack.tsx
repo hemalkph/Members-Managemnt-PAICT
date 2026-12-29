@@ -5,13 +5,15 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { SlidingNumber } from "@/components/animate-ui/components/texts/sliding-number";
-import { Booklet, PenTick, SOFT, undoToast } from "@/components/paper/kit";
-import { Box } from "@/components/post/sheet/parcels";
+import type { StudioLabel } from "@/components/post/label-sheet";
+import { Booklet, PenTick, undoToast } from "@/components/paper/kit";
+import { Fan, Parcel } from "@/components/post/sheet/parcels";
 import { spoken, type Row } from "@/components/post/sheet/paper";
 import { claimPostTrayAction, savePostPackedAction, undoPostPackedAction } from "@/lib/actions/post";
 import { attempt } from "@/lib/core/action-result";
 import { trayCode } from "@/lib/post/contents";
 import type { PackingTray, TrayState } from "@/lib/post/queries";
+import { packLines, specialPacks } from "@/lib/post/special";
 
 export const rackPlace = (shelf: number | null, slot: number | null) =>
   [shelf !== null && `Shelf ${shelf}`, slot !== null && `slot ${slot}`].filter(Boolean).join(", ");
@@ -65,26 +67,34 @@ export function Pack({
   row,
   round,
   roundId,
+  month,
+  labels,
   canPack,
   canTakeOver,
   onTray,
   onSync,
+  onClosing,
   onDone,
 }: {
   row: Row;
   round: number;
   roundId: string;
+  /** "2026-12" */
+  month: string;
+  /** The labels of this line, empty for people who may not see names. */
+  labels: Pick<StudioLabel, "tray" | "name" | "city">[];
   canPack: boolean;
   canTakeOver: boolean;
   onTray: TrayUpdate;
   onSync: () => void;
+  /** A special parcel is closing on the screen, so the bench waits. */
+  onClosing: (on: boolean) => void;
   /** The whole line is packed. */
   onDone: () => void;
 }) {
   const { busy, save, undo } = usePackSave({ roundId, onTray, onSync });
   const [claiming, setClaiming] = useState(false);
   const other = row.busy;
-  const open = row.trays.filter((t) => t.remaining > 0);
   const books = row.trays[0].items;
   const each = books.reduce((n, b) => n + b.qty, 0);
   const usable = canPack && !other;
@@ -97,20 +107,6 @@ export function Pack({
     return true;
   };
 
-  const saveSpecials = async (list: PackingTray[]) => {
-    const saved: TrayState[] = [];
-    for (const t of list) {
-      const next = await save(t, t.remaining);
-      if (!next) break;
-      saved.push(next);
-    }
-    if (!saved.length) return;
-    undoToast(`${plural(saved.length, "special parcel")} packed`, async () => {
-      for (const t of saved) await undo(t);
-    });
-    if (saved.length === open.length) onDone();
-  };
-
   const takeOver = async () => {
     setClaiming(true);
     for (const t of row.trays.filter((x) => x.owner && !x.mine && x.remaining > 0)) {
@@ -121,32 +117,11 @@ export function Pack({
     onSync();
   };
 
+  if (row.special && usable) return <PackSpecials row={row} round={round} month={month} labels={labels} busy={busy} save={save} undo={undo} onClosing={onClosing} onDone={onDone} />;
+
   return (
     <div className="ps-b">
-      {!row.special && (
-        <div className="ps-obj ps-pack">
-          <Box width={250} open half="back" />
-          <div className="ps-in-box">
-            {(books.length > 4 ? [books.slice(0, Math.ceil(books.length / 2)), books.slice(Math.ceil(books.length / 2))] : [books]).map((list, back, all) =>
-              list.map((b, i) => {
-                const at = i - (list.length - 1) / 2;
-                return (
-                  <motion.span
-                    key={b.tute_id}
-                    initial={{ y: -90, opacity: 0 }}
-                    // More than four stand in two rows, so every code can be read.
-                    animate={{ x: at * Math.min(62, 210 / list.length), y: all.length > 1 && back === 0 ? -46 : 0, rotate: at * 5, opacity: 1 }}
-                    transition={{ ...SOFT, delay: 0.05 * i }}
-                  >
-                    <Booklet code={b.code ?? ""} name={b.name} width={62} />
-                  </motion.span>
-                );
-              }),
-            )}
-          </div>
-          <Box width={250} open half="front" />
-        </div>
-      )}
+      {!row.special && <Parcel books={books.map((b) => ({ ...b, code: b.code ?? "" }))} width={176} />}
       <h2>Pack {spoken(row)}</h2>
       {other ? (
         <>
@@ -163,8 +138,6 @@ export function Pack({
         <p className="ps-q">
           {row.packed} of {row.total} packed so far. The packing team marks this one.
         </p>
-      ) : row.special ? (
-        <p className="ps-q">Each of these is different. Tick a parcel when its tutes are in.</p>
       ) : (
         <p className="ps-q">
           {plural(each, "tute")} in each parcel. Slide as you go, it saves by itself.
@@ -172,48 +145,7 @@ export function Pack({
         </p>
       )}
 
-      {row.special ? (
-        <>
-          <ul className="ps-specials">
-            {row.trays.map((t) => {
-              const done = t.remaining === 0;
-              const what = t.items.map((i) => (i.qty > 1 ? `${i.name} × ${i.qty}` : i.name)).join(", ");
-              return (
-                <li key={t.tray}>
-                  <button
-                    type="button"
-                    aria-pressed={done}
-                    disabled={!usable || busy || (done && !t.undo)}
-                    onClick={() => (done ? void undo(t) : void saveSpecials([t]))}
-                  >
-                    <span className="ps-letter">{trayCode(round, t.tray)}</span>
-                    <span>
-                      <span className="ps-books">
-                        {t.items.map((i) => (
-                          <Booklet key={i.tute_id} code={i.code ?? ""} name={i.name} width={29} plain />
-                        ))}
-                      </span>
-                      {what}
-                      {t.total > 1 && `, ${t.total} parcels`}
-                    </span>
-                    <span className="ps-check">
-                      <PenTick on={done} />
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {usable && open.length > 1 && (
-            <div className="ps-act">
-              <button type="button" className="ps-ghost" disabled={busy} onClick={() => void saveSpecials(open)}>
-                All {open.length} are packed
-              </button>
-            </div>
-          )}
-        </>
-      ) : (
-        usable && (
+      {usable && (
           <Slide
             key={row.trays[0].version}
             packed={row.packed}
@@ -222,7 +154,6 @@ export function Pack({
             onSave={saveBulk}
             undo={row.trays[0].undo ? { qty: row.trays[0].undo, run: () => void undo(row.trays[0]) } : null}
           />
-        )
       )}
 
       {!row.special && (
@@ -236,6 +167,133 @@ export function Pack({
                 <small>{rackPlace(b.rack_shelf, b.rack_slot) || "No place on the rack yet"}</small>
               </span>
               <span className="ps-q ps-n">{b.qty * (row.total - row.packed)} to fetch</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** How long a special parcel is seen closing before the next one comes. */
+const CLOSING = 2100;
+
+/** Special parcels, one kind at a time: what goes in, what stays out, and who gets them. */
+function PackSpecials({
+  row,
+  round,
+  month,
+  labels,
+  busy,
+  save,
+  undo,
+  onClosing,
+  onDone,
+}: Pick<Parameters<typeof Pack>[0], "row" | "round" | "month" | "labels" | "onClosing" | "onDone"> & Omit<ReturnType<typeof usePackSave>, "busy"> & { busy: boolean }) {
+  const packs = specialPacks(row.trays);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [closing, setClosing] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const leave = useRef(onClosing);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      leave.current(false);
+    },
+    [],
+  );
+  const now = packs.find((p) => p.key === (closing ?? picked)) ?? packs.find((p) => p.left > 0) ?? packs[0];
+  const letters = (p: typeof now) => [p.trays[0], p.trays.at(-1)!].map((t) => trayCode(round, t.tray));
+  const codes = (p: typeof now) => (p.trays.length > 1 ? letters(p).join(" to ") : letters(p)[0]);
+  const own = labels.filter((l) => now.trays.some((t) => t.tray === l.tray));
+  const lines = packLines(now.trays[0], month);
+  const packed = now.left === 0;
+
+  const pack = async () => {
+    onClosing(true);
+    setClosing(now.key);
+    const last = packs.every((p) => p === now || p.left === 0);
+    const saved: TrayState[] = [];
+    for (const t of now.trays.filter((x) => x.remaining > 0)) {
+      const next = await save(t, t.remaining);
+      if (!next) break;
+      saved.push(next);
+    }
+    const stop = () => {
+      clearTimeout(timer.current);
+      setClosing(null);
+      onClosing(false);
+    };
+    if (!saved.length) return stop();
+    undoToast(`${plural(saved.length, "special parcel")} packed`, async () => {
+      stop();
+      for (const t of saved) await undo(t);
+    });
+    if (saved.length < now.trays.filter((x) => x.remaining > 0).length) return stop();
+    timer.current = setTimeout(() => {
+      setPicked(null);
+      stop();
+      if (last) onDone();
+    }, CLOSING);
+  };
+
+  return (
+    <div className="sp-bench">
+      <Parcel
+        key={now.key}
+        books={now.trays[0].items.map((b) => ({ ...b, code: b.code ?? "" }))}
+        closed={packed || closing === now.key}
+        label={{ code: `${letters(now)[0]}-001`, name: own[0]?.name, city: own[0]?.city }}
+        width={188}
+      />
+      <h2 className="mt-3">{now.total > 1 ? `${now.total} parcels the same` : "One parcel"}</h2>
+      <p className="ps-q mt-1">{[codes(now), ...own.map((l) => l.name)].join(", ")}</p>
+      <ul className="sp-in">
+        {lines.map((l) => (
+          <li key={l.key} className={l.out ? "sp-off" : undefined}>
+            <Fan books={l.items} />
+            <div>
+              <span>{l.name}</span>
+              {l.note && <small className={l.out ? "sp-no" : undefined}>{l.note}</small>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="ps-act">
+        {packed && closing !== now.key ? (
+          now.trays.every((t) => t.undo) && (
+            <button
+              type="button"
+              className="ps-link"
+              disabled={busy}
+              onClick={async () => {
+                for (const t of now.trays) await undo(t);
+              }}
+            >
+              {now.total > 1 ? "These are not packed yet" : "This one is not packed yet"}
+            </button>
+          )
+        ) : (
+          <button type="button" className="ps-pill" disabled={busy || closing === now.key} onClick={() => void pack()}>
+            {now.total > 1 ? `All ${now.total} are packed` : "Packed"}
+          </button>
+        )}
+      </div>
+      {packs.length > 1 && (
+        <ul className="ps-specials sp-packs">
+          {packs.map((p) => (
+            <li key={p.key}>
+              <button type="button" aria-current={p === now ? "true" : undefined} disabled={closing !== null} onClick={() => setPicked(p.key)}>
+                <span className="ps-letter">{codes(p)}</span>
+                <span>
+                  {packLines(p.trays[0], month).filter((l) => !l.out).map((l) => l.brief).join(", ")}
+                  <small>{[...p.trays[0].classes.map((c) => c.name), plural(p.trays[0].items.reduce((n, i) => n + i.qty, 0), "tute")].join(", ")}</small>
+                </span>
+                <b className="ps-n">{p.total}</b>
+                <span className="ps-check">
+                  <PenTick on={p.left === 0} />
+                </span>
+              </button>
             </li>
           ))}
         </ul>

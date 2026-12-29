@@ -153,8 +153,26 @@ function mapHeaders(row: string[]) {
 /** Undo the export's formula guard: a leading ' before = + - @ is ours. */
 const unguard = (v: string) => (/^'[=+\-@\t\r]/.test(v) ? v.slice(1) : v);
 
+/** The courier's own sheet has two rows of headings, the sender first. Only the receiver's columns are ours. */
+function fromCourier(table: string[][]): string[][] {
+  const at = table.slice(0, 20).findIndex((r) => r.some((c) => norm(c).startsWith("receiver s address")));
+  if (at < 0 || !table[at + 1]) return table;
+  const first = table[at].findIndex((c) => norm(c).startsWith("receiver s address"));
+  const heads = table[at + 1].map(norm);
+  const col = (test: (h: string) => boolean) => heads.findIndex((h, i) => i >= first && test(h));
+  const lines = [1, 2, 3].map((n) => col((h) => h.startsWith(`address line ${n}`))).filter((i) => i >= 0);
+  const one = [col((h) => h === "name"), col((h) => h.endsWith("city")), col((h) => h === "contact number 1"), col((h) => h === "contact number 2"), col((h) => h === "description")];
+  return table.map((r, i) => {
+    if (i <= at) return [];
+    if (i === at + 1) return [...ROSTER_HEADERS];
+    const [name, city, mobile1, mobile2, description] = one.map((c) => (c < 0 ? "" : (r[c] ?? "")));
+    return [name, lines.map((c) => (r[c] ?? "").trim()).filter(Boolean).join(", "), city, mobile1, mobile2, description];
+  });
+}
+
 /** Rows of a CSV or one worksheet → reviewed-ready postal rows. Throws on files a person must fix first. */
-export function parseRosterTable(table: string[][], opts: RosterOptions = {}, fileName = ""): ImportPreview {
+export function parseRosterTable(given: string[][], opts: RosterOptions = {}, fileName = ""): ImportPreview {
+  const table = fromCourier(given);
   const headerAt = table.slice(0, 20).findIndex((r) => {
     const m = mapHeaders(r);
     return m.name !== undefined && (m.address !== undefined || m.mobile1 !== undefined);

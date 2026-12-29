@@ -133,7 +133,6 @@ export function Numbers({
             exit={{ x: -240, opacity: 0, rotate: -4 }}
             transition={SOFT}
           >
-            <span className="ps-tape" />
             <Card parcel={now} onSave={onSave} onError={setError} />
           </motion.div>
         </AnimatePresence>
