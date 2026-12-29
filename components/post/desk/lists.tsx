@@ -7,6 +7,8 @@ import { Folder, FolderMark } from "@/components/paper/folder";
 import { PenTick, SOFT } from "@/components/paper/kit";
 import { plural, useDesk } from "@/components/post/desk/context";
 import type { FileJob, useLists } from "@/components/post/desk/use-lists";
+import { Flat } from "@/components/post/sheet/parcels";
+import { SPECIAL } from "@/lib/post/desk";
 
 const names = (list: { name: string }[]) => list.slice(0, 3).map((r) => r.name).join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : "");
 
@@ -113,17 +115,18 @@ export function Lists({ lists, over, first, nobody }: { lists: ReturnType<typeof
 function Job({ job, lists }: { job: FileJob; lists: ReturnType<typeof useLists> }) {
   const { cards, hues } = useDesk();
   const card = cards.find((c) => c.id === job.cardId);
+  const special = job.cardId === SPECIAL;
   const diff = job.upload?.diff;
   return (
     <>
-      <span className="dk-job-mark">{card ? <FolderMark hue={hues.get(card.id) ?? 255} full over={job.state === "saving"} /> : <FileSpreadsheetIcon className="size-5" aria-hidden />}</span>
+      <span className="dk-job-mark">{special ? <Flat width={30} tutes={8} /> : card ? <FolderMark hue={hues.get(card.id) ?? 255} full over={job.state === "saving"} /> : <FileSpreadsheetIcon className="size-5" aria-hidden />}</span>
       <div>
-        {card ? card.name : job.name}
+        {special ? "Special students" : card ? card.name : job.name}
         <small>
           {job.state === "reading" && "Reading"}
           {job.state === "saving" && `Putting in ${plural(job.students, "student")}`}
           {job.state === "saved" && plural(job.students, "student")}
-          {job.state === "ask" && `${plural(job.students, "student")}. Which class is this?`}
+          {job.state === "ask" && `${plural(job.students, "student")}${job.code ? ` with “${job.code}”` : ""}. Which class is this?`}
           {job.state === "failed" && <span className="ps-bad">{job.error}</span>}
           {job.state === "check" && `${job.name}, ${plural(job.students, "student")}`}
         </small>

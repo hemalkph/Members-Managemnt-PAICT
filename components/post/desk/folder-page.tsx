@@ -5,15 +5,14 @@ import { toast } from "sonner";
 import { Folder, FolderMark } from "@/components/paper/folder";
 import { plural, useDesk } from "@/components/post/desk/context";
 import { ChooseFiles } from "@/components/post/desk/lists";
-import { BoxFill } from "@/components/post/desk/parts";
+import { Back, BoxFill } from "@/components/post/desk/parts";
 import { AskNew } from "@/components/post/desk/questions";
-import { Back } from "@/components/post/desk/student";
 import { archivePostCardAction, exportPostCardAction, savePostCardAction, savePostSetAction } from "@/lib/actions/post";
 import { attempt } from "@/lib/core/action-result";
 import { classCode, type BoxItem, type DeskLine } from "@/lib/post/desk";
 import type { PostCardSummary } from "@/lib/post/queries";
 
-/** One class: the box every student in it gets, its list, and its new students. */
+/** One class: the parcel every student in it gets, its list, and its new students. */
 export function ClassPage({ line, onFiles }: { line: DeskLine; onFiles: (files: File[], card: string) => void }) {
   const { act, canEdit, hues, month, open, rows, withDraft } = useDesk();
   const { card, students } = line;
@@ -26,7 +25,7 @@ export function ClassPage({ line, onFiles }: { line: DeskLine; onFiles: (files: 
   if (page === "new")
     return (
       <div className="ps-b">
-        <AskNew q={{ rows: fresh, cardId: card.id }} onDone={() => setPage(null)} />
+        <AskNew q={{ rows: fresh }} onDone={() => setPage(null)} />
         <Back onClick={() => setPage(null)} />
       </div>
     );
@@ -61,10 +60,10 @@ export function ClassPage({ line, onFiles }: { line: DeskLine; onFiles: (files: 
         key={card.id}
         items={items}
         save={`Save for ${plural(students, "student")}`}
-        empty={card.class_id ? "Which tutes do these students get this month?" : "Everybody in this folder has their own box."}
+        empty={card.class_id ? "Which tutes do these students get this month?" : "Everybody in this folder has their own parcel."}
         onSave={(want) =>
           void act(() => save(want), {
-            say: `${card.name}: box saved`,
+            say: `${card.name}: tutes saved`,
             // An empty set means "the class plan" again.
             undo: () => save(card.base_explicit ? items : []),
           })
@@ -194,7 +193,7 @@ export function FolderForm({ card, onDone }: { card?: PostCardSummary; onDone: (
                 </button>
               ))}
               <button type="button" aria-pressed={classId === null} onClick={() => setClassId(null)}>
-                No class, every box is different
+                No class, every parcel is different
               </button>
             </div>
           </fieldset>

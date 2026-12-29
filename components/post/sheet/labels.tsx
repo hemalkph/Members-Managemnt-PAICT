@@ -86,7 +86,7 @@ export function Labels({
     <div className="ps-b">
       <div className="ps-obj ps-labels">
         <Printer labels={labels} state={stuck ? "gone" : printed || printing ? "out" : "in"} />
-        <Pile count={row.total} label={stuck} letter={row.special ? "" : row.letter} width={78} />
+        <Pile count={row.total} label={stuck} width={112} />
       </div>
       <h2>{printed ? "Stick them on" : again ? `Print ${plural(unprinted.length, "label")} for ${spoken(row)}` : `${plural(row.total, "label")} for ${spoken(row)}`}</h2>
       {misfits > 0 ? (

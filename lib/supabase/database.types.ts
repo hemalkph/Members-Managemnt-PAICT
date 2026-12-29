@@ -4004,6 +4004,7 @@ export type Database = {
       };
       post_draft_choice_save: { Args: { p_row: string; p_items: Json }; Returns: number };
       post_draft_one_off_add: { Args: { p_draft: string; p_card: string; p_values: Json; p_items: Json }; Returns: Json };
+      post_draft_special_save: { Args: { p_draft: string; p_rows: Json }; Returns: Json };
       post_draft_one_off_remove: { Args: { p_row: string }; Returns: number };
       post_draft_extras_decide: { Args: { p_draft: string; p_rows: string[]; p_apply: boolean }; Returns: number };
       post_draft_same_learner: { Args: { p_draft: string; p_rows: string[]; p_same: boolean }; Returns: number };

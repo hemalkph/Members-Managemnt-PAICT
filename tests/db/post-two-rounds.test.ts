@@ -21,6 +21,8 @@ beforeAll(async () => {
   await asOwner(db);
   // Other test files run older Speed Post migrations again. This also proves it can run on a database with rounds.
   await db.query(readFileSync("supabase/migrations/20270224000134_post_rounds.sql", "utf8"));
+  // 135 replaces some of the same functions, so it has to come last here as it does live.
+  await db.query(readFileSync("supabase/migrations/20270225000135_post_special_students.sql", "utf8"));
   poster = { kind: "user", id: await createPerson(db, { pageAccess: { post: "edit", tutes: "edit", fee_reminders: "edit" } }), aal: "aal2" };
   viewer = { kind: "user", id: await createPerson(db, { pageAccess: { post: "view" } }), aal: "aal2" };
   await db.query("update public.app_settings set post_uses_stock = false where id");

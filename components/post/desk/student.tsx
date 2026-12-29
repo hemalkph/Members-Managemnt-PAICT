@@ -5,19 +5,20 @@ import { toast } from "sonner";
 import { PenTick } from "@/components/paper/kit";
 import { FolderMark } from "@/components/paper/folder";
 import { useDesk } from "@/components/post/desk/context";
-import { LabelToWrite, labelToSave, MonthPick, Stepper } from "@/components/post/desk/parts";
+import { Back, LabelToWrite, labelToSave, MonthPick, Stepper } from "@/components/post/desk/parts";
 import { AskTwo, StudentBox, valuesOf } from "@/components/post/desk/questions";
 import { EarlierCode, Seal } from "@/components/post/sheet/rounds";
 import { removePostClassRowsAction, removePostOneOffAction, savePostDraftRowAction } from "@/lib/actions/post";
 import { monthLabel } from "@/lib/core/month";
 import { boxOf } from "@/lib/post/desk";
 import type { PostDraftRow } from "@/lib/post/queries";
+import { fillOf } from "@/lib/post/special";
 
 type Edit = "box" | "month" | "two" | null;
 
 /** One student on the lists: the label to write on, and everything that can be different about the parcel. */
 export function Student({ row: r, onBack }: { row: PostDraftRow; onBack: () => void }) {
-  const { act, busy, canEdit, cards, hues, month, rows, sent, tutes, withDraft } = useDesk();
+  const { act, busy, canEdit, cards, hues, month, open, rows, sent, tutes, withDraft } = useDesk();
   const earlier = r.removed || r.hold_reason ? undefined : sent.get(r.id);
   const start = valuesOf(r);
   const [v, setV] = useState(start);
@@ -90,16 +91,17 @@ export function Student({ row: r, onBack }: { row: PostDraftRow; onBack: () => v
           <FolderMark hue={hues.get(r.card_id) ?? 255} full />
           <span>
             {oneOff ? "Not on a list" : card?.name}
-            <small>{oneOff ? `Under ${card?.name}` : r.source.description}</small>
+            <small>{oneOff ? `Under ${card?.name}` : r.off_list ? "Only on the special list" : r.source.description}</small>
           </span>
         </li>
         <li>
           <i className="dk-dot" />
           <span>
-            {box ? box.map((t) => (t.qty > 1 ? `${nameOf(t.tute_id)} (${t.qty})` : nameOf(t.tute_id))).join(", ") || "Nothing in the box yet" : `Tutes of ${monthLabel(r.content_month ?? month)}`}
+            {box ? box.map((t) => (t.qty > 1 ? `${nameOf(t.tute_id)} (${t.qty})` : nameOf(t.tute_id))).join(", ") || "Nothing in the parcel yet" : `Tutes of ${monthLabel(r.content_month ?? month)}`}
+            {r.special && <small className="whitespace-pre-line">The special list says {r.special}</small>}
           </span>
           {canEdit && !r.removed && (
-            <button type="button" className="ps-link" onClick={() => setEdit("box")}>
+            <button type="button" className="ps-link" onClick={() => (r.special != null && fillOf(r) ? open({ kind: "special-group", rows: [r.id] }) : setEdit("box"))}>
               Change
             </button>
           )}
@@ -199,13 +201,5 @@ export function Student({ row: r, onBack }: { row: PostDraftRow; onBack: () => v
       )}
       <Back onClick={onBack} />
     </div>
-  );
-}
-
-export function Back({ onClick, children = "Back" }: { onClick: () => void; children?: string }) {
-  return (
-    <button type="button" className="ps-link mt-4" onClick={onClick}>
-      {children}
-    </button>
   );
 }

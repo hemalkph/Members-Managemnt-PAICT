@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxOf, choicesFor, classCode, deskLines, fileCode, isSpecial, labelMatch, matchCard, nextUp, questionsOf, whereSent } from "@/lib/post/desk";
+import { boxOf, choicesFor, classCode, deskLines, fileCode, isSpecial, labelMatch, matchCard, nextUp, questionsOf, sharedParcels, SPECIAL, whereSent } from "@/lib/post/desk";
 import type { PostCardSummary, PostChoice, PostDraftRow, PostEarlier, PostSent } from "@/lib/post/queries";
 
 const MONTH = "2026-12";
@@ -69,9 +69,33 @@ describe("questions and lines", () => {
     expect(questions.map((q) => [q.kind, q.rows.map((r) => r.id)])).toEqual([["two", ["r1", "r2"]], ["address", ["r3"]], ["new", ["r5", "r6"]]]);
     const lines = deskLines(cards, rows, questions, new Map());
     expect(lines.map((l) => l.stage)).toEqual(["ask", "ready", "list"]);
-    expect(nextUp(lines, 5)).toBe("a");
-    expect(nextUp(deskLines(cards, rows, [], new Map()), 5)).toBe("start");
-    expect(nextUp(deskLines(cards, [], [], new Map()), 0)).toBe("lists");
+    expect(nextUp(lines, 0, 5)).toBe("a");
+    expect(nextUp(deskLines(cards, rows, [], new Map()), 0, 5)).toBe("start");
+    expect(nextUp(deskLines(cards, [], [], new Map()), 0, 0)).toBe("lists");
+  });
+  it("asks about special students once for the same words, on their own line", () => {
+    const rows = [
+      row("r1"),
+      row("r2", { special: "27GRDEC (NOV TUTES INCLUDE)", special_ok: false }),
+      row("r3", { special: "27GRDEC(Nov tutes include)", special_ok: false, off_list: true }),
+      row("r4", { special: "27GRDEC (NOV ONLY)", special_ok: false }),
+      row("r5", { special: "", special_ok: true, off_list: true, address_ok: false, needs_fix: true }),
+    ];
+    const cards = [card("a", "A")];
+    const questions = questionsOf(rows, ["r2", "r3", "r4"].map((row_id) => ({ row_id, issue: "special" as const })), cards, MONTH, NONE);
+    expect(questions.map((q) => [q.kind, q.cardId, q.rows.map((r) => r.id)])).toEqual([["address", SPECIAL, ["r5"]], ["special", SPECIAL, ["r2", "r3"]], ["special", SPECIAL, ["r4"]]]);
+    const lines = deskLines(cards, rows, questions, new Map());
+    // Whoever is only on the special list is not counted in the class.
+    expect(lines.map((l) => [l.students, l.stage])).toEqual([[3, "ready"]]);
+    expect(nextUp(lines, questions.length, 3)).toBe(SPECIAL);
+  });
+  it("counts different parcels that nobody chose, once for each parcel", () => {
+    const rows = [
+      row("r1", { household: "h" }), row("r2", { household: "h" }),
+      row("r3", { twins: [{ id: "r4", card_id: "b" }] }), row("r4", { card_id: "b", twins: [{ id: "r3", card_id: "a" }] }),
+      row("r5", { special: "" }), row("r6", { content_month: "2026-11" }), row("r7"),
+    ];
+    expect(sharedParcels(rows, new Map([["a", card("a", "A")], ["b", card("b", "B")]]), MONTH)).toBe(3);
   });
   it("puts missing class tutes on the line, and one student's empty parcel in the deck", () => {
     const cards = [card("a", "A", { base: [] }), card("b", "B")];

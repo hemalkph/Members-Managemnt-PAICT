@@ -488,38 +488,237 @@
 .ps-labels .ps-pile::after {
   bottom: -8px;
 }
-.ps-box {
-  display: block;
-  overflow: visible;
-}
 .ps-pile {
   position: relative;
+}
+.ps-obj:not(.ps-labels):has(> .ps-pile) {
+  min-height: 0;
+  padding: 24px 0 12px;
 }
 .ps-pile > span {
   position: absolute;
 }
 
-.ps-pack {
-  height: 310px;
+/* The 3D parcel */
+.pc-area {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  max-width: 100%;
+  padding-bottom: 12px;
+  perspective: 900px;
+  touch-action: pan-y;
 }
-.ps-pack .ps-box {
+.pc {
+  position: relative;
+  transform-style: preserve-3d;
+}
+.pc > *,
+.pc-flap {
   position: absolute;
-  bottom: 10px;
+  backface-visibility: visible;
+}
+.pc-back,
+.pc-front {
+  inset: 0;
+  border-radius: 2px 2px 10px 10px;
+}
+.pc-back {
+  background: oklch(0.56 0.058 66);
+  transform: translateZ(calc(var(--d) / -2));
+}
+.pc-front {
+  background: oklch(0.78 0.064 74);
+  transform: translateZ(calc(var(--d) / 2));
+  box-shadow: inset 0 1.5px 0 oklch(0.86 0.05 78);
+}
+.pc-front > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: oklch(0.735 0.066 72);
+  stroke-width: 1;
+}
+.pc-front > svg path {
+  vector-effect: non-scaling-stroke;
+}
+.pc-side {
+  top: 0;
+  bottom: 8px;
   left: 50%;
-  margin-left: -125px;
+  width: var(--d);
+  margin-left: calc(var(--d) / -2);
+  background: oklch(0.66 0.066 69);
 }
-.ps-in-box {
-  position: absolute;
-  bottom: 160px;
-  left: 50%;
-  margin-left: -24px;
-  width: 0;
-  height: 0;
+.pc-side[data-side="left"] {
+  transform: rotateY(-90deg) translateZ(var(--pw));
 }
-.ps-in-box > span {
+.pc-side[data-side="right"] {
+  transform: rotateY(90deg) translateZ(var(--pw));
+}
+.pc-base {
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: var(--d);
+  margin-bottom: calc(var(--d) / -2);
+  background: oklch(0.58 0.062 67);
+  transform: rotateX(-90deg);
+}
+.pc-book {
+  top: 0;
+  display: block;
+}
+.pc-lid {
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  /* One px deeper than the parcel, so the closed flap lies on the front and not inside it. */
+  height: calc(var(--d) + 1px);
+  background: oklch(0.7 0.066 71);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  translate: 0 0 calc(var(--d) / -2);
+}
+.pc-flap {
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 64px;
+  background: oklch(0.82 0.058 76);
+  transform-origin: 50% 100%;
+  border-radius: 12px 12px 0 0;
+}
+.pc-flap > i {
   position: absolute;
-  bottom: -30px;
-  left: -31px;
+  inset: 11px 0 auto;
+  height: 13px;
+  background: oklch(0.9 0.032 84 / 0.85);
+}
+.pc-label {
+  position: absolute;
+  left: 17%;
+  right: 17%;
+  bottom: 15%;
+  height: 41%;
+  padding: 9px 11px;
+  border-radius: 2px;
+  background: #fdfdfb;
+  color: #1b2140;
+  text-align: left;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 1.2;
+  box-shadow: 0 1px 2px #0003;
+}
+.pc-label b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.pc-label :is(b, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-label i {
+  height: 2.5px;
+  border-radius: 2px;
+  background: #c3cad9;
+  width: 82%;
+}
+.pc-label i + i {
+  width: 58%;
+}
+.pc-label em {
+  margin-top: 3px;
+  font: 500 11px var(--font-geist-mono), monospace;
+  color: #2446b8;
+}
+.pc-flat {
+  display: block;
+  overflow: visible;
+}
+
+/* On a phone the button under the parcel must be on the screen too. */
+@media (max-width: 639px) {
+  .pc-area {
+    zoom: 0.72;
+  }
+}
+
+/* What goes in one parcel */
+.sp-bench {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.sp-bench > h2 {
+  max-width: 28ch;
+}
+.sp-in {
+  width: min(440px, 100%);
+  margin-top: 14px;
+  text-align: left;
+}
+.sp-in > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 14.5px;
+}
+.sp-in > li > :is(div, p) {
+  flex: 1;
+  min-width: 0;
+}
+.sp-in small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.sp-fan {
+  flex: none;
+  width: 96px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sp-in .sp-fan small {
+  margin-left: 2px;
+}
+.sp-off .sp-fan {
+  opacity: 0.38;
+}
+.sp-off > div > span {
+  text-decoration: line-through;
+  text-decoration-color: var(--destructive);
+  text-decoration-thickness: 1.5px;
+}
+.sp-in .sp-no {
+  color: var(--destructive);
+}
+.ps-specials.sp-packs button {
+  grid-template-columns: 78px minmax(0, 1fr) auto 42px;
+}
+.sp-packs [aria-current] {
+  color: var(--pen);
+}
+.sp-packs small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--paper-soft);
+}
+.sp-packs b {
+  font-weight: 500;
 }
 .ps-slide {
   width: min(460px, 100%);
@@ -590,6 +789,9 @@
   min-height: 160px;
   overflow-y: auto;
 }
+.ps-bench .ps-specials:is(.sp-list, .sp-packs) {
+  min-height: 0;
+}
 .ps-specials li + li {
   border-top: 1px solid var(--paper-line);
 }
@@ -656,21 +858,21 @@
   width: min(430px, 100%);
   min-height: 300px;
   padding: 58px 20px 26px;
-  background: oklch(0.71 0.085 68);
-  border-radius: 7px;
+  background: oklch(0.78 0.064 74);
+  border-radius: 3px 3px 12px 12px;
   display: grid;
   place-items: center;
-  box-shadow: inset 0 10px 0 oklch(0.78 0.08 71), 0 22px 44px var(--lift);
+  box-shadow: 0 22px 44px var(--lift);
 }
-.ps-tape {
+/* The closed flap, with its strip of glue. */
+.ps-carton::before {
+  content: "";
   position: absolute;
-  top: 0;
-  left: 50%;
-  width: 46px;
-  margin-left: -23px;
-  height: 58px;
-  background: oklch(0.86 0.05 82);
-  opacity: 0.9;
+  inset: 0 0 auto;
+  height: 40px;
+  border-radius: 3px 3px 12px 12px;
+  background: linear-gradient(#0000 22px, oklch(0.9 0.032 84 / 0.85) 22px 32px, #0000 32px), oklch(0.82 0.058 76);
+  box-shadow: 0 1px 2px #0003;
 }
 .ps-label {
   position: relative;

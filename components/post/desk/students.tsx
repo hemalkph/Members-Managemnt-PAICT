@@ -5,11 +5,10 @@ import { SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FolderMark } from "@/components/paper/folder";
 import { plural, useDesk, type StudentGroup } from "@/components/post/desk/context";
-import { BoxFill, LabelToWrite, labelToSave, type LabelValues } from "@/components/post/desk/parts";
-import { Back } from "@/components/post/desk/student";
+import { Back, BoxFill, LabelToWrite, labelToSave, type LabelValues } from "@/components/post/desk/parts";
 import { EarlierCode } from "@/components/post/sheet/rounds";
 import { addPostOneOffAction } from "@/lib/actions/post";
-import { isSpecial, whereSent, type BoxItem } from "@/lib/post/desk";
+import { isChosen, isSpecial, whereSent, type BoxItem } from "@/lib/post/desk";
 import type { PostDraftRow } from "@/lib/post/queries";
 
 const STEP = 60;
@@ -24,7 +23,8 @@ export function Students({ card, only, onBack }: { card?: string; only?: Student
   const own = card ? rows.filter((r) => r.card_id === card) : rows;
   const inGroup: Record<StudentGroup, (r: PostDraftRow) => boolean> = {
     held: (r) => Boolean(r.hold_reason) && !r.removed,
-    different: (r) => !r.removed && !r.hold_reason && isSpecial(r, byId.get(r.card_id), month),
+    special: (r) => !r.removed && !r.hold_reason && isChosen(r),
+    different: (r) => !r.removed && !r.hold_reason && !isChosen(r) && isSpecial(r, byId.get(r.card_id), month),
     new: (r) => r.new_student && !r.removed,
     off: (r) => r.removed,
     // In one class, everybody who has its tutes. On the whole sheet, only students who get nothing at all.
@@ -36,7 +36,8 @@ export function Students({ card, only, onBack }: { card?: string; only?: Student
   const groups = (
     [
       ["held", "Left out"],
-      ["different", "Different box"],
+      ["special", "Special"],
+      ["different", "Different parcel"],
       ["new", "New"],
       ["off", "Taken off a class"],
       ["sent", `Already ${where}`],
@@ -108,7 +109,7 @@ export function Students({ card, only, onBack }: { card?: string; only?: Student
 
 const BLANK: LabelValues = { display_name: "", address: "", city: "", phone1: "", phone2: "" };
 
-/** A parcel for somebody who is on no list: write the label, fill the box. */
+/** A parcel for somebody who is on no list: write the label, fill the parcel. */
 export function OneMore({ onBack }: { onBack: () => void }) {
   const { act, busy, cards, hues, rows, withDraft } = useDesk();
   const live = cards.filter((c) => !c.archived);
@@ -119,7 +120,7 @@ export function OneMore({ onBack }: { onBack: () => void }) {
   const add = async () => {
     const out = labelToSave(v);
     if ("problem" in out) return void toast.error(out.problem);
-    if (!items.length) return void toast.error("Put at least one tute in the box.");
+    if (!items.length) return void toast.error("Put at least one tute in the parcel.");
     const ok = await act(() => withDraft((draft_id) => addPostOneOffAction({ draft_id, card_id: cardId, values: out.values, items })), {
       say: `One more parcel, for ${out.values.display_name}`,
     });
@@ -128,13 +129,13 @@ export function OneMore({ onBack }: { onBack: () => void }) {
   return (
     <div className="ps-b">
       <h2>One more parcel</h2>
-      <p className="ps-q">For somebody who is not on a list. Write the label and fill the box.</p>
+      <p className="ps-q">For somebody who is not on a list. Write the label and fill the parcel.</p>
       <div className="mt-5 flex w-full">
         <div className="ps-carton dk-carton">
           <LabelToWrite value={v} onChange={setV} />
         </div>
       </div>
-      <BoxFill items={none} empty="The box is empty." onChange={setItems} />
+      <BoxFill items={none} empty="The parcel is empty." onChange={setItems} />
       {live.length > 1 && (
         <fieldset className="dk-form">
           <legend>Which class is it for?</legend>

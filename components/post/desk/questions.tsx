@@ -7,6 +7,7 @@ import { Folder } from "@/components/paper/folder";
 import { SOFT } from "@/components/paper/kit";
 import { plural, useDesk } from "@/components/post/desk/context";
 import { BoxFill, LabelToRead, LabelToWrite, labelToSave, MonthPick, type LabelValues } from "@/components/post/desk/parts";
+import { AskSpecial } from "@/components/post/desk/special";
 import { EarlierCode, Seal } from "@/components/post/sheet/rounds";
 import {
   decidePostExtrasAction,
@@ -47,20 +48,21 @@ export function Questions({ list }: { list: Question[] }) {
             exit={{ x: 220, rotate: 9, opacity: 0, transition: { duration: 0.2 } }}
             transition={SOFT}
           >
-            <Ask q={q} />
+            <Ask q={q} left={list.length} />
           </motion.div>
         </AnimatePresence>
       </div>
-      {list.length > 1 && <p className="ps-q ps-n">{plural(list.length - 1, "more question")} after this</p>}
+      {list.length > 1 && q.kind !== "special" && <p className="ps-q ps-n">{plural(list.length - 1, "more question")} after this</p>}
     </div>
   );
 }
 
-function Ask({ q }: { q: Question }) {
+function Ask({ q, left }: { q: Question; left: number }) {
   if (q.before) return <AskBefore q={q} before={q.before} />;
   if (q.kind === "address") return <AskAddress q={q} />;
   if (q.kind === "two") return <AskTwo rows={q.rows} question={q.id} />;
   if (q.kind === "home") return <AskHome q={q} />;
+  if (q.kind === "special") return <AskSpecial q={q} left={left} />;
   if (q.kind === "month") return <AskMonth q={q} />;
   if (q.kind === "new") return <AskNew q={q} />;
   return <AskContents q={q} />;
@@ -282,9 +284,9 @@ function AskMonth({ q }: { q: Question }) {
 }
 
 /** Asked once for all new students of a class. */
-export function AskNew({ q, onDone }: { q: Pick<Question, "rows" | "cardId"> & { id?: string }; onDone?: () => void }) {
+export function AskNew({ q, onDone }: { q: Pick<Question, "rows"> & { id?: string }; onDone?: () => void }) {
   const { act, cards, withDraft, busy } = useDesk();
-  const card = cards.find((c) => c.id === q.cardId);
+  const card = cards.find((c) => c.id === q.rows[0].card_id);
   const row_ids = q.rows.map((r) => r.id);
   const names = q.rows.slice(0, 3).map((r) => r.display_name).join(", ");
   const items = card?.extras.map((t) => ({ tute_id: t.tute_id, qty: t.qty })) ?? [];
@@ -293,7 +295,7 @@ export function AskNew({ q, onDone }: { q: Pick<Question, "rows" | "cardId"> & {
     void answer(
       () =>
         withDraft(async (draft_id) => {
-          const saved = await savePostSetAction({ draft_id, card_id: q.cardId, kind: "extra", month: null, items: extras });
+          const saved = await savePostSetAction({ draft_id, card_id: q.rows[0].card_id, kind: "extra", month: null, items: extras });
           return saved.ok ? decidePostExtrasAction({ draft_id, row_ids, yes: true }) : saved;
         }),
       `${plural(q.rows.length, "new student")} will get them`,
@@ -321,8 +323,8 @@ export function AskNew({ q, onDone }: { q: Pick<Question, "rows" | "cardId"> & {
 }
 
 const PROBLEM: Partial<Record<PostBlocker, string>> = {
-  "empty-set": "Their box is empty. Choose what goes in it.",
-  "choice-stale": "One tute in this box is no longer in the class set. Check what goes in it.",
+  "empty-set": "Their parcel is empty. Choose what goes in it.",
+  "choice-stale": "One tute in this parcel is no longer in the class set. Check what goes in it.",
   "qty-range": "There are too many copies of one tute. A parcel takes up to 10.",
   "qty-differs": "Their classes ask for different numbers of the same tute. Choose the right number.",
   "prior-qty": "An earlier parcel already had one of these tutes. Check the number of copies.",
@@ -332,13 +334,13 @@ function AskContents({ q }: { q: Question }) {
   return (
     <div className="flex flex-col items-center">
       <h2>What goes to {q.rows[0].display_name}?</h2>
-      <p className="ps-q max-w-[42ch]">{(q.issue && PROBLEM[q.issue]) ?? "Check what goes in this box."}</p>
+      <p className="ps-q max-w-[42ch]">{(q.issue && PROBLEM[q.issue]) ?? "Check what goes in this parcel."}</p>
       <StudentBox row={q.rows[0]} question={q.id} />
     </div>
   );
 }
 
-/** One student's own box. Put back to the class set, the parcel is an ordinary one again. */
+/** One student's own parcel. Put back to the class set, it is an ordinary one again. */
 export function StudentBox({ row, question, onDone }: { row: PostDraftRow; question?: string; onDone?: () => void }) {
   const { act, cards, month, withDraft } = useDesk();
   const card = cards.find((c) => c.id === row.card_id);
@@ -355,7 +357,7 @@ export function StudentBox({ row, question, onDone }: { row: PostDraftRow; quest
         // Choices alone can't say "without the new-student tutes".
         return saved.ok && dropExtras ? withDraft((draft_id) => decidePostExtrasAction({ draft_id, row_ids: [row.id], yes: false })) : saved;
       },
-      { say: `${row.display_name}'s box is saved`, undo: dropExtras ? undefined : () => savePostChoicesAction({ row_id: row.id, items: before }), question },
+      { say: `${row.display_name}'s parcel is saved`, undo: dropExtras ? undefined : () => savePostChoicesAction({ row_id: row.id, items: before }), question },
     );
     if (ok) onDone?.();
   };
@@ -363,8 +365,8 @@ export function StudentBox({ row, question, onDone }: { row: PostDraftRow; quest
     <BoxFill
       key={row.id}
       items={items}
-      save="Save this box"
-      empty={box ? "Nothing is in this box yet." : `They get the ${card?.name ?? "class"} tutes of ${monthLabel(row.content_month ?? month)}. Add tutes here only to choose them yourself.`}
+      save="Save this parcel"
+      empty={box ? "Nothing is in this parcel yet." : `They get the ${card?.name ?? "class"} tutes of ${monthLabel(row.content_month ?? month)}. Add tutes here only to choose them yourself.`}
       onSave={(want) => void save(want)}
     />
   );

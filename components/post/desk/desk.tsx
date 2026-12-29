@@ -14,6 +14,7 @@ import { ClassPage, FolderForm, OldFolders } from "@/components/post/desk/folder
 import { Lists } from "@/components/post/desk/lists";
 import { SheetNav } from "@/components/post/desk/nav";
 import { Questions } from "@/components/post/desk/questions";
+import { PickSpecials, SpecialGroup, Specials } from "@/components/post/desk/special";
 import { Start } from "@/components/post/desk/start";
 import { Student } from "@/components/post/desk/student";
 import { OneMore, Students } from "@/components/post/desk/students";
@@ -25,7 +26,7 @@ import { openPostDraftAction, releasePostAction, removePostRoundAction, restoreP
 import { attempt } from "@/lib/core/action-result";
 import { monthLabel } from "@/lib/core/month";
 import type { PostPreview } from "@/lib/post/contents";
-import { deskLines, nextUp, questionsOf, shortagesOf, type PostTute } from "@/lib/post/desk";
+import { deskLines, nextUp, questionsOf, sharedParcels, shortagesOf, SPECIAL, type PostTute } from "@/lib/post/desk";
 import type { RoundTab } from "@/lib/post/posting-sheet";
 import type { PostDraftRow, PostEarlier, PostOverview, PostSheet } from "@/lib/post/queries";
 import "./desk.css";
@@ -121,7 +122,7 @@ export function PrepareDesk({
     return true;
   };
 
-  const lists = useLists({ cards, month, batchId, withDraft, onDone: refresh });
+  const lists = useLists({ cards, tutes, month, batchId, withDraft, onDone: refresh });
   const { jobs, clear } = lists;
   const allSaved = jobs.length > 0 && jobs.every((j) => j.state === "saved");
   // Leave the ticks up for a moment, then go on to the first question.
@@ -137,7 +138,7 @@ export function PrepareDesk({
 
   const addLists = (files: File[], card?: string | null) => {
     // Several files on one folder are still for several classes.
-    lists.add(files, files.length === 1 ? card : null);
+    lists.add(files, files.length === 1 || card === SPECIAL ? card : null);
     setTrail([{ kind: "lists" }]);
     if (!wide) setTray(true);
   };
@@ -171,12 +172,13 @@ export function PrepareDesk({
   const questions = useMemo(() => questionsOf(rows, preview?.blockers ?? [], cards, month, earlier), [rows, preview, cards, month, earlier]);
   const sent = useMemo(() => new Map(earlier.sent.map((s) => [s.row_id, s])), [earlier]);
   const covered = new Map([...sent].filter(([, s]) => s.covered));
-  const lines = deskLines(cards, rows, questions.filter((q) => !answered[q.id]), covered);
+  const asked = questions.filter((q) => !answered[q.id]);
+  const lines = deskLines(cards, rows, asked, covered);
+  const special = asked.filter((q) => q.cardId === SPECIAL);
   const parcels = preview?.totals.parcels ?? 0;
-  const next = nextUp(lines, parcels);
-  const toCheck = lines.reduce((n, l) => n + l.questions.length, 0);
+  const next = nextUp(lines, special.length, parcels);
+  const toCheck = lines.reduce((n, l) => n + l.questions.length, special.length);
   const cardOf = new Map(cards.map((c) => [c.id, c]));
-  const specials = preview?.groups.reduce((n, g) => n + (g.kind === "special" ? g.parcels : 0), 0) ?? 0;
   const held = rows.filter((r) => r.hold_reason && !r.removed).length;
 
   const auto: View = jobs.length || next === "lists" ? { kind: "lists" } : next === "start" ? { kind: "start" } : { kind: "card", id: next };
@@ -194,7 +196,8 @@ export function PrepareDesk({
 
   const student = view.kind === "student" ? rows.find((r) => r.id === view.id) : undefined;
   const line = view.kind === "card" ? lines.find((l) => l.card.id === view.id) : undefined;
-  const marked = line?.card.id ?? student?.card_id ?? null;
+  const onSpecial = (view.kind === "card" && view.id === SPECIAL) || view.kind === "special-group" || view.kind === "pick";
+  const marked = onSpecial || student?.off_list ? SPECIAL : (line?.card.id ?? student?.card_id ?? null);
 
   const start = async (request_id: string) => {
     const unread = rows.some((r) => !r.address_ok && !r.needs_fix && !r.hold_reason && !r.removed);
@@ -212,15 +215,20 @@ export function PrepareDesk({
   };
 
   const label =
-    next === "lists" ? `Add the lists${later ? ` for round ${round}` : ""}` : next === "start" ? `Start packing${later ? ` round ${round}` : ""}` : `${cardOf.get(next)?.name}, ${plural(lines.find((l) => l.card.id === next)?.questions.length ?? 0, "question")}`;
+    next === SPECIAL ? `Special students, ${special.length} to check` : next === "lists" ? `Add the lists${later ? ` for round ${round}` : ""}` : next === "start" ? `Start packing${later ? ` round ${round}` : ""}` : `${cardOf.get(next)?.name}, ${plural(lines.find((l) => l.card.id === next)?.questions.length ?? 0, "question")}`;
   const nextLabel = lines.find((l) => l.card.id === next)?.stage === "tutes" ? `${cardOf.get(next)?.name}, choose the tutes` : label;
   const onAuto = trail.length === 0 || (view.kind === auto.kind && (view.kind !== "card" || (auto.kind === "card" && view.id === auto.id)));
 
-  const benchId = [view.kind, "id" in view ? view.id : "", view.kind === "card" ? Boolean(line?.questions.length) : ""].join(":");
+  const own = view.kind === "card" && view.id === SPECIAL ? special : (line?.questions ?? []);
+  const benchId = [view.kind, "id" in view ? view.id : "rows" in view ? view.rows.join() : "", own.length > 0].join(":");
   const bench = (
     <Bench id={benchId} wide={wide}>
-      {view.kind === "lists" && <Lists lists={{ ...lists, add: addLists }} over={Boolean(over)} first={!rows.length} nobody={rows.length > 0 && !parcels && covered.size > 0} />}
+      {over === SPECIAL && <Specials over onFiles={addLists} />}
+      {view.kind === "lists" && over !== SPECIAL && <Lists lists={{ ...lists, add: addLists }} over={Boolean(over)} first={!rows.length} nobody={rows.length > 0 && !parcels && covered.size > 0} />}
       {view.kind === "card" && line && (line.questions.length > 0 && canEdit ? <Questions list={line.questions} /> : <ClassPage key={line.card.id} line={line} onFiles={addLists} />)}
+      {view.kind === "card" && view.id === SPECIAL && (special.length > 0 && canEdit ? <Questions list={special} /> : <Specials over={false} onFiles={addLists} />)}
+      {view.kind === "special-group" && <SpecialGroup key={view.rows.join()} ids={view.rows} onBack={back} />}
+      {view.kind === "pick" && <PickSpecials onDone={() => go({ kind: "card", id: SPECIAL })} onBack={back} />}
       {view.kind === "start" && preview && (
         <Start preview={preview} lines={lines} held={held} shortages={shortagesOf(preview, overview)} onStart={(id) => void start(id)} />
       )}
@@ -270,13 +278,14 @@ export function PrepareDesk({
               marked={marked}
               over={over}
               arrived={new Map(jobs.flatMap((j) => (j.state === "saved" && j.cardId ? [[j.cardId, j.students] as [string, number]] : [])))}
-              specials={specials}
+              toCheckSpecial={special.length}
+              shared={sharedParcels(rows, cardOf, month)}
               oneMore={rows.length > 0 || later}
               parcels={parcels}
               toCheck={toCheck}
               start={next === "start" && canEdit ? () => jump({ kind: "start" }) : null}
               onOpen={(id) => jump({ kind: "card", id })}
-              onSpecials={() => jump({ kind: "students", only: "different" })}
+              onShared={() => jump({ kind: "students", only: "different" })}
               onOneMore={() => jump({ kind: "one-more" })}
               corner={
                 <>
@@ -293,6 +302,7 @@ export function PrepareDesk({
                   {canEdit && (
                     <PaperMenu label="More">
                       <MenuItem onSelect={() => jump({ kind: "lists" })}>Add more lists</MenuItem>
+                      <MenuItem onSelect={() => jump({ kind: "card", id: SPECIAL })}>Special students</MenuItem>
                       <MenuItem onSelect={() => jump({ kind: "one-more" })}>One more parcel</MenuItem>
                       <MenuItem onSelect={() => jump({ kind: "new-folder" })}>New class folder</MenuItem>
                       {cards.some((c) => c.archived) && <MenuItem onSelect={() => jump({ kind: "folders" })}>Folders put away</MenuItem>}

@@ -7,9 +7,10 @@ import { SlidingNumber } from "@/components/animate-ui/components/texts/sliding-
 import { FolderMark } from "@/components/paper/folder";
 import { Booklet, PenTick } from "@/components/paper/kit";
 import { plural, useDesk } from "@/components/post/desk/context";
-import { Pile } from "@/components/post/sheet/parcels";
+import { SpecialLine } from "@/components/post/desk/special";
+import { Flat, Pile } from "@/components/post/sheet/parcels";
 import { RoundTabs } from "@/components/post/sheet/rounds";
-import { whereSent, type DeskLine } from "@/lib/post/desk";
+import { SPECIAL, whereSent, type DeskLine } from "@/lib/post/desk";
 import type { RoundTab } from "@/lib/post/posting-sheet";
 
 const todo = (l: DeskLine, month: string) =>
@@ -34,10 +35,11 @@ export function DeskPaper({
   marked,
   arrived,
   over,
-  specials,
+  toCheckSpecial,
+  shared,
   oneMore,
   onOpen,
-  onSpecials,
+  onShared,
   onOneMore,
   parcels,
   toCheck,
@@ -51,10 +53,13 @@ export function DeskPaper({
   /** Students in lists that were just saved, until the page has read them back. */
   arrived: Map<string, number>;
   over: string | null;
-  specials: number;
+  /** Questions about special students. */
+  toCheckSpecial: number;
+  /** Different parcels that nobody chose: two classes in one, or one home. */
+  shared: number;
   oneMore: boolean;
   onOpen: (card: string) => void;
-  onSpecials: () => void;
+  onShared: () => void;
   onOneMore: () => void;
   parcels: number;
   toCheck: number;
@@ -123,24 +128,21 @@ export function DeskPaper({
                 </li>
               );
             })}
-            {specials > 0 && (
+            <SpecialLine marked={marked === SPECIAL} over={over === SPECIAL} toCheck={toCheckSpecial} arrived={arrived.get(SPECIAL) ?? 0} onOpen={() => onOpen(SPECIAL)} />
+            {shared > 0 && (
               <li>
-                <button type="button" className="ps-row dk-row" aria-label={`Different boxes, ${plural(specials, "parcel")}`} onClick={onSpecials}>
+                <button type="button" className="ps-row dk-row" aria-label={`Different parcels, ${plural(shared, "parcel")}`} onClick={onShared}>
                   <span className="ps-letter">
-                    <svg viewBox="0 0 30 25" className="dk-gift" aria-hidden>
-                      <path d="M3 9 11 4H27L19 9Z" fill="oklch(.8 .075 72)" />
-                      <path d="M3 9H19V23H3Z" fill="oklch(.71 .085 68)" />
-                      <path d="M19 9 27 4V18L19 23Z" fill="oklch(.61 .08 65)" />
-                    </svg>
+                    <Flat width={30} tutes={2} />
                   </span>
                   <span className="ps-who">
-                    <b>Different boxes</b>
+                    <b>Different parcels</b>
                     <span className="ps-do" data-quiet="">
                       Packed one by one
                     </span>
                   </span>
                   <span className="ps-books" />
-                  <span className="ps-count ps-n">{specials}</span>
+                  <span className="ps-count ps-n">{shared}</span>
                 </button>
               </li>
             )}
@@ -167,7 +169,7 @@ export function DeskPaper({
             <div className="ps-spot dk-spot">
               {parcels ? (
                 <button type="button" disabled={!start} aria-label={start ? "Start packing" : `${plural(parcels, "parcel")} so far`} onClick={start ?? undefined}>
-                  <Pile count={parcels} width={46} />
+                  <Pile count={parcels} width={74} />
                 </button>
               ) : (
                 <span className="ps-dashed">Parcels pile up here</span>
