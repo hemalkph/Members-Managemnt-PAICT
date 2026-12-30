@@ -75,7 +75,7 @@ export default async function PostPage({ searchParams }: PageProps<"/admin/post"
   const own = sheets.filter((s) => s.month === month);
   const want = param(sp.sheet);
   const round = own.find((s) => s.status === "packing") ?? (rows.length ? undefined : own.at(-1));
-  const nav = <SheetNav batches={batches} batchId={batchId} month={month} sheets={sheets} />;
+  const nav = <SheetNav batches={batches} batchId={batchId} month={month} sheets={sheets} studio={canEdit} />;
   const here = `/admin/post?batch=${batchId}&month=${month}&sheet=draft`;
 
   if (round && want !== "draft" && want !== "labels") return <RoundSheet supabase={supabase} id={round.id} nav={nav} />;

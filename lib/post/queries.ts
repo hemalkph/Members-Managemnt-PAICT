@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { monthKeyToDate } from "@/lib/core/month";
+import { labelDocSchema, type LabelSet, type LabelSetSummary } from "@/lib/post/label-set";
 import { DEFAULT_LAYOUT, sheetLayoutSchema, type SheetLayout } from "@/lib/post/sheets";
 import type { Database, PostParcelStatus, PostRoundStatus } from "@/lib/supabase/database.types";
 
@@ -346,6 +347,21 @@ export async function getPostLabelFits(supabase: Client, batchId: string): Promi
   const { data, error } = await supabase.rpc("post_label_fits_list", { p_batch: batchId });
   if (error) throw new Error(error.message);
   return data ?? [];
+}
+
+/** Every saved set of the Label studio, newest first, without its students. */
+export async function getPostLabelSets(supabase: Client): Promise<LabelSetSummary[]> {
+  const { data, error } = await supabase.rpc("post_label_sets_list");
+  if (error) throw new Error(error.message);
+  return data as unknown as LabelSetSummary[];
+}
+
+export async function getPostLabelSet(supabase: Client, id: string): Promise<LabelSet | null> {
+  const { data, error } = await supabase.rpc("post_label_set_get", { p_id: id });
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const set = data as unknown as LabelSet;
+  return { ...set, doc: labelDocSchema.parse(set.doc) };
 }
 
 // --- Packing station & duty-scoped access ------------------------------------------------------

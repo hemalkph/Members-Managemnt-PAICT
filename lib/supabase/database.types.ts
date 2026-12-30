@@ -4065,6 +4065,10 @@ export type Database = {
       post_label_layout_save: { Args: { p_name: string; p_layout: Json }; Returns: string };
       post_label_layout_delete: { Args: { p_id: string }; Returns: undefined };
       post_label_fits_list: { Args: { p_batch: string }; Returns: string[] };
+      post_label_sets_list: { Args: Record<string, never>; Returns: Json };
+      post_label_set_get: { Args: { p_id: string }; Returns: Json };
+      post_label_set_save: { Args: { p_id: string; p_name: string; p_doc: Json; p_rev: number }; Returns: number };
+      post_label_set_delete: { Args: { p_id: string }; Returns: undefined };
       post_label_fit_approve: { Args: { p_batch: string; p_key: string; p_code: string }; Returns: undefined };
       post_round_access: { Args: { p_round: string }; Returns: Json };
       post_my_rounds: { Args: Record<string, never>; Returns: Json };
