@@ -253,7 +253,7 @@ export async function parseRosterBuffer(fileName: string, buffer: ArrayBuffer, o
 }
 
 /** Spreadsheet apps run cells starting with = + - @; a leading ' keeps them as text. */
-const guard = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+export const guard = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 
 type RosterColumns = Pick<PostalRow, "name" | "address" | "city" | "mobile1" | "mobile2" | "description">;
 

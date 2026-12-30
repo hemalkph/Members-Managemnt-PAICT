@@ -8,7 +8,7 @@ import type { PostSheet } from "@/lib/post/queries";
 import "./desk.css";
 
 /** Which class year and which month. */
-export function SheetNav({ batches, batchId, month, sheets }: { batches: { id: string; name: string }[]; batchId: string; month: string; sheets: PostSheet[] }) {
+export function SheetNav({ batches, batchId, month, sheets, studio }: { batches: { id: string; name: string }[]; batchId: string; month: string; sheets: PostSheet[]; /** For people who may make labels without a round. */ studio: boolean }) {
   const to = (batch: string, m: string) => `/admin/post?batch=${batch}&month=${m}`;
   const stateOf = (m: string) => {
     const own = sheets.filter((s) => s.month === m);
@@ -27,6 +27,11 @@ export function SheetNav({ batches, batchId, month, sheets }: { batches: { id: s
         </span>
       )}
       <MonthNav month={month} to={(m) => to(batchId, m)} stateOf={stateOf} />
+      {studio && (
+        <Link href="/admin/post/studio" className="dk-studio">
+          Label studio
+        </Link>
+      )}
     </nav>
   );
 }

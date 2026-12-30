@@ -1,0 +1,208 @@
+/* The Label studio. The sheets, the bench and the paper come from the label pages; every class here starts with st-. */
+.st-front {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: clamp(28px, 4vw, 72px);
+  align-items: start;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.st-front h2 {
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+.st-head {
+  margin-bottom: 14px;
+}
+.st-front :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* A saved set */
+.st-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px 0;
+}
+.st-set > a {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.st-set > a > :last-child {
+  min-width: 0;
+}
+.st-set > a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.st-do {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+}
+.st-do button {
+  min-height: 32px;
+}
+.st-front .ls-card,
+.st-students .ls-card {
+  --primary: var(--pen);
+  --destructive: #b3262e;
+  /* The paper is light in dark mode too, so its tick boxes need an edge of their own. */
+  --input: color-mix(in srgb, var(--paper-ink) 45%, transparent);
+}
+.st-do button:disabled {
+  opacity: 0.45;
+}
+
+/* Names that are changed where they stand */
+.st-name {
+  width: 100%;
+  field-sizing: content;
+  min-width: 80px;
+  max-width: 100%;
+  background: none;
+  border-radius: 6px;
+  outline: 0;
+  box-shadow: 0 1px 0 #0000;
+}
+.st-name:hover {
+  box-shadow: 0 1px 0 var(--border);
+}
+.st-name:focus {
+  box-shadow: 0 2px 0 var(--primary);
+  border-radius: 0;
+}
+.st-class {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.st-class > .ls-pile {
+  flex: none;
+}
+
+/* The classes */
+.st-row {
+  width: 100%;
+  text-align: left;
+}
+.st-row .ls-who {
+  min-width: 0;
+}
+
+/* Tutes */
+.st-tutes {
+  display: grid;
+  gap: 10px;
+}
+.st-tutes h3 {
+  font-weight: 500;
+}
+.st-tutes ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.st-tutes li {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  max-width: 100%;
+  border-radius: 16px;
+  font-size: 13.5px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.st-tutes li:not([data-on]):hover {
+  background: var(--muted);
+}
+.st-tutes li[data-on] {
+  padding-left: 12px;
+  background: #ffe45c;
+  color: var(--paper-ink);
+  box-shadow: none;
+}
+.st-tutes li button {
+  min-height: 32px;
+  padding: 0 12px;
+  text-align: left;
+}
+.st-tutes li[data-on] button {
+  padding: 0 10px 0 7px;
+  opacity: 0.65;
+}
+.st-tutes li[data-on] button:hover {
+  opacity: 1;
+}
+.st-tutes .ps-field,
+.st-students > .ps-field {
+  width: 100%;
+}
+.st-more {
+  margin-top: 10px;
+}
+.st-out {
+  justify-self: start;
+  color: var(--destructive);
+}
+
+/* The students of a class */
+.st-students {
+  display: grid;
+  gap: 10px;
+}
+.st-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  font-size: 14px;
+}
+.st-bar label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 16px;
+  min-height: 32px;
+}
+.st-students .ls-card {
+  max-height: min(330px, 40dvh);
+  overflow-y: auto;
+}
+.st-students .ls-card > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.st-students .ls-card > li > button:last-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 0;
+  text-align: left;
+}
+.st-students .ls-card > li > button:last-child:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.st-students em {
+  display: block;
+  font-style: normal;
+  color: var(--pen);
+}
+
+@media (max-width: 860px) {
+  .st-front {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

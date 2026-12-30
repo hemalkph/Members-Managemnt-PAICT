@@ -259,7 +259,7 @@ export function PrepareDesk({
           title={
             <div>
               <h1 className="text-xl font-medium tracking-tight">Speed Post</h1>
-              <SheetNav batches={batches} batchId={batchId} month={month} sheets={sheets} />
+              <SheetNav batches={batches} batchId={batchId} month={month} sheets={sheets} studio={canEdit} />
             </div>
           }
           actions={

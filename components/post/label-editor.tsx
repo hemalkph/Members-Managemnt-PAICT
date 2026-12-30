@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { SOFT, undoToast } from "@/components/paper/kit";
@@ -13,8 +13,8 @@ import type { PostDraftLabel } from "@/lib/post/queries";
 import { sameDestination, shorterName, type SheetLayout } from "@/lib/post/sheets";
 import "@/components/post/sheet/sheet.css";
 
-type Values = { name: string; address: string; city: string; phone1: string; phone2: string; ref: string };
-const valuesOf = (l: StudioLabel): Values => ({
+export type LabelValues = { name: string; address: string; city: string; phone1: string; phone2: string; ref: string };
+const valuesOf = (l: StudioLabel): LabelValues => ({
   name: l.name,
   address: l.address,
   city: l.city,
@@ -31,14 +31,27 @@ const fitText = (fit: Fit, approved: boolean) =>
     overflow: "Too long for the space. Shorten it, or put fewer labels on a sheet.",
   })[fit.state];
 
+/** For labels that live in the page and not in a round: where a change goes, and what else can be done with a label. */
+export type OwnLabels = {
+  /** True when the form can close. */
+  save: (label: StudioLabel, values: LabelValues) => boolean;
+  approve: (key: string) => void;
+  /** The design or paper changed. */
+  layout: (next: SheetLayout) => void;
+  more: (label: StudioLabel) => ReactNode;
+};
+
 type Props = {
   label: StudioLabel & Partial<Pick<PostDraftLabel, "row_id" | "learners">>;
-  stage: "draft" | "round";
+  /** set: a label of the Label studio, which keeps its own copy (see `own`). */
+  stage: "draft" | "round" | "set";
   layout: SheetLayout;
   fit: Fit | undefined;
   approved: boolean;
   fitKeyFor: (l: StudioLabel) => Promise<string>;
-  batchId: string;
+  /** The round's class year. Not needed with `own`. */
+  batchId?: string;
+  own?: OwnLabels;
   canEdit: boolean;
   /** The round's other live labels, to warn when a correction now points at one of them. */
   others?: StudioLabel[];
@@ -52,17 +65,17 @@ type Props = {
  * (this parcel only). After release it corrects the frozen label, which then has to be printed and stuck on again;
  * the address book changes only when that box is ticked.
  */
-export function LabelForm({ label, stage, layout, fit, approved, fitKeyFor, batchId, canEdit, others = [], onClose, onSaved, onDirty }: Props) {
+export function LabelForm({ label, stage, layout, fit, approved, fitKeyFor, batchId, own, canEdit, others = [], onClose, onSaved, onDirty }: Props) {
   const start = valuesOf(label);
-  const [v, setV] = useState<Values>(start);
+  const [v, setV] = useState<LabelValues>(start);
   const [book, setBook] = useState(false);
   const [pending, startTransition] = useTransition();
-  const set = (k: keyof Values, value: string) => setV((p) => ({ ...p, [k]: value }));
+  const set = (k: keyof LabelValues, value: string) => setV((p) => ({ ...p, [k]: value }));
   const shared = (label.learners ?? 1) > 1;
   const suggestion = shorterName(v.name);
-  const dirty = (Object.keys(v) as (keyof Values)[]).some((k) => v[k] !== start[k]);
+  const dirty = (Object.keys(v) as (keyof LabelValues)[]).some((k) => v[k] !== start[k]);
 
-  const save = async (values: Values, rev: number) => {
+  const save = async (values: LabelValues, rev: number) => {
     if (stage === "draft") {
       return savePostDraftRowAction({
         id: label.row_id!,
@@ -83,7 +96,11 @@ export function LabelForm({ label, stage, layout, fit, approved, fitKeyFor, batc
     });
   };
 
-  const submit = () =>
+  const submit = () => {
+    if (own) {
+      if (own.save(label, v)) onClose();
+      return;
+    }
     startTransition(async () => {
       const res = await save(v, label.label_rev);
       if (!res.ok) {
@@ -102,10 +119,13 @@ export function LabelForm({ label, stage, layout, fit, approved, fitKeyFor, batc
       onSaved();
       onClose();
     });
+  };
 
   const approve = () =>
     startTransition(async () => {
-      const res = await approvePostTightFitAction({ batch_id: batchId, key: await fitKeyFor(label), code: label.code });
+      const key = await fitKeyFor(label);
+      if (own) return own.approve(key);
+      const res = await approvePostTightFitAction({ batch_id: batchId!, key, code: label.code });
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
       onSaved();
@@ -123,7 +143,7 @@ export function LabelForm({ label, stage, layout, fit, approved, fitKeyFor, batc
 
   const tight = fit?.state === "tight";
   const oneName = !(stage === "draft" && shared);
-  const line = (k: Exclude<keyof Values, "address">, text: string, extra: { max: number; tel?: boolean; off?: boolean }) => (
+  const line = (k: Exclude<keyof LabelValues, "address">, text: string, extra: { max: number; tel?: boolean; off?: boolean }) => (
     <label>
       <span>{text}</span>
       <input

@@ -29,6 +29,11 @@
 .dk-batches [aria-current] {
   color: var(--foreground);
 }
+.dk-studio {
+  padding: 4px 10px;
+  border-radius: 9px;
+  color: var(--primary);
+}
 .dk-nav a:hover {
   color: var(--foreground);
   background: var(--muted);

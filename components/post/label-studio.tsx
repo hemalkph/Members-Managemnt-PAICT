@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import { toast } from "sonner";
-import { LabelForm } from "@/components/post/label-editor";
-import { FitProbe, fitKey, groupsOf, PrintPortal, SAMPLE_LABELS, signature, TestSheet, type Fit, type StudioLabel } from "@/components/post/label-sheet";
+import { LabelForm, type OwnLabels } from "@/components/post/label-editor";
+import { FitProbe, fitKey, groupsOf, PrintPortal, SAMPLE_LABELS, SheetPage, signature, TestSheet, type Fit, type StudioLabel } from "@/components/post/label-sheet";
 import { SheetStage } from "@/components/post/label-stage";
 import { DesignPicker, PaperPanel } from "@/components/post/layout-controls";
 import { Bench, BenchTray } from "@/components/post/sheet/bench";
@@ -75,6 +75,8 @@ export type StudioContext = {
   openLabel: (label: StudioLabel) => void;
   openPaper: () => void;
   printTest: () => void;
+  /** Opens the print window with these sheets. A round prints through usePrintLabels instead, which records it. */
+  print: () => void;
 };
 
 type Panel = { kind: "paper" } | { kind: "label"; id: string } | null;
@@ -85,6 +87,7 @@ export function LabelStudio({
   labels,
   choice = "",
   batchId,
+  own,
   layouts,
   fits,
   canEdit,
@@ -92,11 +95,12 @@ export function LabelStudio({
   onChanged,
   children,
 }: {
-  stage: "draft" | "round";
+  stage: "draft" | "round" | "set";
   labels: (StudioLabel & Partial<Pick<PostDraftLabel, "row_id" | "learners">>)[];
   /** What was chosen to print. A new choice starts at its first sheet and keeps the design and paper. */
   choice?: string;
-  batchId: string;
+  batchId?: string;
+  own?: OwnLabels;
   layouts: PostLabelLayout[];
   fits: string[];
   canEdit: boolean;
@@ -109,7 +113,7 @@ export function LabelStudio({
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const [turn, setTurn] = useState({ page: 0, dir: 1, choice });
   const [panel, setPanel] = useState<Panel>(null);
-  const [testing, setTesting] = useState(false);
+  const [printing, setPrinting] = useState<"labels" | "test" | null>(null);
   const [fitResult, setFitResult] = useState<{ sig: string; map: Map<string, Fit> } | null>(null);
   const [approvedIds, setApprovedIds] = useState<Set<string>>(new Set());
   const [unsaved, setUnsaved] = useState(false);
@@ -173,6 +177,7 @@ export function LabelStudio({
       if (options.firstSlot > next.cols * next.rows) setOptions((o) => ({ ...o, firstSlot: 1 }));
       setLayout(next);
       setLayoutError(null);
+      own?.layout(next);
     } catch (err) {
       setLayoutError(err instanceof Error ? err.message : "That layout does not fit on A4.");
     }
@@ -180,7 +185,7 @@ export function LabelStudio({
 
   const picked = panel?.kind === "label" ? byId.get(panel.id) : undefined;
   const sample = labels[0] ?? SAMPLE_LABELS[0];
-  const printTest = () => setTesting(true);
+  const printTest = () => setPrinting("test");
   const ctx: StudioContext = {
     layout: printed,
     options,
@@ -199,6 +204,7 @@ export function LabelStudio({
     openLabel,
     openPaper: () => show({ kind: "paper" }),
     printTest,
+    print: () => setPrinting("labels"),
   };
 
   return (
@@ -211,21 +217,25 @@ export function LabelStudio({
                 key: picked.id,
                 title: `Label ${picked.code}`,
                 body: (
-                  <LabelForm
-                    key={`${picked.id}-${picked.label_rev}`}
-                    label={picked}
-                    stage={stage}
-                    layout={printed}
-                    fit={fitMap?.get(picked.id)}
-                    approved={approvedIds.has(picked.id)}
-                    fitKeyFor={(l) => fitKey(l, printed)}
-                    batchId={batchId}
-                    canEdit={canEdit}
-                    others={labels}
-                    onClose={() => setPanel(null)}
-                    onSaved={onChanged}
-                    onDirty={setUnsaved}
-                  />
+                  <>
+                    <LabelForm
+                      key={`${picked.id}-${picked.label_rev}`}
+                      label={picked}
+                      stage={stage}
+                      layout={printed}
+                      fit={fitMap?.get(picked.id)}
+                      approved={approvedIds.has(picked.id)}
+                      fitKeyFor={(l) => fitKey(l, printed)}
+                      batchId={batchId}
+                      own={own}
+                      canEdit={canEdit}
+                      others={labels}
+                      onClose={() => setPanel(null)}
+                      onSaved={onChanged}
+                      onDirty={setUnsaved}
+                    />
+                    {own?.more(picked)}
+                  </>
                 ),
               }
             : panel?.kind === "paper"
@@ -277,9 +287,9 @@ export function LabelStudio({
       </Desk>
 
       {checking && labels.length > 0 && <FitProbe key={sig} labels={labels} layout={printed} onDone={onFits} />}
-      {testing && (
-        <PrintPortal orientation={layout.orientation} onDone={() => setTesting(false)}>
-          <TestSheet layout={layout} />
+      {printing && (
+        <PrintPortal orientation={layout.orientation} onDone={() => setPrinting(null)}>
+          {printing === "test" ? <TestSheet layout={layout} /> : sheets.map((cells, i) => <SheetPage key={i} cells={cells} byId={byId} layout={printed} fits={fitMap} tight={tightIds} />)}
         </PrintPortal>
       )}
     </>

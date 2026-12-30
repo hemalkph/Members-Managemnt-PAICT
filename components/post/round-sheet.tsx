@@ -60,7 +60,7 @@ export async function RoundSheet({ supabase, id, parcel = null, nav }: { supabas
       layout={layouts[0]?.layout ?? DEFAULT_LAYOUT}
       fits={fits}
       tabs={roundTabs(rounds, batchId, month, access.edit)}
-      nav={nav ?? (access.view ? <SheetNav batches={batches} batchId={batchId} month={month} sheets={sheets} /> : undefined)}
+      nav={nav ?? (access.view ? <SheetNav batches={batches} batchId={batchId} month={month} sheets={sheets} studio={access.edit} /> : undefined)}
       initialParcel={parcel}
     />
   );

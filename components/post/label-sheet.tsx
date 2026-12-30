@@ -40,7 +40,7 @@ const styles = {
 } as const;
 
 /** sender: the team's own details, so there is no reference or parcel code. */
-export type StudioLabel = PostLabelData & { code: string; letter: string; sender?: true };
+export type StudioLabel = PostLabelData & { code: string; letter: string; sender?: true; /** Only from the Label studio, when somebody asked for them on the label. */ tutes?: string };
 
 /** ok: fits at 9 pt or more. small: fits between 8 and 9 pt. tight: fits only with less air, needs approval.
  *  overflow: does not fit even then, so the text or the grid must change. */
@@ -81,12 +81,12 @@ const phones = (l: Pick<PostLabelData, "phone1" | "phone2">) => [l.phone1, l.pho
 
 const TITLE = { classic: ["Receiver Details", "Sender Details"], city: ["To", "From"], form: ["To", "From"] } as const;
 
-/** One label as it prints. No book titles, notes or payment details ever appear here.
+/** One label as it prints. No notes or payment details ever appear here, and tutes only when the Label studio was told to.
  *  [data-rows] holds everything the fit check measures; the heading keeps one size across a sheet. */
 export function LabelFace({ label, layout, pt }: { label: StudioLabel; layout: SheetLayout; pt?: number }) {
   const f = layout.fields;
   const title = TITLE[layout.design][label.sender ? 1 : 0];
-  const ref = f.ref && !label.sender ? label.ref : "";
+  const ref = label.sender ? "" : [f.ref && label.ref, label.tutes].filter(Boolean).join(" · ");
   const code = layout.showSlot && !label.sender ? label.code : "";
   const tel = f.tel ? phones(label) : "";
   const city = f.city ? label.city : "";
@@ -138,7 +138,7 @@ export function LabelFace({ label, layout, pt }: { label: StudioLabel; layout: S
         {f.name && <Row title="NAME" value={label.name} />}
         {f.address && <Row title="ADDRESS" value={label.address} />}
         {f.city && <Row title="CITY" value={label.city} />}
-        {!label.sender && (f.ref || layout.showSlot) && <Row title="REF No" value={ref} end={code} />}
+        {!label.sender && (f.ref || ref || layout.showSlot) && <Row title="REF No" value={ref} end={code} />}
         {f.tel && <Row title="TEL" value={tel} />}
       </div>
     </div>
@@ -406,7 +406,8 @@ export function FitProbe({ labels, layout, onDone }: { labels: StudioLabel[]; la
 /** Identifies one label's printed text at one cell size, for a tight-fit approval. */
 export async function fitKey(l: StudioLabel, layout: SheetLayout) {
   const g = geometry(layout);
-  const text = JSON.stringify([layout.design, g.cellW, g.cellH, layout.fields, layout.showSlot, l.name, l.address, l.city, l.ref, l.phone1, l.phone2]);
+  // Approvals are saved by this key, so a label without tutes must keep the key it always had.
+  const text = JSON.stringify([layout.design, g.cellW, g.cellH, layout.fields, layout.showSlot, l.name, l.address, l.city, l.ref, l.phone1, l.phone2, ...(l.tutes ? [l.tutes] : [])]);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -414,7 +415,7 @@ export async function fitKey(l: StudioLabel, layout: SheetLayout) {
 /** A short stable signature for deciding when to recheck fits. */
 export function signature(labels: StudioLabel[], layout: SheetLayout) {
   let h = 2166136261;
-  const s = JSON.stringify(layout) + labels.map((l) => [l.id, l.name, l.address, l.city, l.ref, l.phone1, l.phone2, l.code].join("\u0001")).join("\u0002");
+  const s = JSON.stringify(layout) + labels.map((l) => [l.id, l.name, l.address, l.city, l.ref, l.phone1, l.phone2, l.code, l.tutes].join("\u0001")).join("\u0002");
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return `${labels.length}:${(h >>> 0).toString(36)}`;
 }
