@@ -14,7 +14,7 @@ import { pileHue } from "@/components/post/label-stage";
 import { FitNote, LabelStudio, PrintTip, type StudioContext } from "@/components/post/label-studio";
 import { ReceiverOrSender } from "@/components/post/sender-sheet";
 import { Bench } from "@/components/post/sheet/bench";
-import { readLists, saveList, useFileDrop } from "@/components/post/studio/files";
+import { readLists, saveFile, saveList, useFileDrop } from "@/components/post/studio/files";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,16 +30,19 @@ import {
   countOf,
   labelsOf,
   MAX_LABELS,
+  messageOf,
   readTutes,
   removeRows,
   rowId,
   setTutes,
+  titleOf,
   tutesOf,
   type LabelClass,
   type LabelDoc,
   type LabelSet,
 } from "@/lib/post/label-set";
 import type { PostLabelLayout } from "@/lib/post/queries";
+import { shortDate } from "@/lib/post/posting-sheet";
 import { slotCode } from "@/lib/post/sheets";
 import "@/components/post/desk/desk.css";
 import "./studio.css";
@@ -302,7 +305,7 @@ function Editor({ set, layouts }: { set: LabelSet; layouts: PostLabelLayout[] })
                       Write the tutes on the labels
                     </label>
                   )}
-                  <Out ctx={ctx} labels={labels} onList={(kind) => saveList(name, doc, kind)} />
+                  <Out ctx={ctx} labels={labels} classes={doc.classes} onList={(kind) => saveList(name, doc, kind)} />
                 </div>
               ) : typing ? (
                 <div className="ls-panel">
@@ -362,7 +365,7 @@ function Editor({ set, layouts }: { set: LabelSet; layouts: PostLabelLayout[] })
                     onNew={() => setTyping(true)}
                     onRemove={() => change((d) => removeRows(d, ticks))}
                   />
-                  <Out ctx={ctx} labels={labels} onList={(kind) => saveList(`${name} ${current.name}`, doc, kind, current.tray)}>
+                  <Out ctx={ctx} labels={labels} classes={[current]} onList={(kind) => saveList(`${name} ${current.name}`, doc, kind, current.tray)}>
                     <button
                       type="button"
                       className="ps-link st-out"
@@ -538,9 +541,47 @@ function Students({
   );
 }
 
-/** Everything that leaves the studio: the printed sheets and the list. */
-function Out({ ctx, labels, onList, children }: { ctx: StudioContext; labels: StudioLabel[]; onList: (kind: "xlsx" | "csv") => Promise<void>; children?: ReactNode }) {
+const today = () => shortDate(new Date().toISOString());
+
+/** Everything that leaves the studio: the printed sheets, the PDFs with their message, and the list. */
+function Out({
+  ctx,
+  labels,
+  classes,
+  onList,
+  children,
+}: {
+  ctx: StudioContext;
+  labels: StudioLabel[];
+  classes: LabelClass[];
+  onList: (kind: "xlsx" | "csv") => Promise<void>;
+  children?: ReactNode;
+}) {
   const [busy, setBusy] = useState(false);
+  /** Which PDF is being made, from 1. */
+  const [making, setMaking] = useState(0);
+  const filled = classes.filter((c) => c.rows.length > 0);
+  const pdfs = async () => {
+    setBusy(true);
+    try {
+      for (const [i, c] of filled.entries()) {
+        setMaking(i + 1);
+        const title = titleOf(c, today());
+        saveFile(title, "pdf", await ctx.pdf(c.tray, title));
+      }
+    } catch {
+      toast.error("The PDF could not be made. Choose Print, then Save as PDF in the print window.");
+    }
+    setMaking(0);
+    setBusy(false);
+  };
+  const copy = () => {
+    const none = filled.flatMap((c) => c.rows.filter((r) => !tutesOf(c, r).length)).length;
+    navigator.clipboard.writeText(messageOf(filled, today())).then(
+      () => (none ? toast.warning(`Message copied, but ${plural(none, "student")} ${none === 1 ? "has" : "have"} no tutes yet.`) : toast.success("Message copied. Paste it in WhatsApp.")),
+      () => toast.error("The browser did not allow copying."),
+    );
+  };
   const bare = labels.filter((l) => !l.address.trim());
   const list = async (kind: "xlsx" | "csv") => {
     setBusy(true);
@@ -571,6 +612,12 @@ function Out({ ctx, labels, onList, children }: { ctx: StudioContext; labels: St
             {labels.length ? `Print ${plural(labels.length, "label")}` : "Print labels"}
           </button>
         )}
+        <button type="button" className="ps-ghost" disabled={busy || !ctx.ready} onClick={() => void pdfs()}>
+          {making ? `Making PDF ${making} of ${filled.length}` : filled.length > 1 ? "PDF for each class" : "PDF"}
+        </button>
+        <button type="button" className="ps-ghost" disabled={!labels.length} onClick={copy}>
+          Copy message
+        </button>
         <button type="button" className="ps-ghost" disabled={busy || !labels.length} onClick={() => void list("xlsx")}>
           Excel list
         </button>
@@ -580,7 +627,7 @@ function Out({ ctx, labels, onList, children }: { ctx: StudioContext; labels: St
       </div>
       {labels.length > 0 && (
         <>
-          <p className="ls-tip">{plural(ctx.sheets, "sheet")} of A4 paper. To keep a PDF, choose Save as PDF in the print window.</p>
+          <p className="ls-tip">{plural(ctx.sheets, "sheet")} of A4 paper.{filled.length > 1 && " The browser may ask once to allow more than one PDF."}</p>
           <PrintTip layout={ctx.layout} />
         </>
       )}

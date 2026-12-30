@@ -44,15 +44,18 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
   return over;
 }
 
-const MIME = { xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", csv: "text/csv;charset=utf-8" };
+const MIME = { xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", csv: "text/csv;charset=utf-8", pdf: "application/pdf" };
 
-/** Download the list of a set, or of one class in it. */
-export async function saveList(name: string, doc: LabelDoc, kind: keyof typeof MIME, tray?: number) {
-  const file = kind === "csv" ? listCsv(doc, tray) : await listExcel(doc, tray);
+export function saveFile(name: string, kind: keyof typeof MIME, file: BlobPart) {
   const url = URL.createObjectURL(new Blob([file], { type: MIME[kind] }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${name.replace(/[\\/:*?"<>|]/g, " ")}.${kind}`;
+  a.download = `${name.replace(/\s*[\\/:*?"<>|]+\s*/g, " ").trim()}.${kind}`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Download the list of a set, or of one class in it. */
+export async function saveList(name: string, doc: LabelDoc, kind: "xlsx" | "csv", tray?: number) {
+  saveFile(name, kind, kind === "csv" ? listCsv(doc, tray) : await listExcel(doc, tray));
 }
