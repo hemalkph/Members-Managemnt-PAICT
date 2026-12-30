@@ -77,6 +77,8 @@ export type StudioContext = {
   printTest: () => void;
   /** Opens the print window with these sheets. A round prints through usePrintLabels instead, which records it. */
   print: () => void;
+  /** One class as a PDF file of its own. */
+  pdf: (tray: number, title: string) => Promise<Uint8Array<ArrayBuffer>>;
 };
 
 type Panel = { kind: "paper" } | { kind: "label"; id: string } | null;
@@ -205,6 +207,11 @@ export function LabelStudio({
     openPaper: () => show({ kind: "paper" }),
     printTest,
     print: () => setPrinting("labels"),
+    pdf: async (tray, title) => {
+      const { sheetsPdf } = await import("@/components/post/label-pdf");
+      const mine = paginate(groups, layout, { ...options, mode: "separate" }).filter((cells) => cells.some((c) => c?.type === "label" && byId.get(c.parcelId)?.tray === tray));
+      return sheetsPdf(title, mine, { byId, layout: printed, fits: fitMap, tight: tightIds });
+    },
   };
 
   return (

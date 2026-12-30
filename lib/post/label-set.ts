@@ -82,6 +82,14 @@ export function classNameOf(fileName: string, rows: Pick<PostalRow, "description
   return { name: (code && code.length <= 12 ? code : fileName.replace(/\.\w+$/, "").trim().slice(0, 80)) || "Students", special: false };
 }
 
+/** "278MRFP" → "27 8-month full paid", the way the team says it. A name somebody typed stays as it is. */
+export function spokenName(name: string): string {
+  const code = /^(\d\d)(?:(\d{1,2})MR?|([A-Z]+?))(FP)?$/.exec(name);
+  if (!code) return name;
+  const [, year, months, letters, paid] = code;
+  return `${year}${months ? ` ${months}-month` : letters}${paid ? " full paid" : ""}`;
+}
+
 /** Name and phone, so a student whose address was corrected here is still found. */
 const keyOf = (r: Pick<LabelRow, "name" | "address" | "phone1">) => `${addressKey(r.name)}|${r.phone1 ?? addressKey(r.address)}`;
 const NOTES = " + ";
@@ -171,6 +179,27 @@ export function labelsOf(doc: LabelDoc, tray?: number): StudioLabel[] {
         tutes: doc.tutesOnLabel ? tutesOf(c, r).join(", ") : undefined,
       }));
     });
+}
+
+/** What the PDF of a class and its part of the message are both called. */
+export const titleOf = (c: Pick<LabelClass, "name">, day: string) => `${spokenName(c.name)} ${day}`;
+
+/** What to send in WhatsApp with the PDFs: special students name by name, any other class once and then only the students who get something else. */
+export function messageOf(classes: LabelClass[], day: string): string {
+  const lines = (tutes: string[]) => (tutes.length ? tutes.map((t) => `- ${t}`) : ["No tutes added"]);
+  return classes
+    .flatMap((c) => {
+      const named = c.rows.filter((r) => c.special || tutesOf(c, r).join() !== c.tutes.join());
+      const rest = c.rows.length - named.length;
+      return [
+        [`*${titleOf(c, day)}*`],
+        ...(rest ? [[`${named.length ? "Everyone except the names below" : "Everyone"} (${rest} ${rest === 1 ? "student" : "students"})`, ...lines(c.tutes)]] : []),
+        // The code is on the label too, so two students with one name are not mixed up.
+        ...named.map((r) => [`${r.name} (${slotCode(trayCode(1, c.tray), r.slot)})`, ...lines(tutesOf(c, r))]),
+      ];
+    })
+    .map((part) => part.join("\n"))
+    .join("\n\n");
 }
 
 // The six columns of the LMS keep their own names, so a saved list can be used as a Speed Post list too.

@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { fitKey } from "@/components/post/label-sheet";
 import { listExcel } from "@/lib/post/label-excel";
-import { addList, addRow, allTutes, changeRow, classNameOf, countOf, EMPTY_DOC, labelDocSchema, labelsOf, listCsv, listOf, MAX_LABELS, readTutes, removeRows, setTutes } from "@/lib/post/label-set";
+import { addList, addRow, allTutes, changeRow, classNameOf, countOf, EMPTY_DOC, labelDocSchema, labelsOf, listCsv, listOf, MAX_LABELS, messageOf, readTutes, removeRows, setTutes, spokenName } from "@/lib/post/label-set";
 import { parseRosterBuffer, parseRosterTable, ROSTER_HEADERS } from "@/lib/post/roster";
 import { DEFAULT_LAYOUT } from "@/lib/post/sheets";
 import { parseCsv } from "@/lib/students/csv";
@@ -20,6 +20,54 @@ describe("which class a list is", () => {
     expect(classNameOf("December special.xlsx", list(nimal))).toEqual({ name: "Special students", special: true });
     expect(classNameOf("Sunday class.csv", list(["A", "B", "C", "", "", ""]))).toEqual({ name: "Sunday class", special: false });
   });
+});
+
+test("a PDF is named the way the team says the class", () => {
+  const said = { "27GR": "27GR", "27GRFP": "27GR full paid", "278MR": "27 8-month", "278MRFP": "27 8-month full paid", "2712MR": "27 12-month" };
+  for (const [code, name] of Object.entries(said)) expect(spokenName(code)).toBe(name);
+  // The codes of the real lists, and names somebody typed.
+  expect(spokenName(classNameOf("export.csv", list([...nimal.slice(0, 5), "278MRF.PDEC-N"])).name)).toBe("27 8-month full paid");
+  for (const typed of ["Special students", "27 Sunday FP", "Students", "2027"]) expect(spokenName(typed)).toBe(typed);
+});
+
+test("the WhatsApp message says a class once and special students by name", () => {
+  let doc = addList(start(), { name: "Special students", special: true }, list(["Sunil Sample", "No 3", "Matara", "", "", ""], ["Ruwan Sample", "No 4", "Jaffna", "", "", ""])).doc;
+  doc = setTutes(doc, { tray: 1 }, ["Guide", "Paper 4"], true);
+  doc = setTutes(doc, { ids: new Set(["2.1"]) }, ["November tute", "Guide"], true);
+  expect(messageOf(doc.classes, "30 Dec")).toBe(
+    `*27GR 30 Dec*
+
+Everyone (2 students)
+- Guide
+- Paper 4
+
+*Special students 30 Dec*
+
+Sunil Sample (B-001)
+- November tute
+- Guide
+
+Ruwan Sample (B-002)
+No tutes added`,
+  );
+  // Somebody in a class who gets something else is named, with everything they get.
+  doc = setTutes(doc, { ids: new Set(["1.2"]) }, ["Paper 4"], false);
+  doc = setTutes(doc, { ids: new Set(["1.2"]) }, ["Extra"], true);
+  expect(messageOf(doc.classes.slice(0, 1), "30 Dec")).toBe(
+    `*27GR 30 Dec*
+
+Everyone except the names below (1 student)
+- Guide
+- Paper 4
+
+Kamala Sample (A-002)
+- Guide
+- Extra`,
+  );
+  // Given by hand first and to the whole class later: no different from the others.
+  let given = setTutes(start(), { ids: new Set(["1.2"]) }, ["Guide"], true);
+  given = setTutes(given, { tray: 1 }, ["Guide"], true);
+  expect(messageOf(given.classes, "30 Dec")).toBe("*27GR 30 Dec*\n\nEveryone (2 students)\n- Guide");
 });
 
 describe("adding lists", () => {
