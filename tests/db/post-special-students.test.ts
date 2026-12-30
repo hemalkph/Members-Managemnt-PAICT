@@ -15,7 +15,7 @@ beforeAll(async () => {
   db = await session();
   await asOwner(db);
   // Other test files run older Speed Post migrations again. This also proves it can run twice.
-  for (const file of ["20270224000134_post_rounds", "20270225000135_post_special_students", "20270225000135_post_special_students"])
+  for (const file of ["20270224000134_post_rounds", "20270225000135_post_special_students", "20270225000135_post_special_students", "20270226000136_post_round_cancel_undo"])
     await db.query(readFileSync(`supabase/migrations/${file}.sql`, "utf8"));
   poster = { kind: "user", id: await createPerson(db, { pageAccess: { post: "edit", tutes: "edit", fee_reminders: "edit" } }), aal: "aal2" };
   viewer = { kind: "user", id: await createPerson(db, { pageAccess: { post: "view" } }), aal: "aal2" };

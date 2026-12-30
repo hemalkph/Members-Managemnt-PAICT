@@ -30,6 +30,7 @@ import {
   refreshPackingSummaryAction,
   setParcelStatusAction,
   setTrackingAction,
+  undoCancelRoundAction,
   undoHandOverAction,
   voidParcelAction,
   whatsappSentAction,
@@ -134,6 +135,9 @@ export function PostingSheet({
   const month = summary.round.month;
   const packing = summary.round.status === "packing";
   const posted = summary.round.status === "handed_over";
+  const cancelled = !packing && !posted;
+  // A cancelled round has nothing to open the tray with, so its Undo is under the sheet on a phone.
+  const beside = wide || cancelled;
   const usesStock = round?.usesStock ?? true;
   const no = access.round_no;
   const can = { pack: access.pack && packing, label: access.label };
@@ -267,6 +271,13 @@ export function PostingSheet({
     router.refresh();
   };
 
+  const undoCancel = () => run(() => undoCancelRoundAction(id));
+  const cancelRound = () =>
+    run(
+      () => cancelRoundAction(id).then((r) => (r.ok ? { ok: true } : r)),
+      () => undoToast(`Round ${no} is cancelled`, undoCancel),
+    );
+
   const receiptValue = () => (receipt.trim() ? Number(receipt.replace(/,/g, "")) : null);
 
   const unstamp = async () => {
@@ -376,7 +387,20 @@ export function PostingSheet({
     bench = <Say pile={total} labelled title={`Round ${no} is posted`} text="The label team adds the tracking numbers now." />;
   } else if (!packing) {
     key = "cancelled";
-    bench = <Say pile={0} title={`Round ${no} was cancelled`} text="Its students can go in another round." />;
+    const back = round?.cancelledParcels ?? null;
+    bench = (
+      <Say
+        pile={back ?? 0}
+        title={`Round ${no} was cancelled`}
+        text={back === null ? "Its students can go in another round." : `Its students can go in another round. Undo brings ${back === 1 ? "its parcel" : `all ${back} parcels`} back as ${back === 1 ? "it was" : "they were"}.`}
+      >
+        {access.edit && back !== null && (
+          <button type="button" className="ps-pill" disabled={pending} onClick={undoCancel}>
+            Undo
+          </button>
+        )}
+      </Say>
+    );
   } else if (!current) {
     key = "all";
     const risky = parcels.filter((p) => risks[p.id]);
@@ -533,7 +557,7 @@ export function PostingSheet({
             marked={marked}
             can={can}
             posted={posted ? (summary.round.handed_over_at ?? round?.handedOverAt ?? null) : null}
-            cancelled={!packing && !posted}
+            cancelled={cancelled}
             receipt={access.edit ? receipt : null}
             onReceipt={setReceipt}
             onReceiptDone={saveReceipt}
@@ -579,7 +603,7 @@ export function PostingSheet({
                     <DropdownMenuContent align="end">
                       {packing && <DropdownMenuItem onSelect={() => setStaffOpen(true)}>Who works on round {no}</DropdownMenuItem>}
                       {packing && (
-                        <DropdownMenuItem variant="destructive" onSelect={() => setConfirm("cancel")}>
+                        <DropdownMenuItem variant="destructive" onSelect={cancelRound}>
                           Cancel round {no}
                         </DropdownMenuItem>
                       )}
@@ -595,8 +619,8 @@ export function PostingSheet({
             }
           />
         </section>
-        {wide && (
-          <section className="ps-bench" aria-label="What to do now">
+        {beside && (
+          <section className="ps-bench" data-under={cancelled || undefined} aria-label="What to do now">
             {shown}
           </section>
         )}
@@ -625,7 +649,7 @@ export function PostingSheet({
           )}
         </button>
       )}
-      {!wide && (
+      {!beside && (
         <BenchTray open={trayOpen} onClose={() => setTrayOpen(false)}>
           {shown}
         </BenchTray>
@@ -648,11 +672,9 @@ export function PostingSheet({
       )}
       <ConfirmRound
         what={confirm}
-        round={no}
         usesStock={usesStock}
         busy={pending}
         onClose={() => setConfirm(null)}
-        onCancelRound={() => run(() => cancelRoundAction(id), () => setConfirm(null))}
         onTakeOut={(pid) =>
           run(
             () => voidParcelAction(pid),

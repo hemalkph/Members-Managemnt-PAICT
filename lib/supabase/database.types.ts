@@ -2633,6 +2633,9 @@ export type Database = {
           uses_stock: boolean;
           /** Counted within the batch's month; a cancelled round keeps its number. */
           round_no: number;
+          cancelled_at: string | null;
+          /** What the cancel cleared, for post_round_cancel_undo. */
+          cancel_undo: Json | null;
         };
         Insert: never;
         Update: never;
@@ -4073,6 +4076,7 @@ export type Database = {
       post_tray_pack: { Args: { p_round: string; p_tray: number; p_qty: number; p_version: number; p_request: string }; Returns: Json };
       post_tray_undo: { Args: { p_round: string; p_tray: number; p_version: number; p_request: string }; Returns: Json };
       post_round_cancel: { Args: { p_round: string }; Returns: undefined };
+      post_round_cancel_undo: { Args: { p_round: string }; Returns: number };
       post_round_handover: { Args: { p_round: string; p_receipt_total?: number | null }; Returns: number };
       post_round_handover_undo: { Args: { p_round: string }; Returns: number };
       post_labels_on: { Args: { p_round: string; p_trays: number[]; p_on?: boolean }; Returns: number };

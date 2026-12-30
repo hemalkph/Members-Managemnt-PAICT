@@ -40,6 +40,8 @@ export type PostRound = PostRoundSummary & {
   draftId: string | null;
   /** Off for a round released without Tute stock: nothing held, nothing taken out or put back. */
   usesStock: boolean;
+  /** Parcels that come back when the cancel is undone. Null while the round is not cancelled. */
+  cancelledParcels: number | null;
   parcelList: PostParcel[];
   stock: PostRoundStock[];
 };
@@ -98,6 +100,7 @@ export async function getPostRound(supabase: Client, id: string): Promise<PostRo
     draftId: round.draft_id,
     // Missing until migration 127 is run; every round was linked before it.
     usesStock: round.uses_stock ?? true,
+    cancelledParcels: round.cancelled_at ? (parcels ?? []).filter((p) => p.status === "void" && p.status_at === round.cancelled_at).length : null,
     parcelList,
     stock: [...stock.values()].sort((a, b) => a.name.localeCompare(b.name)),
   };

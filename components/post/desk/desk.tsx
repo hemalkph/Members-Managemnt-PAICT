@@ -77,7 +77,9 @@ export function PrepareDesk({
   const router = useRouter();
   const draft = overview.draft?.state === "open" ? overview.draft : null;
   const { cards } = overview;
-  const later = tabs.length > 0;
+  // Nobody was sent anything in a cancelled round.
+  const before = tabs.filter((t) => !t.cancelled).map((t) => t.no);
+  const later = before.length > 0;
   const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => true);
 
   // Where the person went by hand, newest last. Empty: the bench follows the highlighter.
@@ -247,7 +249,7 @@ export function PrepareDesk({
     </Bench>
   );
 
-  const desk: Desk = { batchId, month, round, before: tabs.map((t) => t.no), sent, cards, hues, rows, tutes, canEdit, busy: saving > 0, withDraft, act, open: go };
+  const desk: Desk = { batchId, month, round, before, sent, cards, hues, rows, tutes, canEdit, busy: saving > 0, withDraft, act, open: go };
   const base = `/admin/post?batch=${batchId}&month=${month}`;
 
   return (
