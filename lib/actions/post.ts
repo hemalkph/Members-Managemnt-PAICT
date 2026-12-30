@@ -138,6 +138,16 @@ export async function cancelRoundAction(id: string): Promise<ActionResult> {
   return done(error, "Round cancelled");
 }
 
+/** Brings a cancelled round back as it was. */
+export async function undoCancelRoundAction(id: string): Promise<ActionResult> {
+  const ctx = await editor();
+  if (!ctx) return { ok: false, error: NOT_ALLOWED };
+  const parsed = idSchema.safeParse({ id });
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
+  const { error } = await ctx.supabase.rpc("post_round_cancel_undo", { p_round: parsed.data.id });
+  return done(error, "The round is back");
+}
+
 export async function handOverRoundAction(input: PostHandoverInput): Promise<ActionResult> {
   const ctx = await editor();
   if (!ctx) return { ok: false, error: NOT_ALLOWED };

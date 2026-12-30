@@ -75,44 +75,37 @@ export function RoundStaff({
   );
 }
 
-export type Confirm = "cancel" | { takeOut: string; name: string } | { returned: string };
+export type Confirm = { takeOut: string; name: string } | { returned: string };
 
-/** Only for the three things Undo can't take back. */
+/** Only for the two things Undo can't take back. */
 export function ConfirmRound({
   what,
-  round,
   usesStock,
   busy,
   onClose,
-  onCancelRound,
   onTakeOut,
   onReturned,
 }: {
   what: Confirm | null;
-  round: number;
   usesStock: boolean;
   busy: boolean;
   onClose: () => void;
-  onCancelRound: () => void;
   onTakeOut: (id: string) => void;
   onReturned: (id: string, usable: boolean) => void;
 }) {
-  const cancel = what === "cancel";
-  const out = what && what !== "cancel" && "takeOut" in what ? what : null;
-  const back = what && what !== "cancel" && "returned" in what ? what : null;
+  const out = what && "takeOut" in what ? what : null;
+  const back = what && "returned" in what ? what : null;
   return (
     <AlertDialog open={what !== null} onOpenChange={(v) => !v && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{cancel ? `Cancel round ${round}?` : out ? `Take ${out.name} out?` : "The parcel came back"}</AlertDialogTitle>
+          <AlertDialogTitle>{out ? `Take ${out.name} out?` : "The parcel came back"}</AlertDialogTitle>
           <AlertDialogDescription>
-            {cancel
-              ? `${usesStock ? "Its held copies become free again and its" : "Its"} students can go in another round.`
-              : out
-                ? `They won't get a parcel in this round.${usesStock ? " Their held copies become free again." : ""}`
-                : usesStock
-                  ? "Are the tutes still good? Good copies go back on the shelf. The address needs checking before the next parcel."
-                  : "This round isn't linked to Tute stock, so the shelf count stays the same. The address needs checking before the next parcel."}
+            {out
+              ? `They won't get a parcel in this round.${usesStock ? " Their held copies become free again." : ""}`
+              : usesStock
+                ? "Are the tutes still good? Good copies go back on the shelf. The address needs checking before the next parcel."
+                : "This round isn't linked to Tute stock, so the shelf count stays the same. The address needs checking before the next parcel."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -125,12 +118,11 @@ export function ConfirmRound({
           <AlertDialogAction
             disabled={busy}
             onClick={() => {
-              if (cancel) onCancelRound();
               if (out) onTakeOut(out.takeOut);
               if (back) onReturned(back.returned, usesStock);
             }}
           >
-            {cancel ? `Cancel round ${round}` : out ? "Take out" : usesStock ? "Good, back on the shelf" : "Mark as back"}
+            {out ? "Take out" : usesStock ? "Good, back on the shelf" : "Mark as back"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -5,10 +5,11 @@ import type { PackingTray, PostMonthRound, PostMonthRounds, PostParcel, PostRoun
 export const shortDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: APP_TIME_ZONE }).format(new Date(iso));
 
 /** One round on the tabs above the sheet. `says` is missing on the one that starts a new round. */
-export type RoundTab = { id: string; no: number; href: string; says?: string };
+export type RoundTab = { id: string; no: number; href: string; says?: string; cancelled?: boolean };
 
 /** What is left on a round. */
 export function roundSays(r: Pick<PostMonthRound, "status" | "handed_over_at" | "parcels" | "to_pack" | "to_label">): string {
+  if (r.status === "cancelled") return "Cancelled";
   if (r.status === "handed_over") return r.handed_over_at ? `Posted ${shortDate(r.handed_over_at)}` : "Posted";
   if (!r.parcels) return "No parcels";
   if (r.to_pack) return `${r.to_pack} to pack`;
@@ -17,7 +18,7 @@ export function roundSays(r: Pick<PostMonthRound, "status" | "handed_over_at" | 
 
 /** The month's rounds, then the one being prepared, or for coordinators a way to start the next. */
 export function roundTabs(m: PostMonthRounds, batchId: string, month: string, canEdit: boolean): RoundTab[] {
-  const tabs: RoundTab[] = m.rounds.map((r) => ({ id: r.id, no: r.round_no, href: `/admin/post/${r.id}`, says: roundSays(r) }));
+  const tabs: RoundTab[] = m.rounds.map((r) => ({ id: r.id, no: r.round_no, href: `/admin/post/${r.id}`, says: roundSays(r), cancelled: r.status === "cancelled" }));
   const next = { id: "draft", no: m.next, href: `/admin/post?batch=${batchId}&month=${month}&sheet=draft` };
   if (m.preparing) return [...tabs, { ...next, says: "Getting ready" }];
   return canEdit && tabs.length ? [...tabs, next] : tabs;

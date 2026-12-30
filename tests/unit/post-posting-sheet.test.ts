@@ -67,6 +67,10 @@ describe("the tabs above the sheet", () => {
     expect(roundSays(round)).toBe("9 ready to post");
     expect(roundSays({ ...round, status: "handed_over", handed_over_at: "2026-12-28T20:00:00Z" })).toBe("Posted 29 Dec");
   });
+  test("a cancelled round stays on the tabs, and the next one can still be started from it", () => {
+    const tabs = roundTabs({ rounds: [{ ...round, status: "cancelled", parcels: 0 }], next: 2, preparing: false }, "b", "2026-12", true);
+    expect(tabs.map((t) => [t.no, t.says, t.cancelled ?? false])).toEqual([[1, "Cancelled", true], [2, undefined, false]]);
+  });
   test("a new round starts only while none is being prepared, and only for coordinators", () => {
     const says = (preparing: boolean, canEdit: boolean) => roundTabs({ rounds: [round], next: 3, preparing }, "b", "2026-12", canEdit).map((t) => [t.no, t.says]);
     expect(says(false, true)).toEqual([[1, "9 ready to post"], [3, undefined]]);
