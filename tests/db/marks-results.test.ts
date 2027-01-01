@@ -96,7 +96,8 @@ beforeAll(async () => {
   viewer = await person("Vera Viewer", { student_details: "view" });
   outsider = await person("Otto Outsider", {});
   await asOwner(db);
-  await q("insert into public.mark_member_halls (user_id, centre_id) select $1, id from public.centres limit 1", [anna.id]);
+  const hall = (await q("insert into public.centres (name) values ('Results Example') returning id"))[0].id;
+  await q("insert into public.mark_member_halls (user_id, centre_id) values ($1, $2)", [anna.id, hall]);
 });
 afterAll(() => db.end());
 
