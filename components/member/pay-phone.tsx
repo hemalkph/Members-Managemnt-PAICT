@@ -9,6 +9,7 @@ import { PhoneMockup } from "@/components/phone-mockup";
 import CountUp from "@/components/reactbits/count-up";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
+import { listenToNotifications } from "@/lib/notifications/live";
 import { createClient } from "@/lib/supabase/client";
 import { formatLKR } from "@/lib/core/format";
 import { cn } from "@/lib/utils";
@@ -126,19 +127,16 @@ export function PayPhone(props: Props) {
 
   // When an admin approves work, a notification arrives: refresh the numbers.
   useEffect(() => {
-    const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const refresh = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => router.refresh(), 400);
-    };
-    const channel = supabase
-      .channel(`pay-phone:${userId}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, refresh)
-      .subscribe();
+    const stop = listenToNotifications(createClient(), "pay-phone", userId, {
+      added: () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => router.refresh(), 400);
+      },
+    });
     return () => {
       if (timer) clearTimeout(timer);
-      void supabase.removeChannel(channel);
+      stop();
     };
   }, [userId, router]);
 
