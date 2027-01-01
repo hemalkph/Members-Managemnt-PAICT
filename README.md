@@ -210,6 +210,9 @@ npm run dev          # http://localhost:3000
 | `npm test` | Unit tests |
 | `npm run test:db` | Database security and concurrency tests |
 | `npm run build` / `npm start` | Production build and run |
+| `npm run backup` | Save the database and uploaded files on this Mac (see [Backups](#backups)) |
+
+GitHub runs the first four on every pull request.
 
 </details>
 
@@ -263,6 +266,26 @@ A few choices are switches in [`lib/core/config.ts`](lib/core/config.ts):
 2. **Payments → Close month**: payslips are created and the month's work is locked.
 3. Download the **Payroll CSV**, make the bank transfers, then **Mark as paid** with the date and reference.
 4. Members open their payslips in **My payslips** and download the PDF.
+
+### Backups
+
+Supabase's free plan keeps no backups, so save your own, at least once a week and before every big change:
+
+```bash
+npm run backup
+```
+
+It needs a Mac with `brew install postgresql@17`, and `.env.local` with the project URL and the service-role key. The first time, it asks for the database address (**Connect → Session pooler** in Supabase) and the database password, which it keeps in the Mac's Keychain. Lost the password? Reset it in **Database → Settings**; the app doesn't use it.
+
+Everything goes to `PAICT-backups` in your home folder: a new database copy each time, and one copy of every uploaded file. **It is all personal data.** Keep a second copy on an encrypted drive, never in this repository. Old copies are not deleted for you.
+
+**To restore:** create a new Supabase project, run every migration but not the seed, then load the copy:
+
+```bash
+psql "<new project's Session pooler address>" -f "<the .sql copy>"
+```
+
+It refuses a database that already has people in it. Then upload each folder in `files` to the bucket with the same name, and set the environment variables and Vault secrets again. Everyone keeps their password and sets up two-step login again.
 
 ## Releases
 
