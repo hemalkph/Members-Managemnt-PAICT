@@ -56,9 +56,10 @@ function startCluster(): { url: string; stop: () => void } {
 
   const port = 54000 + Math.floor(Math.random() * 5000);
   run("initdb", ["-D", data, "-U", "postgres", "--auth=trust", "-E", "UTF8", "--no-locale"]);
+  // jit=off as on Supabase: where it is on (Linux), the Speed Post lists take seconds instead of milliseconds.
   run("pg_ctl", [
     "-D", data, "-w", "-l", path.join(dir, "server.log"),
-    "-o", `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1 -c fsync=off -c max_connections=50`,
+    "-o", `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1 -c fsync=off -c max_connections=50 -c jit=off`,
     "start",
   ]);
   return {
