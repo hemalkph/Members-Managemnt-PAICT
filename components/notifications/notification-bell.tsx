@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { markNotificationsReadAction } from "@/lib/actions/notifications";
 import type { AppNotification } from "@/lib/supabase/database.types";
+import { listenToNotifications } from "@/lib/notifications/live";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { NotificationItem, relativeTime, type NotificationView } from "./notification-item";
@@ -49,45 +50,33 @@ export function NotificationBell({
   // Live updates (Supabase Realtime; only your own rows are delivered).
   useEffect(() => {
     const supabase = createClient();
-    const channel = supabase
-      .channel(`notifications:${userId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          const n = toNotificationView(payload.new as AppNotification);
-          setItems((prev) => [n, ...prev.filter((i) => i.id !== n.id)].slice(0, MAX_ITEMS));
-          if (!n.read) setUnread((u) => u + 1);
-          toast(n.title, {
-            description: n.body ?? undefined,
-            action: n.link ? { label: "View", onClick: () => router.push(n.link!) } : undefined,
+    return listenToNotifications(supabase, "notifications", userId, {
+      added: (row) => {
+        const n = toNotificationView(row);
+        setItems((prev) => [n, ...prev.filter((i) => i.id !== n.id)].slice(0, MAX_ITEMS));
+        if (!n.read) setUnread((u) => u + 1);
+        toast(n.title, {
+          description: n.body ?? undefined,
+          action: n.link ? { label: "View", onClick: () => router.push(n.link!) } : undefined,
+        });
+      },
+      changed: (row) => {
+        const n = toNotificationView(row);
+        // Grouped messages (e.g. "3 submissions waiting") move back to the top.
+        setItems((prev) =>
+          n.read ? prev.map((i) => (i.id === n.id ? n : i)) : [n, ...prev.filter((i) => i.id !== n.id)].slice(0, MAX_ITEMS),
+        );
+        // Read in another tab: recount.
+        void supabase
+          .from("notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .is("read_at", null)
+          .then(({ count }) => {
+            if (typeof count === "number") setUnread(count);
           });
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          const n = toNotificationView(payload.new as AppNotification);
-          // Grouped messages (e.g. "3 submissions waiting") move back to the top.
-          setItems((prev) =>
-            n.read ? prev.map((i) => (i.id === n.id ? n : i)) : [n, ...prev.filter((i) => i.id !== n.id)].slice(0, MAX_ITEMS),
-          );
-          // Read in another tab: recount.
-          void supabase
-            .from("notifications")
-            .select("id", { count: "exact", head: true })
-            .eq("user_id", userId)
-            .is("read_at", null)
-            .then(({ count }) => {
-              if (typeof count === "number") setUnread(count);
-            });
-        },
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+      },
+    });
   }, [userId, router]);
 
   const markAll = () => {
